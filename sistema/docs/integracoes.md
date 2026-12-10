@@ -134,3 +134,9 @@ Fonte: JSONs efetivamente enviados pelo sistema antigo (tabelas `horus_sync`/`ho
 - `scripts/migrar-atendimentos.ts` (banco `saude_migrado`): 119.691 lidos → **118.427 importados** como FINALIZADO; 1 sem paciente, 1.238 sem profissional identificado, 25 sem unidade (descartados e contados); 3 estabelecimentos novos (um deles CNES 4486110). Idempotente (segunda execução importa 0).
 - Mapeamento: S = sintomas + hipótese S; O = observação + hipótese O; A/P = hipóteses A/P; CID = primeira hipótese com CID válido. Horários tratados como Brasília.
 - Produção: rodar a extração sem o filtro de 1 ano (hoje `now() - interval '1 year'` em `extrair.py`, fora do repositório) e o mesmo script.
+
+## RNDS em PRODUÇÃO: leitura validada (10/12/2026)
+- O banco antigo (`rnds_configuration`) mostra que o município já enviava à RNDS em produção (`go-ehr-services.saude.gov.br`, CNES 7201400) com o mesmo certificado e-CNPJ usado aqui (arquivo da Fernanda; senha só em arquivo local).
+- **Token de produção obtido** (`ehr-auth.saude.gov.br`, mTLS) e **GET Patient em produção = HTTP 200** (paciente de teste do próprio responsável), usando como cabeçalho `Authorization` o **CNS do gestor cadastrado na configuração RNDS do sistema antigo**. Com CNS de outro profissional (não vinculado ao solicitante) a produção retorna 401.
+- Node precisa de `--openssl-legacy-provider` para esse PFX. Ferramenta: `scripts/rnds-consultar.ts`.
+- **Não foi gravado nada em produção.** O envio de dados clínicos reais (ex.: vacinação) a produção exige confirmação do responsável, pois cria registro permanente no prontuário nacional do paciente.

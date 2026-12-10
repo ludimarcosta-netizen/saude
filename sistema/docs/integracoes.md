@@ -72,3 +72,11 @@ Tabela Unificada 202611 baixada do FTP oficial (ftp2.datasus.gov.br/pub/sistemas
 
 ## RNDS: consulta de cidadão no sistema (2026-12-10)
 `rnds/consulta.ts` + `server/consulta-rnds.ts` + rota autenticada `GET /pacientes/rnds?id=<CNS|CPF>`: consulta `Patient/{id}` na RNDS com o CNS do usuário logado, converte para o formato do sistema e audita a leitura (sem gravar os dados retornados). Verificado em homologação: cidadão existente devolve nome, sexo, nascimento, CPF e CNS; CNS inexistente devolve 404 → `null`. Ainda não há botão na tela de cadastro.
+
+## RNDS: envio de imunização ACEITO (2026-12-10, homologação)
+`POST /api/fhir/r4/Bundle` (RIA rotina) do nosso sistema retornou **HTTP 201**; reenvio do mesmo documento retornou `EHR-ERR823` (já existe no repositório), confirmando a gravação.
+Condições para o aceite (todas necessárias):
+- Certificado vinculado ao solicitante `BRRNDS-<n>` (ERR881 se não): o solicitante do município é o do certificado do SPRNDS/MV, não o do certificado do Fundo.
+- Profissional com vínculo CBO ativo no CNES de origem, entre os estabelecimentos autorizados à credencial (ERR906 se não). Aceito: vacinador da unidade com CBO 322205 (técnico de enfermagem); CBO 223505 não passou na validação do vínculo.
+- Bundle com extensões BRGrupoAtendimento e BRCondicaoMaternal (VAL-PROFILE 422 se faltar).
+Configuração: `RNDS_PFX_CAMINHO`, `RNDS_PFX_SENHA_ARQUIVO`, `RNDS_SOLICITANTE`. Identificadores reais ficam fora do repositório.

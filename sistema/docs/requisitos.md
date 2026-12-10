@@ -18,7 +18,7 @@ MS = integração com Ministério da Saúde (inegociável).
 | REQ-GER-09 | Log de erros em tabela; versão visível; logotipo; busca de módulos; menu touch | | PARCIAL |
 | REQ-GER-10 | API REST para interoperabilidade; multi-estabelecimento | | PENDENTE |
 | REQ-GER-11 | Oracle/PL-SQL homologável (TR) | | RISCO: adotado PostgreSQL; acesso via ORM com migrations |
-| REQ-MS-01 | RNDS imunização (FHIR) | MS | PARCIAL (consulta real de profissional/paciente na RNDS homologação OK; documento RIA validado estruturalmente pela RNDS; envio final depende do número de solicitante do credenciamento; o fluxo da aplicação ainda usa o bundle provisório em mock) |
+| REQ-MS-01 | RNDS imunização (FHIR) | MS | PARCIAL (consulta real de profissional/paciente na RNDS homologação OK; documento RIA validado estruturalmente pela RNDS; envio final depende do número de solicitante do credenciamento; a tela de vacinação já monta o documento RIA e envia em homologação/produção quando há todos os dados e RNDS_SOLICITANTE; em mock segue simulando) |
 | REQ-MS-02 | CADSUS/CNS consulta | MS | BLOQUEADO (credencial) |
 | REQ-MS-03 | e-SUS APS CDS/LEDI exportação | MS | PARCIAL (vacinação: serialização Thrift + lote ZIP validados contra o IDL oficial; falta envio ao PEC real e demais fichas) |
 | REQ-MS-04 | Hórus/BNDAF | MS | BLOQUEADO (credencial) |

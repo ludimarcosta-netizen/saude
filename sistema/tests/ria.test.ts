@@ -10,7 +10,8 @@ describe("RIA rotina (modelo do guia oficial)", () => {
     const b = montarBundleRia(base) as { type: string; identifier: { system: string }; entry: { fullUrl: string; resource: Record<string, unknown> }[] };
     expect(b.type).toBe("document");
     expect(b.identifier.system).toBe("http://www.saude.gov.br/fhir/r4/NamingSystem/BRRNDS-12345");
-    const [comp, imu] = b.entry.map((e) => e.resource) as [any, any];
+    type R = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+    const [comp, imu] = b.entry.map((e) => e.resource) as [R, R];
     expect(comp.resourceType).toBe("Composition");
     expect(comp.type.coding[0].code).toBe("RIA");
     expect(comp.section[0].entry[0].reference).toBe(b.entry[1].fullUrl);

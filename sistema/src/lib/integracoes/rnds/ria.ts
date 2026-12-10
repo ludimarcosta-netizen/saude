@@ -1,6 +1,10 @@
 import { randomUUID } from "node:crypto";
+import https from "node:https";
 import { z } from "zod";
 import { cnsValido } from "@/lib/domain/cns";
+import { lerCredencial, obterToken, type TokenRnds } from "./autenticacao";
+import { RNDS_HOSTS } from "./transporte";
+import type { ModoIntegracao, ResultadoEnvio } from "../tipos";
 
 /**
  * Registro de Imunobiológico Administrado (RIA) na rotina — Bundle tipo "document" (Composition + Immunization).
@@ -93,4 +97,40 @@ export function montarBundleRia(entrada: EntradaRia) {
       },
     ],
   };
+}
+
+let cacheToken: { modo: string; token: TokenRnds } | null = null;
+async function tokenValido(modo: "homologacao" | "producao"): Promise<TokenRnds> {
+  if (cacheToken && cacheToken.modo === modo && cacheToken.token.expiraEm - Date.now() > 60_000) return cacheToken.token;
+  const token = await obterToken(modo, lerCredencial());
+  cacheToken = { modo, token };
+  return token;
+}
+
+/**
+ * POST /api/fhir/r4/Bundle na RNDS. Sucesso = 201 (Id no cabeçalho location). Rejeição = 4xx com OperationOutcome:
+ * as mensagens (EHR-ERRxxx) voltam em `erros` sem alteração. `uf` só é usada em produção.
+ */
+export async function enviarRia(modo: Exclude<ModoIntegracao, "mock">, bundle: unknown, cnsProfissional: string, uf = "GO"): Promise<ResultadoEnvio> {
+  const token = await tokenValido(modo);
+  const host = modo === "homologacao" ? RNDS_HOSTS.homologacao.ehr : RNDS_HOSTS.producao.ehr(uf);
+  const body = JSON.stringify(bundle);
+  return new Promise((resolve, reject) => {
+    const req = https.request({ host, path: "/api/fhir/r4/Bundle", method: "POST", timeout: 60_000, headers: {
+      "User-Agent": "saude-sistema/0.1", "Content-Type": "application/fhir+json", Accept: "application/fhir+json", "Content-Length": Buffer.byteLength(body),
+      "X-Authorization-Server": `Bearer ${token.accessToken}`, Authorization: cnsProfissional } }, (res) => {
+      let b = "";
+      res.on("data", (c) => (b += c));
+      res.on("end", () => {
+        if (res.statusCode === 201) return resolve({ ok: true, modo, protocolo: String(res.headers.location ?? res.headers["content-location"] ?? ""), erros: [] });
+        let erros = [`HTTP ${res.statusCode}`];
+        try { const j = JSON.parse(b) as { issue?: { diagnostics?: string }[] }; erros = (j.issue ?? []).map((i) => i.diagnostics ?? "erro").slice(0, 10); if (!erros.length) erros = [`HTTP ${res.statusCode}`]; } catch { /* corpo não JSON */ }
+        resolve({ ok: false, modo, erros });
+      });
+    });
+    req.on("timeout", () => req.destroy(new Error("RNDS: timeout no envio")));
+    req.on("error", reject);
+    req.write(body);
+    req.end();
+  });
 }

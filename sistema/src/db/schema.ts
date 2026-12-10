@@ -65,6 +65,14 @@ export const vacinacao = pgTable("vacinacao", {
   dose: text("dose").notNull(),
   lote: text("lote").notNull(),
   aplicadaEm: date("aplicada_em").notNull(),
+  // campos exigidos pelo documento RIA da RNDS (opcionais: só obrigatórios para envio real)
+  fabricante: text("fabricante"),
+  validadeLote: date("validade_lote"),
+  estrategia: text("estrategia"),
+  grupoAtendimento: text("grupo_atendimento"),
+  localAplicacao: text("local_aplicacao"),
+  viaAdministracao: text("via_administracao"),
+  condicaoMaternal: text("condicao_maternal"),
   ...auditoria,
 });
 

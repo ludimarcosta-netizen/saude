@@ -36,6 +36,13 @@
       "when": 1796909670567,
       "tag": "0004_classy_professor_monster",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796915920762,
+      "tag": "0005_chief_roulette",
+      "breakpoints": true
     }
   ]
 }

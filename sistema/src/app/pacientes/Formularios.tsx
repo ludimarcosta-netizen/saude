@@ -39,6 +39,18 @@ export function FormVacina({ cidadaoId }: { cidadaoId: string }) {
       <label className={rotulo}>Dose<input name="dose" required className={campo} /></label>
       <label className={rotulo}>Lote<input name="lote" required className={campo} /></label>
       <label className={rotulo}>Data de aplicação<input name="aplicadaEm" type="date" required className={campo} /></label>
+      <details className="sm:col-span-2 rounded-xl bg-black/[.04] p-3 text-[14px]">
+        <summary className="cursor-pointer text-muted">Dados para envio à RNDS (obrigatórios fora do modo de teste)</summary>
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          <label className={rotulo}>Fabricante (código PNI)<input name="fabricante" inputMode="numeric" className={campo} /></label>
+          <label className={rotulo}>Validade do lote<input name="validadeLote" type="date" className={campo} /></label>
+          <label className={rotulo}>Estratégia de vacinação (código)<input name="estrategia" className={campo} /></label>
+          <label className={rotulo}>Grupo de atendimento (código)<input name="grupoAtendimento" className={campo} /></label>
+          <label className={rotulo}>Local de aplicação (código)<input name="localAplicacao" className={campo} /></label>
+          <label className={rotulo}>Via de administração (código)<input name="viaAdministracao" className={campo} /></label>
+          <label className={rotulo}>Condição maternal (código)<input name="condicaoMaternal" className={campo} /></label>
+        </div>
+      </details>
       <div className="sm:col-span-2 space-y-2"><Msg e={e} /><button disabled={p} className={botao}>{p ? "Registrando…" : "Registrar dose"}</button></div>
     </form>
   );

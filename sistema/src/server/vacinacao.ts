@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { Db } from "@/db/client";
 import { auditLog, cidadao, envioIntegracao, estabelecimento, usuario, vacinacao } from "@/db/schema";
 import { montarBundleImunizacao, rndsImunizacao } from "@/lib/integracoes/rnds/imunizacao";
+import { enviarRia, montarBundleRia } from "@/lib/integracoes/rnds/ria";
 import { modoAtual } from "@/lib/integracoes/tipos";
 import type { Ator } from "./cidadao";
 import { exigir } from "./rbac";
@@ -13,6 +14,13 @@ export const vacinaSchema = z.object({
   dose: z.string().trim().min(1),
   lote: z.string().trim().min(1),
   aplicadaEm: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  fabricante: z.string().trim().optional(),
+  validadeLote: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().or(z.literal("").transform(() => undefined)),
+  estrategia: z.string().trim().optional(),
+  grupoAtendimento: z.string().trim().optional(),
+  localAplicacao: z.string().trim().optional(),
+  viaAdministracao: z.string().trim().optional(),
+  condicaoMaternal: z.string().trim().optional(),
 });
 
 /**
@@ -31,7 +39,9 @@ export async function registrarVacina(db: Db, ator: Ator, entrada: z.input<typeo
   const dose = await db.transaction(async (tx) => {
     const [d] = await tx
       .insert(vacinacao)
-      .values({ cidadaoId: pac.id, estabelecimentoId: est.id, imunobiologico: v.imunobiologico, dose: v.dose, lote: v.lote, aplicadaEm: v.aplicadaEm })
+      .values({ cidadaoId: pac.id, estabelecimentoId: est.id, imunobiologico: v.imunobiologico, dose: v.dose, lote: v.lote, aplicadaEm: v.aplicadaEm,
+        fabricante: v.fabricante || null, validadeLote: v.validadeLote ?? null, estrategia: v.estrategia || null, grupoAtendimento: v.grupoAtendimento || null,
+        localAplicacao: v.localAplicacao || null, viaAdministracao: v.viaAdministracao || null, condicaoMaternal: v.condicaoMaternal || null })
       .returning();
     await tx.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "vacinacao", entidadeId: d.id, acao: "INCLUSAO", depois: d });
     return d;
@@ -39,6 +49,30 @@ export async function registrarVacina(db: Db, ator: Ator, entrada: z.input<typeo
 
   const modo = modoAtual();
   const faltas = [!pac.cns && "CNS do paciente", !prof?.cns && "CNS do profissional"].filter(Boolean);
+  if (modo !== "mock") {
+    const real = {
+      fabricante: v.fabricante, validadeLote: v.validadeLote, estrategia: v.estrategia, grupoAtendimento: v.grupoAtendimento, localAplicacao: v.localAplicacao,
+      viaAdministracao: v.viaAdministracao, condicaoMaternal: v.condicaoMaternal, "CBO do profissional": prof?.cbo ?? undefined, "RNDS_SOLICITANTE (ambiente)": process.env.RNDS_SOLICITANTE,
+    };
+    faltas.push(...Object.entries(real).filter(([, x]) => !x).map(([k]) => k));
+    if (faltas.length) {
+      await db.insert(envioIntegracao).values({ sistema: "RNDS", modo, referencia: dose.id, status: "PENDENTE", erro: `Dados faltantes para envio: ${faltas.join(", ")}` });
+      return { dose, envio: "PENDENTE" as const };
+    }
+    try {
+      const bundle = montarBundleRia({
+        idSolicitante: process.env.RNDS_SOLICITANTE!, cnsPaciente: pac.cns!, cnsProfissional: prof!.cns!, cnesEstabelecimento: est.cnes, cboProfissional: prof!.cbo!,
+        imunobiologico: v.imunobiologico, fabricante: v.fabricante!, lote: v.lote, validadeLote: v.validadeLote!, dataAplicacao: v.aplicadaEm, dose: v.dose,
+        estrategia: v.estrategia!, grupoAtendimento: v.grupoAtendimento!, localAplicacao: v.localAplicacao!, viaAdministracao: v.viaAdministracao!, condicaoMaternal: v.condicaoMaternal!,
+      });
+      const r = await enviarRia(modo, bundle, prof!.cns!);
+      await db.insert(envioIntegracao).values({ sistema: "RNDS", modo, referencia: dose.id, status: r.ok ? "ENVIADO" : "ERRO", protocolo: r.protocolo, payload: bundle, erro: r.erros.join("; ") || null });
+      return { dose, envio: r.ok ? ("ENVIADO" as const) : ("ERRO" as const) };
+    } catch (e) {
+      await db.insert(envioIntegracao).values({ sistema: "RNDS", modo, referencia: dose.id, status: "ERRO", erro: e instanceof Error ? e.message : "falha desconhecida" });
+      return { dose, envio: "ERRO" as const };
+    }
+  }
   if (faltas.length) {
     await db.insert(envioIntegracao).values({ sistema: "RNDS", modo, referencia: dose.id, status: "PENDENTE", erro: `Dados faltantes para envio: ${faltas.join(", ")}` });
     return { dose, envio: "PENDENTE" as const };

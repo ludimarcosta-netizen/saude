@@ -23,6 +23,7 @@ export default async function Faturamento({ searchParams }: { searchParams: Prom
           <input type="month" name="mes" defaultValue={mes} className="mt-1 block rounded-xl bg-black/[.06] px-3 py-2 text-[15px] text-ink outline-none" /></label>
           <button className="rounded-full bg-black/[.06] px-5 py-2.5 text-[14px]">Atualizar</button>
           {r?.arquivo && <a href={`/faturamento/bpa?competencia=${competencia}`} className="rounded-full bg-accent px-5 py-2.5 text-[14px] text-white">Baixar BPA-I ({r.linhas} linhas)</a>}
+          <a href="/faturamento/aih" className="rounded-full bg-black/[.06] px-5 py-2.5 text-[14px]">AIH hospitalar</a>
           <a href={`/faturamento/bpa?competencia=${competencia}&tipo=C`} className="rounded-full bg-black/[.06] px-5 py-2.5 text-[14px]">Baixar BPA-C (consolidado)</a>
         </form>
         {erro && <p role="alert" className="mt-3 text-[14px] text-bad">{erro}</p>}

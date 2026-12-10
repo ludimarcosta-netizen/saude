@@ -19,18 +19,18 @@ export default async function PaginaAih({ searchParams }: { searchParams: Promis
   const [ano, m] = [Number(mes.slice(0, 4)), Number(mes.slice(5))];
   const altas = await db.select({ id: internacao.id, nome: cidadao.nome, alta: internacao.altaEm, aih: aih.numeroAih }).from(internacao)
     .innerJoin(cidadao, eq(cidadao.id, internacao.cidadaoId)).leftJoin(aih, eq(aih.internacaoId, internacao.id))
-    .where(and(eq(internacao.estabelecimentoId, ator.estabelecimentoId), eq(internacao.status, "ALTA"), isNull(internacao.excluidoEm), gte(internacao.altaEm, new Date(Date.UTC(ano, m - 1, 1))), lt(internacao.altaEm, new Date(Date.UTC(ano, m, 1)))));
+    .where(and(eq(internacao.estabelecimentoId, ator.estabelecimentoId), eq(internacao.status, "ALTA"), isNull(internacao.excluidoEm), gte(internacao.altaEm, new Date(Date.UTC(ano, m - 2, 1))), lt(internacao.altaEm, new Date(Date.UTC(ano, m - 1, 1)))));
   const lote = await gerarLoteAih(db, ator, competencia, 1);
   const sem = altas.filter((a) => !a.aih).map((a) => ({ id: a.id, rotulo: `${a.nome} · alta ${a.alta?.toLocaleDateString("pt-BR")}` }));
   return (
     <Shell titulo="Faturamento SUS · AIH">
       <Card className="mb-6">
-        <form className="flex flex-wrap items-end gap-3"><label className="text-[13px] text-muted">Competência
+        <form className="flex flex-wrap items-end gap-3"><label className="text-[13px] text-muted">Competência de apresentação
           <input type="month" name="mes" defaultValue={mes} className="mt-1 block rounded-xl bg-black/[.06] px-3 py-2 text-[15px] text-ink outline-none" /></label>
           <button className="rounded-full bg-black/[.06] px-5 py-2.5 text-[14px]">Atualizar</button>
           {lote.itens.length > 0 && <a href={`/faturamento/aih/arquivo?competencia=${competencia}&lote=1`} className="rounded-full bg-accent px-5 py-2.5 text-[14px] text-white">Baixar SISAIH01 ({lote.itens.length} AIH)</a>}
         </form>
-        <p className="mt-3 text-[14px] text-muted">{altas.length} alta(s) na competência · {lote.itens.length} pronta(s) · {lote.pendencias.length} pendente(s)</p>
+        <p className="mt-3 text-[14px] text-muted">Apresentação {mes}: altas do mês anterior. {altas.length} alta(s) na competência · {lote.itens.length} pronta(s) · {lote.pendencias.length} pendente(s)</p>
       </Card>
       {sem.length > 0 && <Card className="mb-6"><h2 className="mb-3 text-[17px] font-semibold">Preencher dados da AIH</h2><FormAih pendentes={sem} /></Card>}
       {lote.pendencias.length > 0 && (

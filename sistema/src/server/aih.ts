@@ -11,7 +11,7 @@ const doc = z.string().trim().regex(/^(\d{11}|\d{15})$/, "Documento deve ser CPF
 const texto = (max: number) => z.string().trim().min(1).max(max);
 
 export const dadosAihSchema = z.object({
-  numeroAih: dig(13, "Número da AIH deve ter 13 dígitos"),
+  numeroAih: dig(13, "Número da AIH deve ter 13 dígitos").refine(numeroAihValido, "Número da AIH inválido (dígito verificador módulo 11 ou 5º dígito igual a 0)"),
   orgaoEmissor: texto(10),
   municipioHospital: dig(6, "Município (IBGE) deve ter 6 dígitos"),
   especialidade: dig(2, "Especialidade com 2 dígitos"),
@@ -28,8 +28,16 @@ export const dadosAihSchema = z.object({
   uf: z.string().trim().toUpperCase().regex(/^[A-Z]{2}$/, "UF inválida"),
   cep: z.string().trim().regex(/^\d{8}$/, "CEP com 8 dígitos").optional(),
   prontuario: texto(15), nomeResponsavel: texto(70),
-});
+  telefone: z.string().regex(/^[1-9][0-9]9[0-9]{8}$/, "Telefone com DDD e 9 dígitos (ex.: 62991234567)"),
+  cboProfissional: dig(6, "CBO com 6 dígitos"),
+}).refine((d) => new Set([d.docMedicoSolicitante, d.docMedicoResponsavel, d.docAutorizador]).size === 3, { message: "Solicitante, responsável e autorizador devem ser documentos diferentes (crítica do SISAIH01)", path: ["docAutorizador"] });
 
+/** Regras confirmadas na consistência do SISAIH01 oficial: 5º dígito não pode ser 0 e o DV é o módulo 11 dos 12 primeiros dígitos (10 vira 0). */
+export function numeroAihValido(n: string): boolean {
+  if (!/^[0-9]{13}$/.test(n) || n[4] === "0") return false;
+  const r = Number(n.slice(0, 12)) % 11;
+  return Number(n[12]) === (r === 10 ? 0 : r);
+}
 const ident = (d: string) => (d.length === 11 ? "1" : "2");
 const ymd = (d: string | Date) => (typeof d === "string" ? d : d.toISOString().slice(0, 10)).replaceAll("-", "");
 
@@ -52,13 +60,13 @@ export async function salvarDadosAih(db: Db, ator: Ator, internacaoId: string, e
 export type ItemAih = { numeroAih: string; internacaoId: string; registro: string };
 export type PendenciaAih = { internacaoId: string; motivo: string };
 
-/** Lote SISAIH01 das internações com alta na competência (AAAAMM). Quem não tem dados completos vira pendência, nunca é enviado pela metade. */
+/** Lote SISAIH01 da competência de apresentação (AAAAMM): inclui as altas do mês anterior (a consistência oficial recusa data de saída igual ou posterior à apresentação). Quem não tem dados completos vira pendência, nunca é enviado pela metade. */
 export async function gerarLoteAih(db: Db, ator: Ator, competencia: string, numeroLote: number) {
   exigir(ator.perfil, "faturamento:gerar");
   if (!/^\d{6}$/.test(competencia)) throw new Error("Competência no formato AAAAMM");
   const ano = Number(competencia.slice(0, 4)), mes = Number(competencia.slice(4));
   if (mes < 1 || mes > 12) throw new Error("Competência inválida");
-  const ini = new Date(Date.UTC(ano, mes - 1, 1)), fim = new Date(Date.UTC(ano, mes, 1));
+  const ini = new Date(Date.UTC(ano, mes - 2, 1)), fim = new Date(Date.UTC(ano, mes - 1, 1));
   const [est] = await db.select().from(estabelecimento).where(eq(estabelecimento.id, ator.estabelecimentoId));
   const rows = await db.select({ i: internacao, c: cidadao, a: aih }).from(internacao)
     .innerJoin(cidadao, eq(cidadao.id, internacao.cidadaoId))
@@ -83,9 +91,11 @@ export async function gerarLoteAih(db: Db, ator: Ator, competencia: string, nume
         IDENT_DIRCLINICO: ident(a.docDiretorClinico), DOC_DIRCLINICO: a.docDiretorClinico,
         IDENT_AUTORIZ: ident(a.docAutorizador), DOC_AUTORIZ: a.docAutorizador,
         DIAG_PRIN: i.cidPrincipal.replace(".", ""), NU_CPF_PAC: c.cpf ?? "", NM_PACIENTE: c.nome, DT_NASC_PAC: ymd(c.nascimento), SEXO_PAC: c.sexo,
-        RACA_COR: a.racaCor, NM_MAE_PAC: c.nomeMae, NM_RESP_PAC: a.nomeResponsavel, TP_DOC_PAC: c.cns ? "2" : "1", ETNIA_INDIGENA: "0000",
+        RACA_COR: a.racaCor, NM_MAE_PAC: c.nomeMae, NM_RESP_PAC: a.nomeResponsavel, TP_DOC_PAC: "5", ETNIA_INDIGENA: "0000",
         NU_CNS: c.cns ?? "", NAC_PAC: a.nacionalidade, TP_LOGRADOURO: a.tipoLogradouro, LOGR_PAC: a.logradouro, NU_END_PAC: a.numeroEndereco,
         COMPL_END_PAC: a.complemento ?? "", BAIRRO_PAC: a.bairro, COD_MUN_END_PAC: a.municipioResidencia, UF_PAC: a.uf, CEP_PAC: a.cep ?? "", NU_PRONTUARIO: a.prontuario,
+        PACIENTE_TEL_DDD: a.telefone.slice(0, 2), PACIENTE_TEL_NUM: a.telefone.slice(2),
+        IN_PROF_1: ident(a.docMedicoResponsavel) , IDENT_PROF_1: a.docMedicoResponsavel, CBO_PROF_1: a.cboProfissional, IN_EQUIPE_1: "0", IN_SERVICO_1: "5", IDENT_SERVICO_1: est.cnes, IN_EXECUTOR_1: "5", IDENT_EXECUTOR_1: est.cnes,
         COD_PROCED_1: a.procedimentoRealizado, QTD_PROCED_1: 1,
       });
       itens.push({ numeroAih: a.numeroAih, internacaoId: i.id, registro });

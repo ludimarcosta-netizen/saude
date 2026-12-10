@@ -278,6 +278,8 @@ export const aih = pgTable(
     uf: text("uf").notNull(),
     cep: text("cep"),
     prontuario: text("prontuario").notNull(),
+    telefone: text("telefone").notNull().default(""), // DDD + número (11 dígitos)
+    cboProfissional: text("cbo_profissional").notNull().default(""), // CBO do médico responsável (executor do procedimento)
     nomeResponsavel: text("nome_responsavel").notNull(),
     ...auditoria,
   },

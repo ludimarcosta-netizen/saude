@@ -62,3 +62,14 @@ describe("SISAIH01: registro 01/03/05 (1800 colunas)", () => {
     expect(() => gerarArquivoAih(["curto"])).toThrow(/1800/);
   });
 });
+
+import { numeroAihValido } from "@/server/aih";
+describe("número da AIH (regra confirmada na consistência oficial)", () => {
+  it("DV módulo 11 e 5º dígito diferente de 0", () => {
+    expect(numeroAihValido("5226100000022")).toBe(true);
+    expect(numeroAihValido("5226100000100")).toBe(true); // resto 10 vira 0
+    expect(numeroAihValido("5226100000019")).toBe(false);
+    expect(numeroAihValido("5226000000012")).toBe(false);
+    expect(numeroAihValido("123")).toBe(false);
+  });
+});

@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { db } from "@/db/client";
 import { acesso, estabelecimento, usuario } from "@/db/schema";
 import type { Ator } from "./cidadao";
-import { conferirSenha, hashSenha } from "./senha";
+import { conferirSenha, ehHashLegado, hashSenha } from "./senha";
 import { lerSessao, type Sessao } from "./sessao";
 
 // Hash fictício para igualar o tempo de resposta quando o usuário não existe.
@@ -12,6 +12,7 @@ const HASH_FALSO = hashSenha("nao-existe");
 export async function autenticar(login: string, senha: string) {
   const [u] = await db.select().from(usuario).where(and(eq(usuario.login, login.trim().toLowerCase()), isNull(usuario.excluidoEm)));
   const ok = await conferirSenha(senha, u?.senhaHash ?? (await HASH_FALSO));
+  if (u && ok && u.ativo && ehHashLegado(u.senhaHash)) await db.update(usuario).set({ senhaHash: await hashSenha(senha) }).where(eq(usuario.id, u.id)); // migra MD5 → scrypt
   return u && ok && u.ativo ? u : null;
 }
 

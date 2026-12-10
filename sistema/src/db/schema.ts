@@ -249,6 +249,41 @@ export const internacao = pgTable(
   ],
 );
 
+/** Dados exigidos pela AIH (SISAIH01) além da internação: um registro por internação. */
+export const aih = pgTable(
+  "aih",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    internacaoId: uuid("internacao_id").notNull().references(() => internacao.id),
+    numeroAih: text("numero_aih").notNull(), // 13 dígitos
+    orgaoEmissor: text("orgao_emissor").notNull(),
+    municipioHospital: text("municipio_hospital").notNull(), // IBGE 6 dígitos
+    especialidade: text("especialidade").notNull(), // tabela ESPEC_AIH (ex.: 03 clínicos)
+    modalidade: text("modalidade").notNull().default("02"), // 02 hospitalar
+    dataEmissao: date("data_emissao").notNull(),
+    procedimentoRealizado: text("procedimento_realizado").notNull(),
+    motivoSaida: text("motivo_saida").notNull(), // código de 2 dígitos da tabela do SISAIH01
+    docMedicoSolicitante: text("doc_medico_solicitante").notNull(), // CPF (11) ou CNS (15)
+    docMedicoResponsavel: text("doc_medico_responsavel").notNull(),
+    docDiretorClinico: text("doc_diretor_clinico").notNull(),
+    docAutorizador: text("doc_autorizador").notNull(),
+    racaCor: text("raca_cor").notNull(), // 01..05
+    nacionalidade: text("nacionalidade").notNull().default("010"),
+    tipoLogradouro: text("tipo_logradouro").notNull(), // código da tabela TB_LOGRADOURO
+    logradouro: text("logradouro").notNull(),
+    numeroEndereco: text("numero_endereco").notNull(),
+    complemento: text("complemento"),
+    bairro: text("bairro").notNull(),
+    municipioResidencia: text("municipio_residencia").notNull(),
+    uf: text("uf").notNull(),
+    cep: text("cep"),
+    prontuario: text("prontuario").notNull(),
+    nomeResponsavel: text("nome_responsavel").notNull(),
+    ...auditoria,
+  },
+  (t) => [uniqueIndex("aih_internacao").on(t.internacaoId), uniqueIndex("aih_numero").on(t.numeroAih)],
+);
+
 export const notificacao = pgTable(
   "notificacao",
   {

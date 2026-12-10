@@ -80,3 +80,6 @@ Condições para o aceite (todas necessárias):
 - Profissional com vínculo CBO ativo no CNES de origem, entre os estabelecimentos autorizados à credencial (ERR906 se não). Aceito: vacinador da unidade com CBO 322205 (técnico de enfermagem); CBO 223505 não passou na validação do vínculo.
 - Bundle com extensões BRGrupoAtendimento e BRCondicaoMaternal (VAL-PROFILE 422 se faltar).
 Configuração: `RNDS_PFX_CAMINHO`, `RNDS_PFX_SENHA_ARQUIVO`, `RNDS_SOLICITANTE`. Identificadores reais ficam fora do repositório.
+
+## CNES real (2026-12-10)
+`scripts/importar-cnes.ts [IBGE6]` lê a API aberta do CNES (`apidadosabertos.saude.gov.br`, 20 itens por página, paginada), grava/atualiza estabelecimentos por CNES (idempotente, auditado) e classifica o tipo (UBS, HOSPITAL, VIGILANCIA...). Chapadão do Céu (520547): 28 estabelecimentos importados. Origem: dado aberto, sem credencial. Não envia nada ao CNES; é só carga de referência.

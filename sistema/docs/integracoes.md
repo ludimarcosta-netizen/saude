@@ -112,3 +112,8 @@ Fonte: JSONs efetivamente enviados pelo sistema antigo (tabelas `horus_sync`/`ho
 - Origem: `def_entidades` + `def_entidades_fisicas` + `tb_info_saude_entidade_fisica` (CNS em `isen_num_cad_sus`). Extração somente leitura para um JSONL **fora do repositório** (contém dados pessoais); importação com `scripts/migrar-cidadaos.ts` em um banco separado (`saude_migrado`), não no banco de testes.
 - Resultado: 54.334 linhas lidas, 53.215 cidadãos importados (51.280 com CPF, 43.890 com CNS), 1.119 duplicados no arquivo descartados, 2 CNS inválidos anulados, 0 CPF inválido. Segunda execução importa 0 (idempotente).
 - Pendente: produtos e lotes (`tb_produtos`, `tb_lote_produtos`), estabelecimentos (`tb_unidades_saude_cnes`), profissionais, atendimentos e histórico clínico.
+
+## Migração de estoque (feita em 10/12/2026)
+- Fonte: última posição de estoque enviada ao BNAFAR por lote (`sphorus.horus_sync_item`, `codigoOrigem` = id do lote no antigo), a partir de 01/12/2026, com nome/unidade do produto via `tb_lote_produtos → tb_detalhes_produtos → tb_produtos`. O estoque no antigo não tem unidade no lote; a unidade vem do CNES do envio.
+- `scripts/migrar-estoque.ts` (banco `saude_migrado`): 1.538 linhas → 230 produtos, 1.393 lotes em 4 unidades (CNES 2438410, 9013555, 2382512, 7743246); idempotente. Lotes repetidos no arquivo (mesmo produto/lote/validade) ficam com a última quantidade.
+- Qualidade para o BNAFAR: 1.250 de 1.393 lotes passam na validação da posição; 89 têm CATMAT fora do padrão (ex.: `0011041` sem prefixo BR) e 54 não têm CNPJ do fabricante. Precisam de correção no cadastro antes de enviar.

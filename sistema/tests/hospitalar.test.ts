@@ -41,6 +41,16 @@ describe("hospitalar: prescrição e evolução na internação (PostgreSQL real
     expect(pr.prescricao.length).toBe(1);
   });
 
+  it("administra doses, bloqueia item suspenso e conta no resumo", async () => {
+    const ativo = await m.h.prescrever(m.db, ator, intId, { descricao: "Soro fisiológico 0,9%", dose: "500 mL", via: "IV", frequencia: "12/12h" });
+    await m.h.administrarDose(m.db, { ...ator, perfil: "ENFERMEIRO" }, ativo.id, "Sem intercorrências");
+    await m.h.administrarDose(m.db, ator, ativo.id);
+    const r = await m.h.resumoDeDoses(m.db, ator, intId);
+    expect(r.get(ativo.id)?.total).toBe(2);
+    await expect(m.h.administrarDose(m.db, ator, itemId)).rejects.toThrow(/suspenso/);
+    await expect(m.h.administrarDose(m.db, { ...ator, perfil: "RECEPCAO" }, ativo.id)).rejects.toThrow(/Acesso negado/);
+  });
+
   it("enfermeiro não prescreve; internação encerrada não recebe registros; valida entradas", async () => {
     await expect(m.h.prescrever(m.db, { ...ator, perfil: "ENFERMEIRO" }, intId, { descricao: "Dipirona", dose: "1", via: "VO", frequencia: "6/6h" })).rejects.toThrow(/Acesso negado/);
     await expect(m.h.registrarEvolucao(m.db, ator, intId, { texto: "curto" })).rejects.toThrow();

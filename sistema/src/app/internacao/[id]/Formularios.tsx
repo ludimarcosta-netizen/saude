@@ -1,7 +1,7 @@
 "use client";
 import { useActionState } from "react";
 import type { Estado } from "../../pacientes/actions";
-import { novaEvolucao, novaPrescricao, suspenderItem } from "./actions";
+import { darDose, novaEvolucao, novaPrescricao, suspenderItem } from "./actions";
 
 const campo = "mt-1 w-full rounded-xl bg-black/[.06] px-3 py-2 text-[15px] text-ink outline-none";
 const rot = "block text-[13px] text-muted";
@@ -34,5 +34,13 @@ export function FormSuspender({ internacaoId, itemId }: { internacaoId: string; 
     <form action={a} className="flex items-center gap-2"><input type="hidden" name="internacaoId" value={internacaoId} /><input type="hidden" name="itemId" value={itemId} />
       <input name="motivo" required minLength={5} placeholder="Motivo" aria-label="Motivo da suspensão" className="w-36 rounded-xl bg-black/[.06] px-2 py-1 text-[13px]" />
       <button disabled={p} className="rounded-full bg-black/[.06] px-3 py-1 text-[13px]">Suspender</button><Msg e={e} /></form>
+  );
+}
+export function FormDose({ internacaoId, itemId }: { internacaoId: string; itemId: string }) {
+  const [e, a, p] = useActionState<Estado, FormData>(darDose, {});
+  return (
+    <form action={a} className="flex items-center gap-2"><input type="hidden" name="internacaoId" value={internacaoId} /><input type="hidden" name="itemId" value={itemId} />
+      <input name="observacao" maxLength={300} placeholder="Observação" aria-label="Observação da dose" className="w-32 rounded-xl bg-black/[.06] px-2 py-1 text-[13px]" />
+      <button disabled={p} className="rounded-full bg-accent px-3 py-1 text-[13px] text-white">Administrar dose</button><Msg e={e} /></form>
   );
 }

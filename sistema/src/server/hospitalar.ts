@@ -1,7 +1,7 @@
-import { and, asc, desc, eq, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
-import { auditLog, cidadao, evolucao, internacao, prescricaoItem, usuario } from "@/db/schema";
+import { administracaoDose, auditLog, cidadao, evolucao, internacao, prescricaoItem, usuario } from "@/db/schema";
 import type { Ator } from "./cidadao";
 import { exigir } from "./rbac";
 
@@ -63,4 +63,29 @@ export async function prontuarioDaInternacao(db: Db, ator: Ator, internacaoId: s
   const evol = await db.select({ e: evolucao, autor: usuario.nome }).from(evolucao).innerJoin(usuario, eq(usuario.id, evolucao.autorId)).where(eq(evolucao.internacaoId, internacaoId)).orderBy(desc(evolucao.criadoEm));
   await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "internacao", entidadeId: internacaoId, acao: "LEITURA" });
   return { internacao: i.i, paciente: i.paciente, prescricao: itens, evolucoes: evol };
+}
+
+/** Registra a administração de uma dose de item ATIVO de internação ATIVA. Cada registro é imutável. */
+export async function administrarDose(db: Db, ator: Ator, itemId: string, observacao = "") {
+  exigir(ator.perfil, "dose:administrar");
+  const obs = z.string().trim().max(300).parse(observacao);
+  return db.transaction(async (tx) => {
+    const [a] = await tx.select({ p: prescricaoItem, i: internacao }).from(prescricaoItem).innerJoin(internacao, eq(internacao.id, prescricaoItem.internacaoId))
+      .where(and(eq(prescricaoItem.id, itemId), eq(internacao.estabelecimentoId, ator.estabelecimentoId)));
+    if (!a) throw new Error("Item não encontrado");
+    if (a.p.status !== "ATIVA") throw new Error("Item suspenso: não pode ser administrado");
+    if (a.i.status !== "INTERNADO") throw new Error("Internação encerrada");
+    const [d] = await tx.insert(administracaoDose).values({ prescricaoItemId: itemId, internacaoId: a.i.id, administradoPorId: ator.usuarioId, observacao: obs }).returning();
+    await tx.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "administracao_dose", entidadeId: d.id, acao: "INCLUSAO", depois: { id: d.id, prescricaoItemId: itemId } });
+    return d;
+  });
+}
+
+/** Última administração e total de doses por item da internação. */
+export async function resumoDeDoses(db: Db, ator: Ator, internacaoId: string) {
+  exigir(ator.perfil, "internacao:ler");
+  const rows = await db.select({ itemId: administracaoDose.prescricaoItemId, total: sql<number>`count(*)::int`, ultima: sql<Date>`max(${administracaoDose.administradoEm})` })
+    .from(administracaoDose).innerJoin(internacao, eq(internacao.id, administracaoDose.internacaoId))
+    .where(and(eq(administracaoDose.internacaoId, internacaoId), eq(internacao.estabelecimentoId, ator.estabelecimentoId))).groupBy(administracaoDose.prescricaoItemId);
+  return new Map(rows.map((r) => [r.itemId, { total: r.total, ultima: new Date(r.ultima) }]));
 }

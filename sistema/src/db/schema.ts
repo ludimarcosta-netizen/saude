@@ -365,3 +365,17 @@ export const prescricaoItem = pgTable(
   },
   (t) => [index("prescricao_internacao").on(t.internacaoId, t.status)],
 );
+
+export const administracaoDose = pgTable(
+  "administracao_dose",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    prescricaoItemId: uuid("prescricao_item_id").notNull().references(() => prescricaoItem.id),
+    internacaoId: uuid("internacao_id").notNull().references(() => internacao.id),
+    administradoPorId: uuid("administrado_por_id").notNull().references(() => usuario.id),
+    administradoEm: timestamp("administrado_em", { withTimezone: true }).defaultNow().notNull(),
+    observacao: text("observacao").notNull().default(""),
+    ...auditoria,
+  },
+  (t) => [index("administracao_item").on(t.prescricaoItemId, t.administradoEm)],
+);

@@ -2,7 +2,7 @@
 import { revalidatePath } from "next/cache";
 import { db } from "@/db/client";
 import { comoAtor, exigirSessao } from "@/server/auth";
-import { prescrever, registrarEvolucao, suspender } from "@/server/hospitalar";
+import { administrarDose, prescrever, registrarEvolucao, suspender } from "@/server/hospitalar";
 import type { Estado } from "../../pacientes/actions";
 
 function msg(e: unknown): string {
@@ -24,5 +24,10 @@ export async function novaPrescricao(_: Estado, fd: FormData): Promise<Estado> {
 export async function suspenderItem(_: Estado, fd: FormData): Promise<Estado> {
   const s = await exigirSessao();
   try { await suspender(db, comoAtor(s), txt(fd, "itemId"), txt(fd, "motivo")); revalidatePath(`/internacao/${txt(fd, "internacaoId")}`); return { ok: "Item suspenso." }; }
+  catch (e) { return { erro: msg(e) }; }
+}
+export async function darDose(_: Estado, fd: FormData): Promise<Estado> {
+  const s = await exigirSessao();
+  try { await administrarDose(db, comoAtor(s), txt(fd, "itemId"), txt(fd, "observacao")); revalidatePath(`/internacao/${txt(fd, "internacaoId")}`); return { ok: "Dose registrada." }; }
   catch (e) { return { erro: msg(e) }; }
 }

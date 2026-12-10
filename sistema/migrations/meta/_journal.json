@@ -85,6 +85,13 @@
       "when": 1796928275729,
       "tag": "0011_daily_dazzler",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796928478416,
+      "tag": "0012_unusual_spectrum",
+      "breakpoints": true
     }
   ]
 }

@@ -50,3 +50,8 @@ Nada aqui é "integrado ao vivo" até constar como `validado-ao-vivo`.
 
 ## SIGTAP (2026-12-10)
 Tabela Unificada 202611 baixada do FTP oficial (ftp2.datasus.gov.br/pub/sistemas/tup/downloads) e carregada por `scripts/importar-sigtap.ts` (5.068 procedimentos, 2.719 CBO, 195.396 vínculos procedimento×CBO). Validação de procedimento no atendimento e de CBO no BPA usa essa base. Ainda não aplicado: faixa etária e exigência de CNS por procedimento.
+
+## RNDS: primeira troca real (2026-12-10, homologação)
+- Certificado: A1 ICP-Brasil do Fundo Municipal de Saúde (CNPJ 07.729.810/0001-22), válido até 22/01/2027. PFX com criptografia legada: Node precisa de `--openssl-legacy-provider`.
+- **Autenticação OK:** `GET https://ehr-auth-hmg.saude.gov.br/api/token` com mTLS devolveu HTTP 200 e token de 30 min (`scripts/rnds-token.ts`, `rnds/autenticacao.ts`).
+- Serviço FHIR (`ehr-services.hmg.saude.gov.br`) alcançável: sem `User-Agent` o firewall devolve 403; com ele, 404 para um CNS de teste inexistente. **Envio de Bundle de imunização ainda não feito**: exige CNS real de profissional vinculado ao estabelecimento, solicitante habilitado para a RNDS e paciente cadastrado no ambiente.

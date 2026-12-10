@@ -100,16 +100,18 @@ const ehTipo: Record<string, (t: string) => boolean> = {
 };
 describe.skipIf(!IDL || !existsSync(IDL ?? ""))("conformidade com o IDL oficial do LEDI", () => {
   const dir = IDL ?? "";
-  const vac = lerStructs(path.join(dir, "layout-ras/thrift/ficha_vacinacao.thrift"));
-  const com = lerStructs(path.join(dir, "layout-ras/thrift/common.thrift"));
-  const tra = lerStructs(path.join(dir, "layout-camada-transport/thrift/dado_transporte.thrift"));
-  const casos: [string, Esquema, Record<number, string>][] = [
-    ["VacinaRowThrift", ESQ_VACINA_ROW, vac.VacinaRowThrift], ["FichaVacinacaoChildThrift", ESQ_VACINACAO_CHILD, vac.FichaVacinacaoChildThrift],
-    ["FichaVacinacaoMasterThrift", ESQ_FICHA_VACINACAO, vac.FichaVacinacaoMasterThrift], ["UnicaLotacaoHeaderThrift", ESQ_LOTACAO, com.UnicaLotacaoHeaderThrift],
-    ["DadoTransporteThrift", ESQ_DADO_TRANSPORTE, tra.DadoTransporteThrift], ["DadoInstalacaoThrift", ESQ_INSTALACAO, tra.DadoInstalacaoThrift], ["VersaoThrift", ESQ_VERSAO, tra.VersaoThrift],
+  const nomes: [string, Esquema, string, string][] = [
+    ["VacinaRowThrift", ESQ_VACINA_ROW, "layout-ras/thrift/ficha_vacinacao.thrift", "VacinaRowThrift"],
+    ["FichaVacinacaoChildThrift", ESQ_VACINACAO_CHILD, "layout-ras/thrift/ficha_vacinacao.thrift", "FichaVacinacaoChildThrift"],
+    ["FichaVacinacaoMasterThrift", ESQ_FICHA_VACINACAO, "layout-ras/thrift/ficha_vacinacao.thrift", "FichaVacinacaoMasterThrift"],
+    ["UnicaLotacaoHeaderThrift", ESQ_LOTACAO, "layout-ras/thrift/common.thrift", "UnicaLotacaoHeaderThrift"],
+    ["DadoTransporteThrift", ESQ_DADO_TRANSPORTE, "layout-camada-transport/thrift/dado_transporte.thrift", "DadoTransporteThrift"],
+    ["DadoInstalacaoThrift", ESQ_INSTALACAO, "layout-camada-transport/thrift/dado_transporte.thrift", "DadoInstalacaoThrift"],
+    ["VersaoThrift", ESQ_VERSAO, "layout-camada-transport/thrift/dado_transporte.thrift", "VersaoThrift"],
   ];
-  for (const [nome, esq, idl] of casos) {
+  for (const [nome, esq, arquivo, struct] of nomes) {
     it(`${nome}: todo campo do esquema existe no IDL com mesmo id e tipo`, () => {
+      const idl = lerStructs(path.join(dir, arquivo))[struct];
       expect(idl, `struct ${nome} não encontrada no IDL`).toBeTruthy();
       for (const [campo, def] of Object.entries(esq)) {
         const t = idl[def.id];

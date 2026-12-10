@@ -14,6 +14,7 @@ export function montarRequisicaoBundle(opts: { host: string; token: string; cnsP
     method: "POST" as const,
     headers: {
       "Content-Type": "application/fhir+json",
+      "User-Agent": "saude-sistema/0.1", // sem User-Agent o firewall da RNDS responde 403
       "X-Authorization-Server": `Bearer ${opts.token}`,
       Authorization: opts.cnsProfissional,
     },

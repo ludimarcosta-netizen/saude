@@ -163,6 +163,8 @@ export const produto = pgTable(
     nome: text("nome").notNull(),
     unidade: text("unidade").notNull(), // CP, AMP, FR, ...
     controlado: boolean("controlado").notNull().default(false), // psicotrópicos (portaria 344)
+    catmat: text("catmat"), // código BR do catálogo nacional (BNAFAR)
+    tipoProduto: text("tipo_produto").notNull().default("B"), // B básico, S estratégico/especializado (BNAFAR)
     ativo: boolean("ativo").notNull().default(true),
     ...auditoria,
   },
@@ -178,6 +180,7 @@ export const loteEstoque = pgTable(
     lote: text("lote").notNull(),
     validade: date("validade").notNull(),
     quantidade: integer("quantidade").notNull(),
+    cnpjFabricante: text("cnpj_fabricante"), // 14 dígitos (BNAFAR)
     ...auditoria,
   },
   (t) => [uniqueIndex("lote_unico").on(t.estabelecimentoId, t.produtoId, t.lote, t.validade), index("lote_produto").on(t.estabelecimentoId, t.produtoId, t.validade)],

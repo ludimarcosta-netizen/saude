@@ -88,3 +88,15 @@ Configuração: `RNDS_PFX_CAMINHO`, `RNDS_PFX_SENHA_ARQUIVO`, `RNDS_SOLICITANTE`
 - O webservice SOAP antigo (WSBNDAF) foi desativado em 28/02/2025. O envio dos sistemas próprios passou ao **SI-BNAFAR**, diário (D-1), com manual de integração (v1.20, 04/2025), massa de homologação e coleção Postman obtidos pelo portal de serviços do DATASUS (servicos-datasus.saude.gov.br), que também fornece as credenciais. Sem esses documentos e credenciais não há como montar o layout com segurança; o sistema não inventa o formato.
 - A RNDS também tem o modelo "Dispensação ou Fornecimento de Medicamento" (perfil RNDSDispensacaoMedicamento 2.0.0, FHIR R4, publicado pelo Ministério da Saúde). Campos obrigatórios identificados: identificador do item, status, medicamento (referência), paciente (identificador), executor, receita que autoriza (identificador da prescrição na RNDS), tipo de dispensação, quantidade, data de entrega, recebedor, posologia (frequência, via, dose) e indicação de substituição. Depende de a prescrição existir na RNDS e dos terminologias do catálogo de medicamentos; ainda não foi testado em homologação.
 - Hoje o sistema controla estoque e dispensação local (estoque.ts). Próximos passos: obter o manual do SI-BNAFAR e as credenciais; só então gerar o envio diário e validar em homologação.
+
+## SI-BNAFAR: layout real extraído do sistema antigo (schema `sphorus`, produção 2023–2026)
+Fonte: JSONs efetivamente enviados pelo sistema antigo (tabelas `horus_sync`/`horus_sync_item`), 3.7 mil lotes de envio. Nenhum dado pessoal ou credencial copiado.
+- Autenticação: `POST https://servicos.saude.gov.br/jwtauth/auth` (homologação: `servicoshm.saude.gov.br`) com usuário/senha do portal DATASUS por município (tabela `horus_user_ministry`). API: `https://servicos.saude.gov.br/bnafar` (hml: `servicoshm.saude.gov.br/bnafar`).
+- Endpoints (por IBGE do município): `/produto/ibge/{ibge}/posicao-estoque/`, `/entrada/`, `/saida/`, `/dispensacao/`, `/avaliacao/`.
+- Cada envio: `{ estabelecimento:{cnes,tipo:"F"}, caracterizacao:{...}, itens:[...] }`; item: `codigoOrigem`, `numero` (código CATMAT BR…), `tipoProduto` ("B" básico, "S" especializado), `lote`, `dataValidade`, `cnpjFabricante`, `quantidade`, `valorUnitario`, `terminologia:"CATMAT"`.
+- Posição: caracterizacao `{codigoOrigem, dataPosicaoEstoque}` (envio diário, D-1).
+- Entrada: `{codigoOrigem, cnesCnpjDistribuidor, dataEntrada, numeroDocumento, tipoEntrada:"E-T"…}`.
+- Saída: `{codigoOrigem, estabelecimentoDestino, dataSaida, tipoSaida:"S-TR"…}`.
+- Dispensação: `{caracterizacao:{codigoOrigem,dataDispensacao}, usuarioSus:{cpf,altura,peso}, estabelecimentoDispensador:{cnes}, itens:[{…item, cid10, dataCompetenciaDispensacao, profissionalPrescritor:{cns,cpf,cnesEstabelecimentoPrescritor}}]}`.
+- O antigo guardava o "de-para" de produto local → CATMAT (`horus_from_to_product`), e o retorno do ministério por item (`horus_integration_ministry.code_ministry_registered`).
+- Credenciais do portal ficam no banco antigo; não migrar para o repositório. O novo sistema deve lê-las de variável de ambiente.

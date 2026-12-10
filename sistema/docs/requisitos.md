@@ -47,3 +47,6 @@ Registro local de notificação (CID-10, prazo imediata/semanal, datas de sintom
 
 ## Laboratório (2026-12-10)
 Pedido de exame restrito ao grupo 02.02 da SIGTAP (nome congelado no pedido), fila, coleta e lançamento de resultado (só após a coleta, imutável depois), `/laboratorio`, RBAC (solicitar: médico/enfermeiro/admin; processar: enfermeiro/admin) e auditoria. Testes em PostgreSQL real (3). **Pendente:** perfil próprio de laboratório/bioquímico, valores de referência por exame, equipamentos/LIS, envio de resultado à RNDS. Tela não verificada no navegador (só build).
+
+## Fila de atendimento e painel de chamada (2026-12-10)
+Emissão de senha (N normal / P prioritária, numeração diária sem repetição sob concorrência), chamada pelo guichê (prioritária primeiro, depois ordem de emissão; `FOR UPDATE SKIP LOCKED` impede dois guichês chamarem a mesma), encerramento (atendida/ausente), `/fila` e `/painel` (TV: senha, guichê, anteriores, aguardando; atualiza a cada 5 s; sem nome nem documento). Testes em PostgreSQL real (4, incluindo concorrência) e telas verificadas no navegador. **Pendente:** voz/som da chamada, impressão do ticket, vínculo da senha ao cidadão/agenda, painel sem login (hoje exige sessão), métricas de tempo de espera.

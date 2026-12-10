@@ -292,3 +292,23 @@ export const exameLab = pgTable(
   },
   (t) => [index("exame_lab_cidadao").on(t.cidadaoId, t.criadoEm), index("exame_lab_status").on(t.estabelecimentoId, t.status)],
 );
+
+export const senha = pgTable(
+  "senha",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    estabelecimentoId: uuid("estabelecimento_id").notNull().references(() => estabelecimento.id),
+    dia: date("dia").notNull(),
+    prioridade: boolean("prioridade").notNull().default(false),
+    numero: integer("numero").notNull(), // sequencial por estabelecimento/dia/tipo
+    status: text("status").notNull().default("AGUARDANDO"), // AGUARDANDO, CHAMADA, ATENDIDA, AUSENTE
+    guiche: text("guiche"),
+    emitidaEm: timestamp("emitida_em", { withTimezone: true }).defaultNow().notNull(),
+    chamadaEm: timestamp("chamada_em", { withTimezone: true }),
+    ...auditoria,
+  },
+  (t) => [
+    uniqueIndex("senha_numero_unico").on(t.estabelecimentoId, t.dia, t.prioridade, t.numero),
+    index("senha_fila").on(t.estabelecimentoId, t.dia, t.status),
+  ],
+);

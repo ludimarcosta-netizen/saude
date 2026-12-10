@@ -4,10 +4,12 @@ import type { Db } from "@/db/client";
 import { agendamento, atendimento, auditLog, cidadao, usuario } from "@/db/schema";
 import type { Ator } from "./cidadao";
 import { exigir } from "./rbac";
+import { procedimento as buscarProcedimento } from "./sigtap";
 
 const texto = z.string().trim().max(10000).default("");
 export const soapSchema = z.object({
   subjetivo: texto, objetivo: texto, avaliacao: texto, plano: texto,
+  procedimento: z.preprocess((v) => (typeof v === "string" && v.trim() === "" ? undefined : v), z.string().trim().regex(/^\d{10}$/, "Procedimento SIGTAP deve ter 10 dígitos").optional()),
   cid10: z.preprocess((v) => (typeof v === "string" && v.trim() === "" ? undefined : v), z.string().trim().toUpperCase().regex(/^[A-Z]\d{2}(\.?\d{1,2})?$/, "CID-10 inválido").optional()),
 });
 
@@ -22,6 +24,7 @@ export async function iniciarAtendimento(db: Db, ator: Ator, entrada: { cidadaoI
   const { cidadaoId, agendamentoId } = z.object({ cidadaoId: z.uuid(), agendamentoId: z.uuid().optional() }).parse(entrada);
   const d = soapSchema.parse(entrada);
   await cidadaoAtivo(db, cidadaoId);
+  if (d.procedimento && !(await buscarProcedimento(db, d.procedimento))) throw new Error("Procedimento não existe na tabela SIGTAP carregada");
   return db.transaction(async (tx) => {
     const [a] = await tx.insert(atendimento).values({ ...d, cidadaoId, agendamentoId, profissionalId: ator.usuarioId, estabelecimentoId: ator.estabelecimentoId }).returning();
     await tx.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "atendimento", entidadeId: a.id, acao: "INCLUSAO", depois: { id: a.id, cidadaoId } });
@@ -32,6 +35,7 @@ export async function iniciarAtendimento(db: Db, ator: Ator, entrada: { cidadaoI
 export async function salvarRascunho(db: Db, ator: Ator, id: string, entrada: z.input<typeof soapSchema>) {
   exigir(ator.perfil, "prontuario:escrever");
   const d = soapSchema.parse(entrada);
+  if (d.procedimento && !(await buscarProcedimento(db, d.procedimento))) throw new Error("Procedimento não existe na tabela SIGTAP carregada");
   const [a] = await db.update(atendimento).set({ ...d, atualizadoEm: new Date() })
     .where(and(eq(atendimento.id, id), eq(atendimento.profissionalId, ator.usuarioId), eq(atendimento.status, "RASCUNHO"), isNull(atendimento.excluidoEm))).returning();
   if (!a) throw new Error("Atendimento não encontrado, de outro profissional ou já finalizado");

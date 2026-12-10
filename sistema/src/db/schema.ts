@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { pgTable, uuid, text, timestamp, date, boolean, jsonb, integer, index, uniqueIndex } from "drizzle-orm/pg-core";
+import { pgTable, uuid, text, timestamp, date, boolean, jsonb, integer, bigint, primaryKey, index, uniqueIndex } from "drizzle-orm/pg-core";
 
 const auditoria = {
   criadoEm: timestamp("criado_em", { withTimezone: true }).defaultNow().notNull(),
@@ -21,6 +21,7 @@ export const usuario = pgTable("usuario", {
   senhaHash: text("senha_hash").notNull(),
   nome: text("nome").notNull(),
   cns: text("cns"),
+  cbo: text("cbo"), // ocupação (CBO) do profissional, exigida no BPA/e-SUS
   ativo: boolean("ativo").notNull().default(true),
   ...auditoria,
 });
@@ -139,6 +140,7 @@ export const atendimento = pgTable(
     avaliacao: text("avaliacao").notNull().default(""),
     plano: text("plano").notNull().default(""),
     cid10: text("cid10"),
+    procedimento: text("procedimento"), // código SIGTAP (10 dígitos) para faturamento
     status: text("status").notNull().default("RASCUNHO"), // RASCUNHO, FINALIZADO
     finalizadoEm: timestamp("finalizado_em", { withTimezone: true }),
     ...auditoria,
@@ -183,3 +185,20 @@ export const movimentacaoEstoque = pgTable("movimentacao_estoque", {
   motivo: text("motivo"),
   em: timestamp("em", { withTimezone: true }).defaultNow().notNull(),
 });
+
+/** Tabela Unificada SIGTAP (DATASUS): carregada por competência (AAAAMM). */
+export const sigtapProcedimento = pgTable("sigtap_procedimento", {
+  codigo: text("codigo").primaryKey(),
+  nome: text("nome").notNull(),
+  sexo: text("sexo").notNull(), // M, F, I (ambos)
+  valorSa: bigint("valor_sa", { mode: "number" }).notNull(), // centavos
+  valorSh: bigint("valor_sh", { mode: "number" }).notNull(),
+  valorSp: bigint("valor_sp", { mode: "number" }).notNull(),
+  competencia: text("competencia").notNull(),
+});
+export const sigtapOcupacao = pgTable("sigtap_ocupacao", { codigo: text("codigo").primaryKey(), nome: text("nome").notNull() });
+export const sigtapProcedimentoOcupacao = pgTable(
+  "sigtap_procedimento_ocupacao",
+  { procedimento: text("procedimento").notNull(), ocupacao: text("ocupacao").notNull() },
+  (t) => [primaryKey({ columns: [t.procedimento, t.ocupacao] })],
+);

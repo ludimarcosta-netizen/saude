@@ -9,8 +9,8 @@ Nada aqui é "integrado ao vivo" até constar como `validado-ao-vivo`.
 | RNDS (FHIR R4: imunização, resultados) | API HTTPS, mTLS | envio/recebimento | Certificado ICP-Brasil (A1) do estabelecimento, conta gov.br, credenciamento e homologação no portal RNDS | Bundle de imunização gerado e validado por schema próprio; **perfis BR-Core/guia oficial não conferidos**; transporte exige credenciais |
 | CADSUS/CNS (PDQ/PIX) | Webservice | recebimento | Credencial CADSUS do município | Não implementado |
 | Hórus/BNAFAR (BNDAF) | Webservice | envio | Credencial do município | Não implementado |
-| e-SUS APS (LEDI 8.7.5 → PEC) | Arquivos Thrift (.esus, TBinaryProtocol) ou XML, enviados por API ao PEC do município | envio | Credencial de integração criada no PEC (módulo Integração) + **IDL/XSD oficial** (não publicado nas páginas da doc) | Parcial: modelo, validação das regras da ficha de Vacinação e requisições da API prontos e testados; **serialização travada** até obter o IDL |
-| BPA-C/BPA-I (SIA) | Arquivo texto de layout fixo | envio | Nenhum externo: layout público DATASUS (página de transferência carrega por script; obter via SIA/BPA-Mag) | Não implementado (`bpa/bpai.ts` travado até conferir o layout) |
+| e-SUS APS (LEDI 8.7.5 → PEC) | Arquivos Thrift (.esus, TBinaryProtocol) ou XML, enviados por API ao PEC do município | envio | Credencial de integração criada no PEC do município; PEC 5.6.2+ | **Serialização implementada** (Thrift binário próprio, validado contra o IDL oficial: id e tipo de cada campo; bytes conferidos com a especificação do protocolo) para a ficha de Vacinação + DadoTransporte + lote ZIP `.esus`. Falta: aceitar num PEC real e demais fichas |
+| BPA-C/BPA-I (SIA) | Arquivo texto de layout fixo | envio | Layout público DATASUS (obtido) | **Gerador implementado** conforme `Layout_Exportacao_BPA.pdf` (09/07/2026): posições conferidas campo a campo em testes. Falta provar aceitação importando no BPA Magnético (precisa de Firebird 1.5 = admin) |
 | SIGTAP | Zip com largura fixa + layout | recebimento | Download público DATASUS | Leitor dirigido por layout implementado e testado com amostra sintética |
 | CNES | XML | recebimento | Exportação CNESNet | Leitor com **nomes de tag provisórios**, a conferir com arquivo real |
 | SISAIH01 / APAC / RAAS / SINAN / SI-PNI | Arquivos | envio | Layouts oficiais | Não implementado |
@@ -31,9 +31,14 @@ Nada aqui é "integrado ao vivo" até constar como `validado-ao-vivo`.
 - LEDI APS 8.7.5, compatível com PEC e-SUS APS 5.6.2+. Formatos: Thrift (arquivo `.esus`, `dadoTransport` serializado com TBinaryProtocol, nome = uuid + `.esus`) ou XML.
 - API do PEC: `POST {url}/api/recebimento/login` (campos `usuario`, `senha`; retorna cookie `JSESSIONID`) e `POST {url}/api/v1/recebimento/ficha` (campo `ficha` com o arquivo). Credenciais geradas pelo administrador do PEC; HTTPS obrigatório.
 - Transporte: `uuidDadoSerializado`, `tipoDadoSerializado` (Vacinação=14, Atendimento Individual=4, Cadastro Individual=2, Procedimentos=7 …), `cnesDadoSerializado`, `codIbge`, `ineDadoSerializado`, `numLote`, `remetente`, `originadora`, `versao`.
-- **Não obtido:** `.thrift`/`.xsd` oficiais, tabelas de códigos (imunobiológico, dose, estratégia, fabricante, CBO), regras de combinação de vacinas. O repositório `laboratoriobridge/esusaps-integracao` tem exemplos Java/Delphi; baixar o jar/IDL exige sua autorização.
+- IDL oficial obtido (2026-12-10) do repositório público `laboratoriobridge/esusaps-integracao` (pasta `thrift/`, sem licença declarada: não copiado para este projeto). O teste `tests/ledi.test.ts` compara os esquemas com o IDL quando `ESUS_IDL_DIR` aponta para essa pasta.
+- Divergência encontrada: a página de documentação marca `uuidInstalacao` como obrigatório, mas o IDL o declara `optional`; seguimos o IDL.
+- **Não obtido:** tabelas de códigos (imunobiológico, dose, estratégia, fabricante, CBO) e regras de combinação de vacinas (a validação cobre só regras estruturais).
 
-## BPA: tentativa de obter o layout (2026-12-10)
+## BPA: layout obtido (2026-12-10)
+- Fonte: `ftp://arpoador.datasus.gov.br/siasus/Documentos/BPA/Layout_Exportacao_BPA.pdf` (306 KB, 09/07/2026). Header 132 colunas, BPA-C 50, BPA-I 353 (com CRLF); campo de controle = (soma de código+quantidade) mod 1111 + 1111.
+- BPA Magnético 05.01 (obrigatório desde 17/11/2026) extraído em `ferramentas/BPA` (fora do git). Requer Firebird 1.5 como serviço do Windows: exige administrador, **não instalado**. Passos: executar `ferramentas\BPA\Firebird155.exe` e depois `ferramentas\BPA\Install.exe` como administrador; importar o arquivo gerado pelo menu de importação do BPA.
+- (histórico) tentativa anterior com manuais da SES-DF não trouxe o layout.
 - Manuais operacionais públicos da SES-DF (BPA 2023 e SIA 2025) foram baixados e lidos: descrevem o uso do BPA Magnético (importar/exportar remessas), **não** as posições do arquivo. Layout TOTVS: HTTP 403.
 - Fonte provável do layout: documentação técnica do BPA no DATASUS (`datasus.saude.gov.br/transferencia-de-arquivos`, carregada por script) ou o próprio BPA Magnético instalado (gera/importa arquivos de teste). Sem isso, `bpa/bpai.ts` permanece travado.
 
@@ -42,3 +47,6 @@ Nada aqui é "integrado ao vivo" até constar como `validado-ao-vivo`.
 - Obter as especificações oficiais vigentes: Guia de Integração RNDS e perfis BR-Core, LEDI APS (integracao.esusab.ufsc.br/ledi), layout BPA/SIA e SISAIH01 (DATASUS), CNES XML.
 - Credenciais reais bloqueiam só RNDS, CADSUS e Hórus. As integrações por arquivo (e-SUS, BPA, SISAIH01, SIGTAP, CNES) dependem apenas de obter as especificações públicas; nesta sessão SIGTAP recusou conexão e a página DATASUS não listou layouts. Nenhum layout foi escrito de memória.
 - Decisão a confirmar: certificado do **Fundo Municipal de Saúde** (CNPJ 07.729.810/0001-22, citado no TR hospitalar) × e-CNPJ da Prefeitura já existente para outro sistema.
+
+## SIGTAP (2026-12-10)
+Tabela Unificada 202611 baixada do FTP oficial (ftp2.datasus.gov.br/pub/sistemas/tup/downloads) e carregada por `scripts/importar-sigtap.ts` (5.068 procedimentos, 2.719 CBO, 195.396 vínculos procedimento×CBO). Validação de procedimento no atendimento e de CBO no BPA usa essa base. Ainda não aplicado: faixa etária e exigência de CNS por procedimento.

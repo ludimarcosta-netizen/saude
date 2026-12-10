@@ -20,9 +20,9 @@ MS = integração com Ministério da Saúde (inegociável).
 | REQ-GER-11 | Oracle/PL-SQL homologável (TR) | | RISCO: adotado PostgreSQL; acesso via ORM com migrations |
 | REQ-MS-01 | RNDS imunização (FHIR) | MS | PARCIAL (dose → bundle → `envio_integracao` em mock, testado; transporte real e perfil BR-Core pendentes) |
 | REQ-MS-02 | CADSUS/CNS consulta | MS | BLOQUEADO (credencial) |
-| REQ-MS-03 | e-SUS APS CDS/LEDI exportação | MS | PARCIAL (spec lida; validação da ficha de vacinação e API prontas; serialização depende do IDL oficial) |
+| REQ-MS-03 | e-SUS APS CDS/LEDI exportação | MS | PARCIAL (vacinação: serialização Thrift + lote ZIP validados contra o IDL oficial; falta envio ao PEC real e demais fichas) |
 | REQ-MS-04 | Hórus/BNDAF | MS | BLOQUEADO (credencial) |
-| REQ-FAT-BPA | BPA-C/BPA-I | MS | PENDENTE (obter layout público) |
+| REQ-FAT-BPA | BPA-C/BPA-I | MS | PARCIAL (BPA-I gerado a partir dos atendimentos finalizados, com SIGTAP real carregada e validação de CBO/sexo/documento; tela /faturamento; falta BPA-C e provar importação no BPA Magnético) |
 | REQ-FAT-AIH | SISAIH01, APAC, RAAS | MS | PENDENTE (obter layouts públicos) |
 
 ## Atenção Primária / Vigilância (UBS.pdf, §1.1.2)

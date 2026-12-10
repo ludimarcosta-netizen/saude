@@ -54,7 +54,10 @@ export function FormAtendimento({ cidadaoId }: { cidadaoId: string }) {
       <label className={rotulo}>O — Objetivo (exame físico, sinais vitais)<textarea name="objetivo" className={area} /></label>
       <label className={rotulo}>A — Avaliação<textarea name="avaliacao" className={area} /></label>
       <label className={rotulo}>P — Plano (conduta)<textarea name="plano" className={area} /></label>
-      <label className={rotulo}>CID-10 (opcional)<input name="cid10" className={`${campo} sm:w-40`} placeholder="Ex.: R51" /></label>
+      <div className="flex flex-wrap gap-3">
+        <label className={rotulo}>CID-10 (opcional)<input name="cid10" className={`${campo} sm:w-40`} placeholder="Ex.: R51" /></label>
+        <label className={rotulo}>Procedimento SIGTAP (faturamento)<input name="procedimento" inputMode="numeric" className={`${campo} sm:w-56`} placeholder="Ex.: 0301010072" /></label>
+      </div>
       <Msg e={e} />
       <div className="flex gap-2">
         <button name="intent" value="finalizar" disabled={p} className={botao}>Finalizar atendimento</button>

@@ -8,6 +8,7 @@ const itens = [
   { href: "/pacientes", rotulo: "Pacientes" },
   { href: "/agenda", rotulo: "Agenda" },
   { href: "/estoque", rotulo: "Estoque" },
+  { href: "/faturamento", rotulo: "Faturamento" },
   { href: "/integracoes", rotulo: "Integrações MS" },
 ];
 

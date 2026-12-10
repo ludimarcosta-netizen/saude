@@ -5,6 +5,8 @@
  */
 import { cnsValido } from "@/lib/domain/cns";
 import { cpfValido } from "@/lib/domain/cpf";
+import { serializar, type Esquema } from "./thrift";
+import { zipSync, strToU8 } from "fflate";
 
 export const TIPO_DADO_SERIALIZADO = {
   cadastroIndividual: 2, cadastroDomiciliar: 3, atendimentoIndividual: 4, atendimentoOdontologico: 5,
@@ -37,6 +39,8 @@ export interface VacinaRow {
   lote?: string;
   coRndsFabricante?: string;
   grupoAtendimento?: number;
+  stAplicadoExterior?: boolean;
+  uuidRnds?: string;
   stRegistroAnterior: boolean;
   dataRegistroAnterior?: number;
   cboPrescritorCodigo2002?: string;
@@ -55,6 +59,8 @@ export interface FichaVacinacaoChild {
   sexo: number;
   localAtendimento: number;
   viajante: boolean;
+  comunicanteHanseniase?: boolean;
+  condicaoMaternal?: number;
   vacinas: VacinaRow[];
   dataHoraInicialAtendimento: number;
   dataHoraFinalAtendimento: number;
@@ -133,12 +139,63 @@ export function requisicaoEnvioFicha(urlInstalacao: string, jsessionId: string, 
   return { url: `${urlInstalacao}/api/v1/recebimento/ficha`, method: "POST" as const, cookie: `JSESSIONID=${jsessionId}`, formFile: { campo: "ficha", conteudo: ficha } };
 }
 
-export class IdlOficialNecessario extends Error {
-  constructor() {
-    super("Serialização LEDI (Thrift TBinaryProtocol/XML) requer o IDL/XSD oficial da versão vigente; ainda não obtido.");
-  }
+// ---- Esquemas conforme o IDL oficial (thrift/layout-camada-transport e layout-ras, versão do repositório em 2026-12-10) ----
+const ESQ_LOTACAO: Esquema = {
+  profissionalCNS: { id: 1, t: "string" }, cboCodigo_2002: { id: 2, t: "string" }, cnes: { id: 3, t: "string" },
+  ine: { id: 4, t: "string" }, dataAtendimento: { id: 5, t: "i64" }, codigoIbgeMunicipio: { id: 6, t: "string" },
+};
+const ESQ_VACINA_ROW: Esquema = {
+  imunobiologico: { id: 1, t: "i64" }, estrategiaVacinacao: { id: 2, t: "i64" }, dose: { id: 3, t: "i64" }, lote: { id: 4, t: "string" },
+  grupoAtendimento: { id: 6, t: "i64" }, stRegistroAnterior: { id: 7, t: "bool" }, dataRegistroAnterior: { id: 8, t: "i64" },
+  stAplicadoExterior: { id: 9, t: "bool" }, uuidRnds: { id: 10, t: "string" }, cboPrescritorCodigo2002: { id: 11, t: "string" },
+  cid10MotivoIndicacao: { id: 12, t: "string" }, stPesquisaClinica: { id: 13, t: "bool" }, viaAdministracao: { id: 17, t: "i64" },
+  localAplicacao: { id: 18, t: "i64" }, coRndsFabricante: { id: 19, t: "string" },
+};
+const ESQ_VACINACAO_CHILD: Esquema = {
+  turno: { id: 1, t: "i64" }, numProntuario: { id: 2, t: "string" }, cnsCidadao: { id: 3, t: "string" }, dtNascimento: { id: 4, t: "i64" },
+  sexo: { id: 5, t: "i64" }, localAtendimento: { id: 6, t: "i64" }, viajante: { id: 7, t: "bool" }, comunicanteHanseniase: { id: 8, t: "bool" },
+  vacinas: { id: 11, t: "list", e: { s: ESQ_VACINA_ROW } }, dataHoraInicialAtendimento: { id: 12, t: "i64" }, dataHoraFinalAtendimento: { id: 13, t: "i64" },
+  cpfCidadao: { id: 14, t: "string" }, condicaoMaternal: { id: 15, t: "i64" }, stNaoPossuiCpf: { id: 16, t: "bool" }, justificativaNaoPossuiCpf: { id: 17, t: "i64" },
+};
+const ESQ_FICHA_VACINACAO: Esquema = {
+  uuidFicha: { id: 1, t: "string" }, tpCdsOrigem: { id: 2, t: "i32" }, headerTransport: { id: 3, t: "struct", s: ESQ_LOTACAO },
+  vacinacoes: { id: 4, t: "list", e: { s: ESQ_VACINACAO_CHILD } },
+};
+const ESQ_INSTALACAO: Esquema = {
+  contraChave: { id: 1, t: "string" }, uuidInstalacao: { id: 2, t: "string" }, cpfOuCnpj: { id: 3, t: "string" }, nomeOuRazaoSocial: { id: 4, t: "string" },
+  fone: { id: 5, t: "string" }, email: { id: 6, t: "string" }, versaoSistema: { id: 7, t: "string" }, nomeBancoDados: { id: 8, t: "string" },
+};
+const ESQ_VERSAO: Esquema = { major: { id: 1, t: "i32" }, minor: { id: 2, t: "i32" }, revision: { id: 3, t: "i32" } };
+export const ESQ_DADO_TRANSPORTE: Esquema = {
+  uuidDadoSerializado: { id: 1, t: "string" }, tipoDadoSerializado: { id: 2, t: "i64" }, cnesDadoSerializado: { id: 3, t: "string" },
+  codIbge: { id: 4, t: "string" }, ineDadoSerializado: { id: 5, t: "string" }, numLote: { id: 6, t: "i64" }, dadoSerializado: { id: 7, t: "binary" },
+  remetente: { id: 8, t: "struct", s: ESQ_INSTALACAO }, originadora: { id: 9, t: "struct", s: ESQ_INSTALACAO }, versao: { id: 10, t: "struct", s: ESQ_VERSAO },
+};
+export { ESQ_FICHA_VACINACAO, ESQ_INSTALACAO, ESQ_LOTACAO, ESQ_VACINA_ROW, ESQ_VACINACAO_CHILD, ESQ_VERSAO };
+
+/** Serializa a ficha (TBinaryProtocol). Valida antes: ficha fora das regras não é serializada. */
+export function serializarFichaVacinacao(ficha: FichaVacinacaoMaster, agora = Date.now()): Uint8Array {
+  const erros = validarFichaVacinacao(ficha, agora);
+  if (erros.length) throw new Error(`Ficha inválida: ${erros.join("; ")}`);
+  return serializar(ESQ_FICHA_VACINACAO, ficha as unknown as Record<string, unknown>);
 }
-export function serializarFichaVacinacao(ficha: FichaVacinacaoMaster): Uint8Array {
-  void ficha;
-  throw new IdlOficialNecessario();
+
+export interface InstalacaoLedi { remetente: DadoInstalacao; originadora: DadoInstalacao; versaoFicha: { major: number; minor: number; revision: number } }
+
+/** Monta o DadoTransporte (tipo 14) serializado, pronto para virar um arquivo .esus. */
+export function dadoTransporteVacinacao(ficha: FichaVacinacaoMaster, inst: InstalacaoLedi, numLote = 0, agora = Date.now()): Uint8Array {
+  const h = ficha.headerTransport;
+  return serializar(ESQ_DADO_TRANSPORTE, {
+    uuidDadoSerializado: ficha.uuidFicha, tipoDadoSerializado: TIPO_DADO_SERIALIZADO.vacinacao, cnesDadoSerializado: h.cnes,
+    codIbge: h.codigoIbgeMunicipio, ineDadoSerializado: h.ine, numLote, dadoSerializado: serializarFichaVacinacao(ficha, agora),
+    remetente: inst.remetente, originadora: inst.originadora, versao: inst.versaoFicha,
+  });
+}
+
+/** Lote ZIP: uma entrada `<uuid>.esus` por ficha (formato do exemplo oficial ExemploGeracaoZip). */
+export function montarLoteZip(entradas: { uuid: string; dadoTransporte: Uint8Array }[]): Uint8Array {
+  const arquivos: Record<string, Uint8Array> = {};
+  for (const e of entradas) arquivos[nomeArquivoEsus(e.uuid)] = e.dadoTransporte;
+  void strToU8;
+  return zipSync(arquivos);
 }

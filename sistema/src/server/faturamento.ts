@@ -1,0 +1,71 @@
+import { and, eq, gte, isNotNull, lt } from "drizzle-orm";
+import type { Db } from "@/db/client";
+import { atendimento, cidadao, estabelecimento, usuario } from "@/db/schema";
+import { gerarBpaIndividualizado, type CabecalhoBpa, type LinhaBpaI } from "@/lib/integracoes/bpa/bpai";
+import { cnsValido } from "@/lib/domain/cns";
+import type { Ator } from "./cidadao";
+import { exigir } from "./rbac";
+import { cboPodeExecutar, procedimento as buscarProcedimento } from "./sigtap";
+
+export interface ProblemaBpa { atendimentoId: string; motivo: string }
+export interface ResultadoBpa { arquivo: string | null; linhas: number; problemas: ProblemaBpa[] }
+
+const ymd = (d: Date) => new Date(d.getTime() - 3 * 3600000).toISOString().slice(0, 10).replace(/-/g, ""); // data em Brasília
+const idadeEm = (nasc: string, atend: string): number => {
+  const [a, m, d] = [Number(nasc.slice(0, 4)), Number(nasc.slice(5, 7)), Number(nasc.slice(8, 10))];
+  const [A, M, D] = [Number(atend.slice(0, 4)), Number(atend.slice(4, 6)), Number(atend.slice(6, 8))];
+  return A - a - (M < m || (M === m && D < d) ? 1 : 0);
+};
+
+/**
+ * Gera o BPA-I da competência (AAAAMM) a partir dos atendimentos FINALIZADOS com procedimento SIGTAP.
+ * Linha inválida NÃO entra no arquivo: vira um "problema" explícito para correção.
+ * Não validado: faixa etária do procedimento e exigência de CNS por procedimento (a tabela traz, ainda não aplicada).
+ */
+export async function gerarBpaCompetencia(db: Db, ator: Ator, competencia: string, cab: CabecalhoBpa): Promise<ResultadoBpa> {
+  exigir(ator.perfil, "faturamento:gerar");
+  if (!/^\d{6}$/.test(competencia)) throw new Error("Competência deve ser AAAAMM");
+  const ini = new Date(`${competencia.slice(0, 4)}-${competencia.slice(4)}-01T00:00:00-03:00`);
+  const fim = new Date(ini.getFullYear(), ini.getMonth() + 1, 1);
+  const fimBr = new Date(`${fim.getFullYear()}-${String(fim.getMonth() + 1).padStart(2, "0")}-01T00:00:00-03:00`);
+  const [est] = await db.select().from(estabelecimento).where(eq(estabelecimento.id, ator.estabelecimentoId));
+  const rows = await db.select({ a: atendimento, c: cidadao, p: usuario }).from(atendimento)
+    .innerJoin(cidadao, eq(cidadao.id, atendimento.cidadaoId)).innerJoin(usuario, eq(usuario.id, atendimento.profissionalId))
+    .where(and(eq(atendimento.estabelecimentoId, ator.estabelecimentoId), eq(atendimento.status, "FINALIZADO"), isNotNull(atendimento.procedimento),
+      gte(atendimento.finalizadoEm, ini), lt(atendimento.finalizadoEm, fimBr)))
+    .orderBy(atendimento.finalizadoEm);
+
+  const linhas: LinhaBpaI[] = [];
+  const problemas: ProblemaBpa[] = [];
+  const falha = (id: string, motivo: string) => problemas.push({ atendimentoId: id, motivo });
+  for (const { a, c, p } of rows) {
+    const proc = await buscarProcedimento(db, a.procedimento!);
+    if (!proc) { falha(a.id, `procedimento ${a.procedimento} não existe na SIGTAP carregada`); continue; }
+    if (!/^\d{7}$/.test(est.cnes)) { falha(a.id, "CNES do estabelecimento inválido"); continue; }
+    if (!p.cns || !cnsValido(p.cns)) { falha(a.id, "profissional sem CNS válido"); continue; }
+    if (!p.cbo) { falha(a.id, "profissional sem CBO"); continue; }
+    if (c.sexo !== "M" && c.sexo !== "F") { falha(a.id, "sexo do paciente deve ser M ou F no BPA-I"); continue; }
+    if (proc.sexo !== "I" && proc.sexo !== c.sexo) { falha(a.id, `procedimento restrito ao sexo ${proc.sexo}`); continue; }
+    if (!c.cns && !c.cpf) { falha(a.id, "paciente sem CNS nem CPF"); continue; }
+    if ((await cboPodeExecutar(db, a.procedimento!, p.cbo)) === false) { falha(a.id, `CBO ${p.cbo} não executa o procedimento ${a.procedimento}`); continue; }
+    const data = ymd(a.finalizadoEm!);
+    const idade = idadeEm(c.nascimento, data);
+    if (idade < 0 || idade > 130) { falha(a.id, "idade fora de 0–130"); continue; }
+    linhas.push({
+      cnes: est.cnes, competencia, cnsProfissional: p.cns, cbo: p.cbo, dataAtendimento: data, procedimento: a.procedimento!,
+      cnsPaciente: c.cns ?? undefined, cpfPaciente: c.cns ? undefined : (c.cpf ?? undefined), sexo: c.sexo, cid: a.cid10 ?? undefined, idade, quantidade: 1,
+      nomePaciente: c.nome, nascimento: c.nascimento.replace(/-/g, ""), ine: undefined,
+    });
+  }
+  return { arquivo: linhas.length ? gerarBpaIndividualizado({ ...cab, competencia }, linhas) : null, linhas: linhas.length, problemas };
+}
+
+/** Cabeçalho a partir do ambiente (cadastro do órgão responsável). */
+export function cabecalhoDoAmbiente(env: Record<string, string | undefined> = process.env): CabecalhoBpa {
+  const cgc = env.BPA_CGC_CPF;
+  if (!cgc) throw new Error("Defina BPA_CGC_CPF (CNPJ do órgão responsável) no ambiente");
+  return {
+    competencia: "", orgaoResponsavel: env.BPA_ORGAO_RESPONSAVEL ?? "Secretaria Municipal de Saude", sigla: env.BPA_SIGLA ?? "SMS", cgcCpf: cgc,
+    orgaoDestino: env.BPA_ORGAO_DESTINO ?? "Secretaria Estadual de Saude", destinoIndicador: env.BPA_DESTINO === "M" ? "M" : "E", versao: "0.1.0",
+  };
+}

@@ -1,13 +1,13 @@
 export const PERFIS = ["ADMIN", "MEDICO", "ENFERMEIRO", "RECEPCAO", "FATURAMENTO", "FARMACEUTICO"] as const;
 export type Perfil = (typeof PERFIS)[number];
-export type Permissao = "cidadao:ler" | "cidadao:escrever" | "cidadao:excluir" | "vacina:registrar" | "integracao:ver" | "agenda:ler" | "agenda:escrever" | "prontuario:ler" | "prontuario:escrever" | "estoque:ler" | "estoque:escrever" | "faturamento:gerar" | "internacao:gerir" | "internacao:ler" | "vigilancia:notificar" | "vigilancia:ler" | "lab:solicitar" | "lab:processar" | "lab:ler" | "fila:emitir" | "fila:chamar" | "fila:ver";
+export type Permissao = "cidadao:ler" | "cidadao:escrever" | "cidadao:excluir" | "vacina:registrar" | "integracao:ver" | "agenda:ler" | "agenda:escrever" | "prontuario:ler" | "prontuario:escrever" | "estoque:ler" | "estoque:escrever" | "faturamento:gerar" | "internacao:gerir" | "internacao:ler" | "vigilancia:notificar" | "vigilancia:ler" | "lab:solicitar" | "lab:processar" | "lab:ler" | "fila:emitir" | "fila:chamar" | "fila:ver" | "regulacao:solicitar" | "regulacao:regular" | "regulacao:ler";
 
 const MATRIZ: Record<Perfil, Permissao[]> = {
-  ADMIN: ["cidadao:ler", "cidadao:escrever", "cidadao:excluir", "vacina:registrar", "integracao:ver", "agenda:ler", "agenda:escrever", "prontuario:ler", "prontuario:escrever", "estoque:ler", "estoque:escrever", "faturamento:gerar", "internacao:gerir", "internacao:ler", "vigilancia:notificar", "vigilancia:ler", "lab:solicitar", "lab:processar", "lab:ler", "fila:emitir", "fila:chamar", "fila:ver"],
-  MEDICO: ["cidadao:ler", "cidadao:escrever", "vacina:registrar", "agenda:ler", "prontuario:ler", "prontuario:escrever", "internacao:gerir", "internacao:ler", "vigilancia:notificar", "vigilancia:ler", "lab:solicitar", "lab:ler", "fila:chamar", "fila:ver"],
-  ENFERMEIRO: ["cidadao:ler", "cidadao:escrever", "vacina:registrar", "agenda:ler", "prontuario:ler", "prontuario:escrever", "internacao:ler", "vigilancia:notificar", "vigilancia:ler", "lab:solicitar", "lab:processar", "lab:ler", "fila:chamar", "fila:ver"],
-  RECEPCAO: ["cidadao:ler", "cidadao:escrever", "agenda:ler", "agenda:escrever", "fila:emitir", "fila:chamar", "fila:ver"],
-  FATURAMENTO: ["cidadao:ler", "integracao:ver", "faturamento:gerar", "internacao:ler", "vigilancia:ler"],
+  ADMIN: ["cidadao:ler", "cidadao:escrever", "cidadao:excluir", "vacina:registrar", "integracao:ver", "agenda:ler", "agenda:escrever", "prontuario:ler", "prontuario:escrever", "estoque:ler", "estoque:escrever", "faturamento:gerar", "internacao:gerir", "internacao:ler", "vigilancia:notificar", "vigilancia:ler", "lab:solicitar", "lab:processar", "lab:ler", "fila:emitir", "fila:chamar", "fila:ver", "regulacao:solicitar", "regulacao:regular", "regulacao:ler"],
+  MEDICO: ["cidadao:ler", "cidadao:escrever", "vacina:registrar", "agenda:ler", "prontuario:ler", "prontuario:escrever", "internacao:gerir", "internacao:ler", "vigilancia:notificar", "vigilancia:ler", "lab:solicitar", "lab:ler", "fila:chamar", "fila:ver", "regulacao:solicitar", "regulacao:regular", "regulacao:ler"],
+  ENFERMEIRO: ["cidadao:ler", "cidadao:escrever", "vacina:registrar", "agenda:ler", "prontuario:ler", "prontuario:escrever", "internacao:ler", "vigilancia:notificar", "vigilancia:ler", "lab:solicitar", "lab:processar", "lab:ler", "fila:chamar", "fila:ver", "regulacao:solicitar", "regulacao:ler"],
+  RECEPCAO: ["cidadao:ler", "cidadao:escrever", "agenda:ler", "agenda:escrever", "fila:emitir", "fila:chamar", "fila:ver", "regulacao:solicitar", "regulacao:ler"],
+  FATURAMENTO: ["cidadao:ler", "integracao:ver", "faturamento:gerar", "internacao:ler", "vigilancia:ler", "regulacao:regular", "regulacao:ler"],
   FARMACEUTICO: ["cidadao:ler", "estoque:ler", "estoque:escrever"],
 };
 

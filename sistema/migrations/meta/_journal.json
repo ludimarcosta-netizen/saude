@@ -71,6 +71,13 @@
       "when": 1796927905910,
       "tag": "0009_exotic_cobalt_man",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796928107608,
+      "tag": "0010_huge_talkback",
+      "breakpoints": true
     }
   ]
 }

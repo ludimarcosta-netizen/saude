@@ -312,3 +312,24 @@ export const senha = pgTable(
     index("senha_fila").on(t.estabelecimentoId, t.dia, t.status),
   ],
 );
+
+export const encaminhamento = pgTable(
+  "encaminhamento",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    cidadaoId: uuid("cidadao_id").notNull().references(() => cidadao.id),
+    origemId: uuid("origem_id").notNull().references(() => estabelecimento.id),
+    solicitanteId: uuid("solicitante_id").notNull().references(() => usuario.id),
+    especialidade: text("especialidade").notNull(),
+    procedimento: text("procedimento"), // SIGTAP (consulta/exame solicitado), opcional
+    cid10: text("cid10").notNull(),
+    risco: text("risco").notNull(), // VERMELHO, AMARELO, VERDE, AZUL
+    justificativa: text("justificativa").notNull(),
+    status: text("status").notNull().default("PENDENTE"), // PENDENTE, AGENDADO, REALIZADO, CANCELADO
+    destino: text("destino"),
+    dataAgendada: date("data_agendada"),
+    motivoCancelamento: text("motivo_cancelamento"),
+    ...auditoria,
+  },
+  (t) => [index("encaminhamento_fila").on(t.status, t.risco, t.criadoEm), index("encaminhamento_cidadao").on(t.cidadaoId)],
+);

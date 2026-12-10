@@ -44,3 +44,6 @@ Leitos, admissão (caráter, CID, procedimento SIGTAP), bloqueio de leito/pacien
 
 ## Vigilância: notificação de agravos (2026-12-10)
 Registro local de notificação (CID-10, prazo imediata/semanal, datas de sintomas e notificação, classificação suspeito/confirmado/descartado com encerramento), bloqueio de duplicidade (paciente+agravo+dia), lista dos últimos 60 dias em `/vigilancia`, RBAC e auditoria. Testes em PostgreSQL real (3) e tela verificada no navegador. **Pendente:** ficha SINAN completa por agravo, lista oficial de agravos de notificação compulsória, exportação/envio ao SINAN.
+
+## Laboratório (2026-12-10)
+Pedido de exame restrito ao grupo 02.02 da SIGTAP (nome congelado no pedido), fila, coleta e lançamento de resultado (só após a coleta, imutável depois), `/laboratorio`, RBAC (solicitar: médico/enfermeiro/admin; processar: enfermeiro/admin) e auditoria. Testes em PostgreSQL real (3). **Pendente:** perfil próprio de laboratório/bioquímico, valores de referência por exame, equipamentos/LIS, envio de resultado à RNDS. Tela não verificada no navegador (só build).

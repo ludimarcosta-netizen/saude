@@ -271,3 +271,24 @@ export const notificacao = pgTable(
     uniqueIndex("notificacao_duplicada").on(t.cidadaoId, t.cid10, t.dataNotificacao).where(sql`excluido_em is null`),
   ],
 );
+
+export const exameLab = pgTable(
+  "exame_lab",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    cidadaoId: uuid("cidadao_id").notNull().references(() => cidadao.id),
+    estabelecimentoId: uuid("estabelecimento_id").notNull().references(() => estabelecimento.id),
+    solicitanteId: uuid("solicitante_id").notNull().references(() => usuario.id),
+    procedimento: text("procedimento").notNull(), // SIGTAP (10 dígitos)
+    nomeExame: text("nome_exame").notNull(), // nome do procedimento na SIGTAP, congelado no pedido
+    status: text("status").notNull().default("SOLICITADO"), // SOLICITADO, COLETADO, RESULTADO
+    coletadoEm: timestamp("coletado_em", { withTimezone: true }),
+    resultado: text("resultado"),
+    unidade: text("unidade"),
+    referencia: text("referencia"),
+    resultadoPorId: uuid("resultado_por_id").references(() => usuario.id),
+    resultadoEm: timestamp("resultado_em", { withTimezone: true }),
+    ...auditoria,
+  },
+  (t) => [index("exame_lab_cidadao").on(t.cidadaoId, t.criadoEm), index("exame_lab_status").on(t.estabelecimentoId, t.status)],
+);

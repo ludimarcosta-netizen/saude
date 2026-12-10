@@ -1,0 +1,35 @@
+"use server";
+import { revalidatePath } from "next/cache";
+import { db } from "@/db/client";
+import { comoAtor, exigirSessao } from "@/server/auth";
+import { buscarCidadaos } from "@/server/cidadao";
+import { lancarResultado, registrarColeta, solicitarExame } from "@/server/laboratorio";
+import type { Estado } from "../pacientes/actions";
+
+function msg(e: unknown): string {
+  if (e && typeof e === "object" && "issues" in e) return (e as { issues: { message: string }[] }).issues.map((i) => i.message).join("; ");
+  return e instanceof Error ? e.message : "Erro inesperado";
+}
+const txt = (fd: FormData, k: string) => String(fd.get(k) ?? "");
+const opc = (fd: FormData, k: string) => txt(fd, k).trim() || undefined;
+
+export async function pedirExame(_: Estado, fd: FormData): Promise<Estado> {
+  const s = await exigirSessao();
+  try {
+    const achados = await buscarCidadaos(db, comoAtor(s), txt(fd, "busca"));
+    if (achados.length !== 1) return { erro: achados.length === 0 ? "Paciente não encontrado." : "Mais de um paciente: informe CNS ou CPF." };
+    const e = await solicitarExame(db, comoAtor(s), { cidadaoId: achados[0].id, procedimento: txt(fd, "procedimento") });
+    revalidatePath("/laboratorio");
+    return { ok: `Pedido registrado: ${e.nomeExame} para ${achados[0].nome}.` };
+  } catch (e) { return { erro: msg(e) }; }
+}
+export async function coletar(_: Estado, fd: FormData): Promise<Estado> {
+  const s = await exigirSessao();
+  try { await registrarColeta(db, comoAtor(s), txt(fd, "id")); revalidatePath("/laboratorio"); return { ok: "Coleta registrada." }; }
+  catch (e) { return { erro: msg(e) }; }
+}
+export async function resultado(_: Estado, fd: FormData): Promise<Estado> {
+  const s = await exigirSessao();
+  try { await lancarResultado(db, comoAtor(s), txt(fd, "id"), { resultado: txt(fd, "resultado"), unidade: opc(fd, "unidade"), referencia: opc(fd, "referencia") }); revalidatePath("/laboratorio"); return { ok: "Resultado lançado." }; }
+  catch (e) { return { erro: msg(e) }; }
+}

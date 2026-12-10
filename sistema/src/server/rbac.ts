@@ -1,11 +1,11 @@
 export const PERFIS = ["ADMIN", "MEDICO", "ENFERMEIRO", "RECEPCAO", "FATURAMENTO", "FARMACEUTICO"] as const;
 export type Perfil = (typeof PERFIS)[number];
-export type Permissao = "cidadao:ler" | "cidadao:escrever" | "cidadao:excluir" | "vacina:registrar" | "integracao:ver" | "agenda:ler" | "agenda:escrever" | "prontuario:ler" | "prontuario:escrever" | "estoque:ler" | "estoque:escrever" | "faturamento:gerar" | "internacao:gerir" | "internacao:ler" | "vigilancia:notificar" | "vigilancia:ler";
+export type Permissao = "cidadao:ler" | "cidadao:escrever" | "cidadao:excluir" | "vacina:registrar" | "integracao:ver" | "agenda:ler" | "agenda:escrever" | "prontuario:ler" | "prontuario:escrever" | "estoque:ler" | "estoque:escrever" | "faturamento:gerar" | "internacao:gerir" | "internacao:ler" | "vigilancia:notificar" | "vigilancia:ler" | "lab:solicitar" | "lab:processar" | "lab:ler";
 
 const MATRIZ: Record<Perfil, Permissao[]> = {
-  ADMIN: ["cidadao:ler", "cidadao:escrever", "cidadao:excluir", "vacina:registrar", "integracao:ver", "agenda:ler", "agenda:escrever", "prontuario:ler", "prontuario:escrever", "estoque:ler", "estoque:escrever", "faturamento:gerar", "internacao:gerir", "internacao:ler", "vigilancia:notificar", "vigilancia:ler"],
-  MEDICO: ["cidadao:ler", "cidadao:escrever", "vacina:registrar", "agenda:ler", "prontuario:ler", "prontuario:escrever", "internacao:gerir", "internacao:ler", "vigilancia:notificar", "vigilancia:ler"],
-  ENFERMEIRO: ["cidadao:ler", "cidadao:escrever", "vacina:registrar", "agenda:ler", "prontuario:ler", "prontuario:escrever", "internacao:ler", "vigilancia:notificar", "vigilancia:ler"],
+  ADMIN: ["cidadao:ler", "cidadao:escrever", "cidadao:excluir", "vacina:registrar", "integracao:ver", "agenda:ler", "agenda:escrever", "prontuario:ler", "prontuario:escrever", "estoque:ler", "estoque:escrever", "faturamento:gerar", "internacao:gerir", "internacao:ler", "vigilancia:notificar", "vigilancia:ler", "lab:solicitar", "lab:processar", "lab:ler"],
+  MEDICO: ["cidadao:ler", "cidadao:escrever", "vacina:registrar", "agenda:ler", "prontuario:ler", "prontuario:escrever", "internacao:gerir", "internacao:ler", "vigilancia:notificar", "vigilancia:ler", "lab:solicitar", "lab:ler"],
+  ENFERMEIRO: ["cidadao:ler", "cidadao:escrever", "vacina:registrar", "agenda:ler", "prontuario:ler", "prontuario:escrever", "internacao:ler", "vigilancia:notificar", "vigilancia:ler", "lab:solicitar", "lab:processar", "lab:ler"],
   RECEPCAO: ["cidadao:ler", "cidadao:escrever", "agenda:ler", "agenda:escrever"],
   FATURAMENTO: ["cidadao:ler", "integracao:ver", "faturamento:gerar", "internacao:ler", "vigilancia:ler"],
   FARMACEUTICO: ["cidadao:ler", "estoque:ler", "estoque:escrever"],

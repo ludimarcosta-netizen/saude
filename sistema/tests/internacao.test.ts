@@ -1,0 +1,61 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { eq } from "drizzle-orm";
+
+process.loadEnvFile(".env");
+const suf = String(Date.now()).slice(-6);
+const ator = { usuarioId: "", estabelecimentoId: "", perfil: "ADMIN" as const };
+
+describe("internação hospitalar (PostgreSQL real)", () => {
+  let m: { db: typeof import("@/db/client")["db"]; i: typeof import("@/server/internacao"); cid: typeof import("@/server/cidadao") };
+  const ids: Record<string, string> = {};
+  beforeAll(async () => {
+    const { db } = await import("@/db/client");
+    const schema = await import("@/db/schema");
+    m = { db, i: await import("@/server/internacao"), cid: await import("@/server/cidadao") };
+    const [u] = await db.select().from(schema.usuario).where(eq(schema.usuario.login, "admin"));
+    const [a] = await db.select().from(schema.acesso).where(eq(schema.acesso.usuarioId, u.id));
+    ator.usuarioId = u.id; ator.estabelecimentoId = a.estabelecimentoId;
+    ids.l1 = (await m.i.criarLeito(db, ator, { codigo: `T1-${suf}`, setor: "Clínica Médica" })).id;
+    ids.l2 = (await m.i.criarLeito(db, ator, { codigo: `T2-${suf}`, setor: "Clínica Médica" })).id;
+    ids.p1 = (await m.cid.criarCidadao(db, ator, { nome: `Interna Um ${suf}`, nascimento: "1980-01-01", sexo: "M" } as never)).id;
+    ids.p2 = (await m.cid.criarCidadao(db, ator, { nome: `Interna Dois ${suf}`, nascimento: "1981-01-01", sexo: "F" } as never)).id;
+  });
+  afterAll(async () => { (await import("@/db/client")).pool.end(); });
+
+  const adm = (cidadaoId: string, leitoId: string) => ({ cidadaoId, leitoId, carater: "URGENCIA" as const, cidPrincipal: "J18.9" });
+
+  it("interna, bloqueia leito ocupado e paciente já internado", async () => {
+    const i = await m.i.internar(m.db, ator, adm(ids.p1, ids.l1));
+    ids.int = i.id;
+    expect(i.status).toBe("INTERNADO");
+    await expect(m.i.internar(m.db, ator, adm(ids.p2, ids.l1))).rejects.toThrow(/ocupado/);
+    await expect(m.i.internar(m.db, ator, adm(ids.p1, ids.l2))).rejects.toThrow(/ocupado|já internado/);
+  });
+
+  it("mapa de leitos mostra a ocupação", async () => {
+    const mapa = await m.i.mapaDeLeitos(m.db, ator);
+    expect(mapa.find((x) => x.leitoId === ids.l1)?.ocupado).toBe(true);
+    expect(mapa.find((x) => x.leitoId === ids.l2)?.ocupado).toBe(false);
+  });
+
+  it("transfere, e libera o leito de origem", async () => {
+    await m.i.transferir(m.db, ator, ids.int, ids.l2);
+    const mapa = await m.i.mapaDeLeitos(m.db, ator);
+    expect(mapa.find((x) => x.leitoId === ids.l1)?.ocupado).toBe(false);
+    expect(mapa.find((x) => x.leitoId === ids.l2)?.ocupado).toBe(true);
+  });
+
+  it("dá alta uma única vez e libera o leito", async () => {
+    const a = await m.i.darAlta(m.db, ator, ids.int, "MELHORADO");
+    expect(a.status).toBe("ALTA");
+    await expect(m.i.darAlta(m.db, ator, ids.int, "MELHORADO")).rejects.toThrow(/não encontrada/);
+    await m.i.internar(m.db, ator, adm(ids.p2, ids.l2));
+  });
+
+  it("valida CID, procedimento e RBAC", async () => {
+    await expect(m.i.internar(m.db, ator, { ...adm(ids.p1, ids.l1), cidPrincipal: "XX" })).rejects.toThrow();
+    await expect(m.i.internar(m.db, ator, { ...adm(ids.p1, ids.l1), procedimentoSolicitado: "9999999999" })).rejects.toThrow(/SIGTAP/);
+    await expect(m.i.internar(m.db, { ...ator, perfil: "RECEPCAO" }, adm(ids.p1, ids.l1))).rejects.toThrow(/Acesso negado/);
+    await expect(m.i.mapaDeLeitos(m.db, { ...ator, perfil: "RECEPCAO" })).rejects.toThrow(/Acesso negado/);
+  });
+});

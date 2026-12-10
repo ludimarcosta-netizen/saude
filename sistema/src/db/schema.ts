@@ -210,3 +210,41 @@ export const sigtapProcedimentoOcupacao = pgTable(
   { procedimento: text("procedimento").notNull(), ocupacao: text("ocupacao").notNull() },
   (t) => [primaryKey({ columns: [t.procedimento, t.ocupacao] })],
 );
+
+export const leito = pgTable(
+  "leito",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    estabelecimentoId: uuid("estabelecimento_id").notNull().references(() => estabelecimento.id),
+    codigo: text("codigo").notNull(), // identificação física (ex.: "CLM-03")
+    setor: text("setor").notNull(), // ex.: Clínica Médica, UTI, Pediatria
+    ativo: boolean("ativo").notNull().default(true),
+    ...auditoria,
+  },
+  (t) => [uniqueIndex("leito_codigo_unico").on(t.estabelecimentoId, t.codigo)],
+);
+
+export const internacao = pgTable(
+  "internacao",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    cidadaoId: uuid("cidadao_id").notNull().references(() => cidadao.id),
+    estabelecimentoId: uuid("estabelecimento_id").notNull().references(() => estabelecimento.id),
+    leitoId: uuid("leito_id").notNull().references(() => leito.id),
+    medicoId: uuid("medico_id").notNull().references(() => usuario.id),
+    carater: text("carater").notNull(), // ELETIVO, URGENCIA
+    procedimentoSolicitado: text("procedimento_solicitado"), // SIGTAP (10 dígitos)
+    cidPrincipal: text("cid_principal").notNull(),
+    admitidoEm: timestamp("admitido_em", { withTimezone: true }).defaultNow().notNull(),
+    altaEm: timestamp("alta_em", { withTimezone: true }),
+    motivoAlta: text("motivo_alta"), // MELHORADO, CURADO, TRANSFERENCIA, EVASAO, OBITO, OUTROS
+    status: text("status").notNull().default("INTERNADO"), // INTERNADO, ALTA
+    ...auditoria,
+  },
+  (t) => [
+    index("internacao_cidadao").on(t.cidadaoId, t.admitidoEm),
+    // um leito só pode ter uma internação ativa; um paciente também
+    uniqueIndex("internacao_leito_ativo").on(t.leitoId).where(sql`status = 'INTERNADO'`),
+    uniqueIndex("internacao_cidadao_ativa").on(t.cidadaoId).where(sql`status = 'INTERNADO'`),
+  ],
+);

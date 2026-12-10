@@ -38,3 +38,6 @@ PEP · Diretoria clínica · Centro cirúrgico · Unidades · Estoque/farmácia 
 Usuários/acesso · SAME · Editor de documentos · EAD · Indicadores · Low-code · PACS/DICOM · Visualizador web. **Todos PENDENTES.**
 
 Roteiro: fatia vertical (cadastro → vacina → RNDS/e-SUS) antes de ampliar. Nenhum módulo é declarado pronto sem teste.
+
+## Hospitalar: núcleo de internação (2026-12-10)
+Leitos, admissão (caráter, CID, procedimento SIGTAP), bloqueio de leito/paciente ocupado (índices únicos parciais), transferência, alta com motivo, mapa de leitos (`/internacao`) e histórico, com RBAC e auditoria. Testes em PostgreSQL real (5). Pendente: AIH/SISAIH01, prescrição e evolução hospitalar, centro cirúrgico, UTI, fila de regulação.

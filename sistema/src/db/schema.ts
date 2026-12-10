@@ -248,3 +248,26 @@ export const internacao = pgTable(
     uniqueIndex("internacao_cidadao_ativa").on(t.cidadaoId).where(sql`status = 'INTERNADO'`),
   ],
 );
+
+export const notificacao = pgTable(
+  "notificacao",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    cidadaoId: uuid("cidadao_id").notNull().references(() => cidadao.id),
+    estabelecimentoId: uuid("estabelecimento_id").notNull().references(() => estabelecimento.id),
+    notificadorId: uuid("notificador_id").notNull().references(() => usuario.id),
+    cid10: text("cid10").notNull(), // agravo notificado
+    prazo: text("prazo").notNull(), // IMEDIATA (até 24h) ou SEMANAL
+    classificacao: text("classificacao").notNull().default("SUSPEITO"), // SUSPEITO, CONFIRMADO, DESCARTADO
+    dataSintomas: date("data_sintomas").notNull(),
+    dataNotificacao: date("data_notificacao").notNull(),
+    observacao: text("observacao").notNull().default(""),
+    encerradaEm: timestamp("encerrada_em", { withTimezone: true }),
+    ...auditoria,
+  },
+  (t) => [
+    index("notificacao_data").on(t.dataNotificacao),
+    // evita notificar duas vezes o mesmo agravo para o mesmo paciente no mesmo dia
+    uniqueIndex("notificacao_duplicada").on(t.cidadaoId, t.cid10, t.dataNotificacao).where(sql`excluido_em is null`),
+  ],
+);

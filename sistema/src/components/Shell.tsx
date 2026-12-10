@@ -9,6 +9,7 @@ const itens = [
   { href: "/agenda", rotulo: "Agenda" },
   { href: "/estoque", rotulo: "Estoque" },
   { href: "/internacao", rotulo: "Internação" },
+  { href: "/vigilancia", rotulo: "Vigilância" },
   { href: "/faturamento", rotulo: "Faturamento" },
   { href: "/integracoes", rotulo: "Integrações MS" },
 ];
@@ -18,7 +19,7 @@ export async function Shell({ titulo, children }: { titulo: string; children: Re
   return (
     <div className="min-h-dvh">
       <header className="sticky top-0 z-10 border-b border-hairline bg-white/70 backdrop-blur-xl">
-        <nav aria-label="Principal" className="mx-auto flex max-w-5xl items-center gap-1 px-4 py-2">
+        <nav aria-label="Principal" className="mx-auto flex max-w-6xl items-center gap-1 overflow-x-auto px-4 py-2 [&>*]:shrink-0 [&>*]:whitespace-nowrap">
           <span className="mr-3 text-[15px] font-semibold">Saúde Chapadão</span>
           {itens.map((i) => (
             <Link key={i.href} href={i.href} className="rounded-full px-3 py-1.5 text-[14px] text-muted transition-colors hover:bg-black/5 hover:text-ink">
@@ -33,7 +34,7 @@ export async function Shell({ titulo, children }: { titulo: string; children: Re
           )}
         </nav>
       </header>
-      <main className="mx-auto max-w-5xl px-4 pb-16 pt-8">
+      <main className="mx-auto max-w-6xl px-4 pb-16 pt-8">
         <h1 className="mb-6 text-[34px] font-semibold leading-tight tracking-tight">{titulo}</h1>
         {children}
       </main>

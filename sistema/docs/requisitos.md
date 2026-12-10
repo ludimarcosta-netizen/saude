@@ -41,3 +41,6 @@ Roteiro: fatia vertical (cadastro → vacina → RNDS/e-SUS) antes de ampliar. N
 
 ## Hospitalar: núcleo de internação (2026-12-10)
 Leitos, admissão (caráter, CID, procedimento SIGTAP), bloqueio de leito/paciente ocupado (índices únicos parciais), transferência, alta com motivo, mapa de leitos (`/internacao`) e histórico, com RBAC e auditoria. Testes em PostgreSQL real (5). Telas em `/internacao` (internar, transferir, alta, novo leito; verificadas no navegador). Pendente: AIH/SISAIH01, prescrição e evolução hospitalar, centro cirúrgico, UTI, fila de regulação.
+
+## Vigilância: notificação de agravos (2026-12-10)
+Registro local de notificação (CID-10, prazo imediata/semanal, datas de sintomas e notificação, classificação suspeito/confirmado/descartado com encerramento), bloqueio de duplicidade (paciente+agravo+dia), lista dos últimos 60 dias em `/vigilancia`, RBAC e auditoria. Testes em PostgreSQL real (3) e tela verificada no navegador. **Pendente:** ficha SINAN completa por agravo, lista oficial de agravos de notificação compulsória, exportação/envio ao SINAN.

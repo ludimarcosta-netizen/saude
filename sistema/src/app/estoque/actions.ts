@@ -1,0 +1,34 @@
+"use server";
+import { revalidatePath } from "next/cache";
+import { db } from "@/db/client";
+import { comoAtor, exigirSessao } from "@/server/auth";
+import { buscarCidadaos } from "@/server/cidadao";
+import { criarProduto, dispensar, registrarEntrada } from "@/server/estoque";
+import type { Estado } from "../pacientes/actions";
+
+function msg(e: unknown): string {
+  if (e && typeof e === "object" && "issues" in e) return (e as { issues: { message: string }[] }).issues.map((i) => i.message).join("; ");
+  return e instanceof Error ? e.message : "Erro inesperado";
+}
+const dados = (fd: FormData) => Object.fromEntries(fd) as never;
+
+export async function novoProduto(_: Estado, fd: FormData): Promise<Estado> {
+  const s = await exigirSessao();
+  try { await criarProduto(db, comoAtor(s), { ...Object.fromEntries(fd), controlado: fd.get("controlado") === "on" } as never); revalidatePath("/estoque"); return { ok: "Produto cadastrado." }; }
+  catch (e) { return { erro: msg(e) }; }
+}
+export async function entrada(_: Estado, fd: FormData): Promise<Estado> {
+  const s = await exigirSessao();
+  try { await registrarEntrada(db, comoAtor(s), dados(fd)); revalidatePath("/estoque"); return { ok: "Entrada registrada." }; }
+  catch (e) { return { erro: msg(e) }; }
+}
+export async function dispensa(_: Estado, fd: FormData): Promise<Estado> {
+  const s = await exigirSessao();
+  try {
+    const achados = await buscarCidadaos(db, comoAtor(s), String(fd.get("busca") ?? ""));
+    if (achados.length !== 1) return { erro: achados.length === 0 ? "Paciente não encontrado." : "Mais de um paciente: informe CNS ou CPF." };
+    const usados = await dispensar(db, comoAtor(s), { produtoId: String(fd.get("produtoId")), cidadaoId: achados[0].id, quantidade: String(fd.get("quantidade")) });
+    revalidatePath("/estoque");
+    return { ok: `Dispensado para ${achados[0].nome}: ${usados.map((u) => `${u.quantidade} (lote ${u.lote})`).join(", ")}` };
+  } catch (e) { return { erro: msg(e) }; }
+}

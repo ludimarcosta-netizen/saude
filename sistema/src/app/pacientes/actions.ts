@@ -1,0 +1,52 @@
+"use server";
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { db } from "@/db/client";
+import { comoAtor, exigirSessao } from "@/server/auth";
+import { criarCidadao, excluirCidadao } from "@/server/cidadao";
+import { registrarVacina } from "@/server/vacinacao";
+
+export interface Estado { erro?: string; ok?: string }
+
+function mensagem(e: unknown): string {
+  if (e && typeof e === "object" && "issues" in e) return (e as { issues: { message: string }[] }).issues.map((i) => i.message).join("; ");
+  return e instanceof Error ? e.message : "Erro inesperado";
+}
+
+export async function cadastrar(_: Estado, fd: FormData): Promise<Estado> {
+  const s = await exigirSessao();
+  let id: string;
+  try {
+    id = (await criarCidadao(db, comoAtor(s), Object.fromEntries(fd) as never)).id;
+  } catch (e) { return { erro: mensagem(e) }; }
+  revalidatePath("/pacientes");
+  redirect(`/pacientes/${id}`);
+}
+
+export async function vacinar(_: Estado, fd: FormData): Promise<Estado> {
+  const s = await exigirSessao();
+  try {
+    const r = await registrarVacina(db, comoAtor(s), Object.fromEntries(fd) as never);
+    revalidatePath(`/pacientes/${String(fd.get("cidadaoId"))}`);
+    return { ok: `Dose registrada. Envio à RNDS: ${r.envio}.` };
+  } catch (e) { return { erro: mensagem(e) }; }
+}
+
+export async function excluir(fd: FormData): Promise<void> {
+  const s = await exigirSessao();
+  await excluirCidadao(db, comoAtor(s), String(fd.get("id")));
+  revalidatePath("/pacientes");
+  redirect("/pacientes");
+}
+
+export async function atender(_: Estado, fd: FormData): Promise<Estado> {
+  const s = await exigirSessao();
+  const ator = comoAtor(s);
+  const { iniciarAtendimento, finalizarAtendimento } = await import("@/server/prontuario");
+  try {
+    const a = await iniciarAtendimento(db, ator, Object.fromEntries(fd) as never);
+    if (fd.get("intent") === "finalizar") await finalizarAtendimento(db, ator, a.id);
+    revalidatePath(`/pacientes/${String(fd.get("cidadaoId"))}`);
+    return { ok: fd.get("intent") === "finalizar" ? "Atendimento finalizado." : "Rascunho salvo." };
+  } catch (e) { return { erro: mensagem(e) }; }
+}

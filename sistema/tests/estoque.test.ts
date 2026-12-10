@@ -1,0 +1,62 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { eq } from "drizzle-orm";
+
+process.loadEnvFile(".env");
+const ator = { usuarioId: "", estabelecimentoId: "", perfil: "ADMIN" as const };
+function cns(b13: string) {
+  for (let v = 0; v < 10; v++) { const b = b13 + v; const s = [...b].reduce((a, d, i) => a + Number(d) * (15 - i), 0);
+    for (let d = 0; d < 10; d++) if ((s + d) % 11 === 0) return b + d; }
+  throw new Error("x");
+}
+const suf = String(Date.now()).slice(-6);
+const dias = (n: number) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+
+describe("estoque e farmácia (PostgreSQL real)", () => {
+  let m: { db: typeof import("@/db/client")["db"]; schema: typeof import("@/db/schema"); e: typeof import("@/server/estoque"); cid: typeof import("@/server/cidadao") };
+  let pac = "", prod = "";
+  beforeAll(async () => {
+    const { db } = await import("@/db/client");
+    const schema = await import("@/db/schema");
+    m = { db, schema, e: await import("@/server/estoque"), cid: await import("@/server/cidadao") };
+    const [u] = await db.select().from(schema.usuario).where(eq(schema.usuario.login, "admin"));
+    const [a] = await db.select().from(schema.acesso).where(eq(schema.acesso.usuarioId, u.id));
+    ator.usuarioId = u.id; ator.estabelecimentoId = a.estabelecimentoId;
+    pac = (await m.cid.criarCidadao(db, ator, { nome: `Estoque Teste ${suf}`, nascimento: "1970-01-01", sexo: "M", cns: cns("89804" + "44" + suf) })).id;
+    prod = (await m.e.criarProduto(db, ator, { nome: `Dipirona 500mg ${suf}`, unidade: "CP" })).id;
+  });
+  afterAll(async () => { (await import("@/db/client")).pool.end(); });
+
+  it("entrada soma no mesmo lote e recusa vencido", async () => {
+    await m.e.registrarEntrada(m.db, ator, { produtoId: prod, lote: "A1", validade: dias(60), quantidade: 10 });
+    const l = await m.e.registrarEntrada(m.db, ator, { produtoId: prod, lote: "A1", validade: dias(60), quantidade: 5 });
+    expect(l.quantidade).toBe(15);
+    await expect(m.e.registrarEntrada(m.db, ator, { produtoId: prod, lote: "V", validade: dias(-1), quantidade: 5 })).rejects.toThrow(/vencido/);
+  });
+  it("dispensa pelo lote que vence primeiro (FEFO) e atravessa lotes", async () => {
+    await m.e.registrarEntrada(m.db, ator, { produtoId: prod, lote: "B1", validade: dias(10), quantidade: 4 });
+    const usados = await m.e.dispensar(m.db, ator, { produtoId: prod, cidadaoId: pac, quantidade: 6 });
+    expect(usados).toEqual([{ lote: "B1", quantidade: 4 }, { lote: "A1", quantidade: 2 }]);
+  });
+  it("estoque insuficiente desfaz tudo (nada é baixado)", async () => {
+    const antes = (await m.e.saldo(m.db, ator)).find((x) => x.produtoId === prod)!.total;
+    await expect(m.e.dispensar(m.db, ator, { produtoId: prod, cidadaoId: pac, quantidade: antes + 1 })).rejects.toThrow(/insuficiente/);
+    expect((await m.e.saldo(m.db, ator)).find((x) => x.produtoId === prod)!.total).toBe(antes);
+  });
+  it("concorrência: saldo nunca fica negativo", async () => {
+    const p2 = (await m.e.criarProduto(m.db, ator, { nome: `Amoxicilina ${suf}`, unidade: "CP" })).id;
+    await m.e.registrarEntrada(m.db, ator, { produtoId: p2, lote: "C1", validade: dias(90), quantidade: 10 });
+    const r = await Promise.allSettled(Array.from({ length: 5 }, () => m.e.dispensar(m.db, ator, { produtoId: p2, cidadaoId: pac, quantidade: 4 })));
+    const ok = r.filter((x) => x.status === "fulfilled").length;
+    const saldo = (await m.e.saldo(m.db, ator)).find((x) => x.produtoId === p2)!.total;
+    expect(saldo).toBeGreaterThanOrEqual(0);
+    expect(saldo).toBe(10 - ok * 4);
+    expect(ok).toBeLessThanOrEqual(2);
+  });
+  it("bloqueia cidadão inativo e perfil sem permissão", async () => {
+    const [{ id: inativo }] = [await m.cid.criarCidadao(m.db, ator, { nome: `Inativo Estoque ${suf}`, nascimento: "1960-01-01", sexo: "F", cns: cns("89805" + "55" + suf) })];
+    await m.cid.excluirCidadao(m.db, ator, inativo);
+    await expect(m.e.dispensar(m.db, ator, { produtoId: prod, cidadaoId: inativo, quantidade: 1 })).rejects.toThrow(/inativo/);
+    await expect(m.e.dispensar(m.db, { ...ator, perfil: "RECEPCAO" }, { produtoId: prod, cidadaoId: pac, quantidade: 1 })).rejects.toThrow(/Acesso negado/);
+    await expect(m.e.registrarEntrada(m.db, { ...ator, perfil: "MEDICO" }, { produtoId: prod, lote: "Z", validade: dias(30), quantidade: 1 })).rejects.toThrow(/Acesso negado/);
+  });
+});

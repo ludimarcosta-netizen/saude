@@ -1,0 +1,38 @@
+"use server";
+import { revalidatePath } from "next/cache";
+import { db } from "@/db/client";
+import { comoAtor, exigirSessao } from "@/server/auth";
+import { agendar, cancelarAgendamento, gerarHorarios } from "@/server/agenda";
+import { buscarCidadaos } from "@/server/cidadao";
+import type { Estado } from "../pacientes/actions";
+
+function msg(e: unknown): string {
+  if (e && typeof e === "object" && "issues" in e) return (e as { issues: { message: string }[] }).issues.map((i) => i.message).join("; ");
+  return e instanceof Error ? e.message : "Erro inesperado";
+}
+
+export async function gerar(_: Estado, fd: FormData): Promise<Estado> {
+  const s = await exigirSessao();
+  try {
+    const n = await gerarHorarios(db, comoAtor(s), { ...Object.fromEntries(fd), profissionalId: s.usuarioId } as never);
+    revalidatePath("/agenda");
+    return { ok: `${n} horário(s) criado(s).` };
+  } catch (e) { return { erro: msg(e) }; }
+}
+
+export async function marcar(_: Estado, fd: FormData): Promise<Estado> {
+  const s = await exigirSessao();
+  try {
+    const achados = await buscarCidadaos(db, comoAtor(s), String(fd.get("busca") ?? ""));
+    if (achados.length !== 1) return { erro: achados.length === 0 ? "Paciente não encontrado." : "Mais de um paciente: informe CNS ou CPF." };
+    await agendar(db, comoAtor(s), { horarioId: String(fd.get("horarioId")), cidadaoId: achados[0].id });
+    revalidatePath("/agenda");
+    return { ok: `Agendado: ${achados[0].nome}` };
+  } catch (e) { return { erro: msg(e) }; }
+}
+
+export async function cancelar(fd: FormData): Promise<void> {
+  const s = await exigirSessao();
+  await cancelarAgendamento(db, comoAtor(s), String(fd.get("id")));
+  revalidatePath("/agenda");
+}

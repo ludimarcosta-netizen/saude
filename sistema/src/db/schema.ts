@@ -1,0 +1,185 @@
+import { sql } from "drizzle-orm";
+import { pgTable, uuid, text, timestamp, date, boolean, jsonb, integer, index, uniqueIndex } from "drizzle-orm/pg-core";
+
+const auditoria = {
+  criadoEm: timestamp("criado_em", { withTimezone: true }).defaultNow().notNull(),
+  atualizadoEm: timestamp("atualizado_em", { withTimezone: true }).defaultNow().notNull(),
+  excluidoEm: timestamp("excluido_em", { withTimezone: true }), // exclusão lógica (TR)
+};
+
+export const estabelecimento = pgTable("estabelecimento", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  cnes: text("cnes").notNull().unique(),
+  nome: text("nome").notNull(),
+  tipo: text("tipo").notNull(), // UBS, HOSPITAL, VIGILANCIA...
+  ...auditoria,
+});
+
+export const usuario = pgTable("usuario", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  login: text("login").notNull().unique(),
+  senhaHash: text("senha_hash").notNull(),
+  nome: text("nome").notNull(),
+  cns: text("cns"),
+  ativo: boolean("ativo").notNull().default(true),
+  ...auditoria,
+});
+
+/** Perfil por estabelecimento: o usuário escolhe ambos no login (TR). */
+export const acesso = pgTable(
+  "acesso",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    usuarioId: uuid("usuario_id").notNull().references(() => usuario.id),
+    estabelecimentoId: uuid("estabelecimento_id").notNull().references(() => estabelecimento.id),
+    perfil: text("perfil").notNull(), // ADMIN, MEDICO, ENFERMEIRO, RECEPCAO, FATURAMENTO...
+    ...auditoria,
+  },
+  (t) => [uniqueIndex("acesso_unico").on(t.usuarioId, t.estabelecimentoId, t.perfil)],
+);
+
+export const cidadao = pgTable(
+  "cidadao",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    nome: text("nome").notNull(),
+    nomeSocial: text("nome_social"),
+    chaveFonetica: text("chave_fonetica").notNull(),
+    nascimento: date("nascimento").notNull(),
+    sexo: text("sexo").notNull(),
+    cns: text("cns"),
+    cpf: text("cpf"),
+    nomeMae: text("nome_mae"),
+    ativo: boolean("ativo").notNull().default(true),
+    ...auditoria,
+  },
+  (t) => [index("cidadao_fonetica").on(t.chaveFonetica), index("cidadao_cns").on(t.cns), index("cidadao_cpf").on(t.cpf)],
+);
+
+export const vacinacao = pgTable("vacinacao", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  cidadaoId: uuid("cidadao_id").notNull().references(() => cidadao.id),
+  estabelecimentoId: uuid("estabelecimento_id").notNull().references(() => estabelecimento.id),
+  imunobiologico: text("imunobiologico").notNull(),
+  dose: text("dose").notNull(),
+  lote: text("lote").notNull(),
+  aplicadaEm: date("aplicada_em").notNull(),
+  ...auditoria,
+});
+
+/** Trilha de envios/recebimentos com o MS: evidência de integração. */
+export const envioIntegracao = pgTable("envio_integracao", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  sistema: text("sistema").notNull(), // RNDS, ESUS, BPA...
+  modo: text("modo").notNull(),
+  referencia: text("referencia").notNull(),
+  status: text("status").notNull(), // PENDENTE, ENVIADO, ERRO
+  protocolo: text("protocolo"),
+  payload: jsonb("payload"),
+  erro: text("erro"),
+  criadoEm: timestamp("criado_em", { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const auditLog = pgTable("audit_log", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  usuarioId: uuid("usuario_id"),
+  entidade: text("entidade").notNull(),
+  entidadeId: text("entidade_id").notNull(),
+  acao: text("acao").notNull(), // INCLUSAO, ALTERACAO, EXCLUSAO, LEITURA
+  antes: jsonb("antes"),
+  depois: jsonb("depois"),
+  em: timestamp("em", { withTimezone: true }).defaultNow().notNull(),
+});
+
+/** Horário ofertado por um profissional em um estabelecimento. */
+export const agendaHorario = pgTable(
+  "agenda_horario",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    estabelecimentoId: uuid("estabelecimento_id").notNull().references(() => estabelecimento.id),
+    profissionalId: uuid("profissional_id").notNull().references(() => usuario.id),
+    inicio: timestamp("inicio", { withTimezone: true }).notNull(),
+    duracaoMin: integer("duracao_min").notNull(),
+    atividade: text("atividade").notNull().default("CONSULTA"),
+    ...auditoria,
+  },
+  (t) => [
+    uniqueIndex("horario_unico").on(t.profissionalId, t.inicio),
+    index("horario_estab_inicio").on(t.estabelecimentoId, t.inicio),
+  ],
+);
+
+export const agendamento = pgTable(
+  "agendamento",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    horarioId: uuid("horario_id").notNull().references(() => agendaHorario.id),
+    cidadaoId: uuid("cidadao_id").notNull().references(() => cidadao.id),
+    status: text("status").notNull().default("AGENDADO"), // AGENDADO, CONSULTADO, FALTOU, CANCELADO
+    ...auditoria,
+  },
+  // um horário só pode ter UM agendamento ativo (garantido no banco, não só na aplicação)
+  (t) => [
+    uniqueIndex("agendamento_horario_ativo").on(t.horarioId).where(sql`${t.status} in ('AGENDADO','CONSULTADO','FALTOU')`),
+    index("agendamento_cidadao").on(t.cidadaoId),
+  ],
+);
+
+/** Atendimento clínico (SOAP). Após finalizado fica imutável; correções viram novo registro. */
+export const atendimento = pgTable(
+  "atendimento",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    cidadaoId: uuid("cidadao_id").notNull().references(() => cidadao.id),
+    profissionalId: uuid("profissional_id").notNull().references(() => usuario.id),
+    estabelecimentoId: uuid("estabelecimento_id").notNull().references(() => estabelecimento.id),
+    agendamentoId: uuid("agendamento_id").references(() => agendamento.id),
+    subjetivo: text("subjetivo").notNull().default(""),
+    objetivo: text("objetivo").notNull().default(""),
+    avaliacao: text("avaliacao").notNull().default(""),
+    plano: text("plano").notNull().default(""),
+    cid10: text("cid10"),
+    status: text("status").notNull().default("RASCUNHO"), // RASCUNHO, FINALIZADO
+    finalizadoEm: timestamp("finalizado_em", { withTimezone: true }),
+    ...auditoria,
+  },
+  (t) => [index("atendimento_cidadao").on(t.cidadaoId, t.criadoEm)],
+);
+
+export const produto = pgTable(
+  "produto",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    nome: text("nome").notNull(),
+    unidade: text("unidade").notNull(), // CP, AMP, FR, ...
+    controlado: boolean("controlado").notNull().default(false), // psicotrópicos (portaria 344)
+    ativo: boolean("ativo").notNull().default(true),
+    ...auditoria,
+  },
+  (t) => [uniqueIndex("produto_nome_unico").on(t.nome)],
+);
+
+export const loteEstoque = pgTable(
+  "lote_estoque",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    estabelecimentoId: uuid("estabelecimento_id").notNull().references(() => estabelecimento.id),
+    produtoId: uuid("produto_id").notNull().references(() => produto.id),
+    lote: text("lote").notNull(),
+    validade: date("validade").notNull(),
+    quantidade: integer("quantidade").notNull(),
+    ...auditoria,
+  },
+  (t) => [uniqueIndex("lote_unico").on(t.estabelecimentoId, t.produtoId, t.lote, t.validade), index("lote_produto").on(t.estabelecimentoId, t.produtoId, t.validade)],
+);
+
+export const movimentacaoEstoque = pgTable("movimentacao_estoque", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  loteId: uuid("lote_id").notNull().references(() => loteEstoque.id),
+  tipo: text("tipo").notNull(), // ENTRADA, DISPENSACAO, AJUSTE
+  quantidade: integer("quantidade").notNull(), // sempre positiva; o sinal vem do tipo
+  cidadaoId: uuid("cidadao_id").references(() => cidadao.id),
+  usuarioId: uuid("usuario_id").notNull().references(() => usuario.id),
+  motivo: text("motivo"),
+  em: timestamp("em", { withTimezone: true }).defaultNow().notNull(),
+});

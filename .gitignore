@@ -1,0 +1,7 @@
+database/
+.env
+.env.*
+!.env.example
+sistema/node_modules/
+sistema/.next/
+diretrizes/

@@ -1,0 +1,40 @@
+# Matriz de rastreabilidade de requisitos
+
+Fontes: `diretrizes/UBS.pdf` (TR Atenção Primária, 2021–2024) e `diretrizes/HOSPITALAR.PDF` (TR Hospitalar, 2025–2028).
+Estados: **FEITO** (código + teste), **PARCIAL**, **PENDENTE**, **BLOQUEADO** (depende de externo).
+MS = integração com Ministério da Saúde (inegociável).
+
+## Transversais (ambos os TRs)
+| ID | Requisito | MS | Estado |
+|---|---|---|---|
+| REQ-GER-01 | Web multiplataforma, sem plug-ins | | PARCIAL (Next.js; telas básicas) |
+| REQ-GER-02 | Exclusão lógica + auditoria de inclusão/alteração/exclusão | | PARCIAL (cidadão e vacina com `audit_log` e exclusão lógica, testado; demais entidades pendentes) |
+| REQ-GER-03 | Cadastro de cidadão padrão CNS | MS | PARCIAL (cadastro, validação CNS/CPF e duplicidade no banco, testado; consulta CADSUS pendente) |
+| REQ-GER-04 | Busca fonética; busca por CNS, nome, nome social, nascimento, mãe | | PARCIAL (chave fonética feita) |
+| REQ-GER-05 | Importar SIGTAP e CBO | MS | PARCIAL (leitor de layout; sem carga no banco) |
+| REQ-GER-06 | Importar CNES (unidades, profissionais, equipes) | MS | PARCIAL (tags provisórias) |
+| REQ-GER-07 | Login com escolha de perfil e estabelecimento | | FEITO (sessão assinada, 2 etapas; sem rate limit/2FA ainda) |
+| REQ-GER-08 | Grupos de acesso/perfis/permissões (RBAC no backend) | | PARCIAL (5 perfis fixos checados no servidor; sem tela de gestão) |
+| REQ-GER-09 | Log de erros em tabela; versão visível; logotipo; busca de módulos; menu touch | | PARCIAL |
+| REQ-GER-10 | API REST para interoperabilidade; multi-estabelecimento | | PENDENTE |
+| REQ-GER-11 | Oracle/PL-SQL homologável (TR) | | RISCO: adotado PostgreSQL; acesso via ORM com migrations |
+| REQ-MS-01 | RNDS imunização (FHIR) | MS | PARCIAL (dose → bundle → `envio_integracao` em mock, testado; transporte real e perfil BR-Core pendentes) |
+| REQ-MS-02 | CADSUS/CNS consulta | MS | BLOQUEADO (credencial) |
+| REQ-MS-03 | e-SUS APS CDS/LEDI exportação | MS | PARCIAL (spec lida; validação da ficha de vacinação e API prontas; serialização depende do IDL oficial) |
+| REQ-MS-04 | Hórus/BNDAF | MS | BLOQUEADO (credencial) |
+| REQ-FAT-BPA | BPA-C/BPA-I | MS | PENDENTE (obter layout público) |
+| REQ-FAT-AIH | SISAIH01, APAC, RAAS | MS | PENDENTE (obter layouts públicos) |
+
+## Atenção Primária / Vigilância (UBS.pdf, §1.1.2)
+Cadastros · **Agendamento de consultas: PARCIAL** (geração de horários, marcação sem duplicidade garantida no banco, cancelamento, bloqueio de inativos e de horário passado; sem exames, cotas, feriados nem lista de espera) · Agendamento de exames · Lista de espera · Procedimentos · PEP · Odontológico · Acolhimento ·
+Pronto atendimento/classificação de risco · Fichas e-SUS · App ACS · App ACE · Imunização PNI/RNDS · Saúde mental/RAAS ·
+Pré-natal · Crônicos/Framingham · Veículos/viagens · Vigilância sanitária · Vigilância alimentar (SISVAN) · Estoque ·
+Demanda judicial · SMS · Correio interno · Call center · Transparência · Portal do cidadão · Laboratório · Painel de chamada ·
+Regulação · Ouvidoria · Painel estatístico · Internação/AIH · Faturamento SUS. **Todos PENDENTES** exceto o que consta acima.
+
+## Hospitalar (HOSPITALAR.PDF, §2.4.1)
+Senha/totem · Painel de chamada · Acolhimento/classificação · Pronto-socorro · Central de marcação · Ambulatório · Internação ·
+PEP · Diretoria clínica · Centro cirúrgico · Unidades · Estoque/farmácia · Laboratório · Faturamento BPA/APAC · Faturamento AIH ·
+Usuários/acesso · SAME · Editor de documentos · EAD · Indicadores · Low-code · PACS/DICOM · Visualizador web. **Todos PENDENTES.**
+
+Roteiro: fatia vertical (cadastro → vacina → RNDS/e-SUS) antes de ampliar. Nenhum módulo é declarado pronto sem teste.

@@ -1,0 +1,61 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { eq } from "drizzle-orm";
+
+process.loadEnvFile(".env");
+const ator = { usuarioId: "", estabelecimentoId: "", perfil: "ADMIN" as const };
+
+function cns(b13: string) {
+  for (let v = 0; v < 10; v++) { const b = b13 + v; const s = [...b].reduce((a, d, i) => a + Number(d) * (15 - i), 0);
+    for (let d = 0; d < 10; d++) if ((s + d) % 11 === 0) return b + d; }
+  throw new Error("x");
+}
+const suf = String(Date.now()).slice(-6);
+const longe = new Date(Date.now() + (1000 + Math.floor(Math.random() * 20000)) * 86400000).toISOString().slice(0, 10);
+let profId = "";
+
+describe("agenda (PostgreSQL real)", () => {
+  let m: { db: typeof import("@/db/client")["db"]; schema: typeof import("@/db/schema"); ag: typeof import("@/server/agenda"); cid: typeof import("@/server/cidadao") };
+  let c1 = "", c2 = "";
+  beforeAll(async () => {
+    const { db } = await import("@/db/client");
+    const schema = await import("@/db/schema");
+    m = { db, schema, ag: await import("@/server/agenda"), cid: await import("@/server/cidadao") };
+    const [u] = await db.select().from(schema.usuario).where(eq(schema.usuario.login, "admin"));
+    const [a] = await db.select().from(schema.acesso).where(eq(schema.acesso.usuarioId, u.id));
+    ator.usuarioId = u.id; ator.estabelecimentoId = a.estabelecimentoId;
+    // profissional novo por rodada: isola os horários de execuções anteriores
+    [{ id: profId }] = await db.insert(schema.usuario).values({ login: `prof-${suf}-${Math.floor(Math.random() * 1e6)}`, nome: `Prof Teste ${suf}`, senhaHash: "x" }).returning({ id: schema.usuario.id });
+    c1 = (await m.cid.criarCidadao(db, ator, { nome: `Agenda Um ${suf}`, nascimento: "1980-01-01", sexo: "M", cns: cns("89801" + "11" + suf) })).id;
+    c2 = (await m.cid.criarCidadao(db, ator, { nome: `Agenda Dois ${suf}`, nascimento: "1981-01-01", sexo: "F", cns: cns("89802" + "22" + suf) })).id;
+  });
+  afterAll(async () => { (await import("@/db/client")).pool.end(); });
+
+  it("gera horários e é idempotente", async () => {
+    const e = { profissionalId: profId, dia: longe, horaInicio: "08:00", horaFim: "09:00", duracaoMin: 20 };
+    expect(await m.ag.gerarHorarios(m.db, ator, e)).toBe(3);
+    expect(await m.ag.gerarHorarios(m.db, ator, e)).toBe(0);
+  });
+  it("agenda, impede duplo agendamento e libera após cancelar", async () => {
+    const dia = (await m.ag.listarDia(m.db, ator, longe)).filter((x) => x.h.profissionalId === profId);
+    const h = dia[0].h.id;
+    const a1 = await m.ag.agendar(m.db, ator, { horarioId: h, cidadaoId: c1 });
+    await expect(m.ag.agendar(m.db, ator, { horarioId: h, cidadaoId: c2 })).rejects.toThrow(/ocupado/);
+    await m.ag.cancelarAgendamento(m.db, ator, a1.id);
+    await expect(m.ag.agendar(m.db, ator, { horarioId: h, cidadaoId: c2 })).resolves.toBeTruthy();
+  });
+  it("concorrência: só uma de duas marcações simultâneas vence", async () => {
+    const dia = (await m.ag.listarDia(m.db, ator, longe)).filter((x) => x.h.profissionalId === profId);
+    const h = dia[1].h.id;
+    const r = await Promise.allSettled([m.ag.agendar(m.db, ator, { horarioId: h, cidadaoId: c1 }), m.ag.agendar(m.db, ator, { horarioId: h, cidadaoId: c2 })]);
+    expect(r.filter((x) => x.status === "fulfilled")).toHaveLength(1);
+  });
+  it("bloqueia passado, cidadão inativo e perfil sem permissão", async () => {
+    await m.ag.gerarHorarios(m.db, ator, { profissionalId: profId, dia: "2020-01-02", horaInicio: "08:00", horaFim: "08:20", duracaoMin: 20 });
+    const ant = (await m.ag.listarDia(m.db, ator, "2020-01-02")).find((x) => x.h.profissionalId === profId)!.h.id;
+    await expect(m.ag.agendar(m.db, ator, { horarioId: ant, cidadaoId: c1 })).rejects.toThrow(/passado/);
+    const dia = (await m.ag.listarDia(m.db, ator, longe)).filter((x) => x.h.profissionalId === profId);
+    await m.cid.excluirCidadao(m.db, ator, c2);
+    await expect(m.ag.agendar(m.db, ator, { horarioId: dia[2].h.id, cidadaoId: c2 })).rejects.toThrow(/inativo/);
+    await expect(m.ag.agendar(m.db, { ...ator, perfil: "MEDICO" }, { horarioId: dia[2].h.id, cidadaoId: c1 })).rejects.toThrow(/Acesso negado/);
+  });
+});

@@ -1,0 +1,5 @@
+# Somente desenvolvimento: expõe o Postgres apenas em loopback.
+services:
+  db:
+    ports:
+      - "127.0.0.1:5439:5432"

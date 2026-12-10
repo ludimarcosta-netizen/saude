@@ -1,0 +1,41 @@
+import { unzipSync } from "fflate";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { eq } from "drizzle-orm";
+
+process.loadEnvFile(".env");
+function cns(b13: string) {
+  for (let v = 0; v < 10; v++) { const b = b13 + v; const t = [...b].reduce((a, d, i) => a + Number(d) * (15 - i), 0);
+    for (let d = 0; d < 10; d++) if ((t + d) % 11 === 0) return b + d; }
+  throw new Error("x");
+}
+const suf = String(Date.now()).slice(-6);
+const ator = { usuarioId: "", estabelecimentoId: "", perfil: "ADMIN" as const };
+const inst = { remetente: { contraChave: "Saude - 0.1", uuidInstalacao: "u1", cpfOuCnpj: "12345678000195", nomeOuRazaoSocial: "Fundo" }, originadora: { contraChave: "Saude - 0.1", uuidInstalacao: "u1", cpfOuCnpj: "12345678000195", nomeOuRazaoSocial: "Fundo" }, versaoFicha: { major: 8, minor: 7, revision: 5 } };
+
+describe("lote e-SUS de atendimento individual (PostgreSQL real)", () => {
+  let db: typeof import("@/db/client")["db"], s: typeof import("@/db/schema"), esus: typeof import("@/server/esus");
+  const t0 = new Date(Date.now() - 3600_000);
+  beforeAll(async () => {
+    db = (await import("@/db/client")).db; s = await import("@/db/schema"); esus = await import("@/server/esus");
+    const [u] = await db.select().from(s.usuario).where(eq(s.usuario.login, "admin"));
+    const [ac] = await db.select().from(s.acesso).where(eq(s.acesso.usuarioId, u.id));
+    ator.usuarioId = u.id; ator.estabelecimentoId = ac.estabelecimentoId;
+  });
+  afterAll(async () => { (await import("@/db/client")).pool.end(); });
+
+  it("gera ficha para profissional completo e lista pendências dos incompletos", async () => {
+    const [ok] = await db.insert(s.usuario).values({ login: `esus-ok-${suf}`, senhaHash: "x", nome: "Prof OK", cns: cns("70860" + "55" + suf), cbo: "225125" }).returning();
+    const [sem] = await db.insert(s.usuario).values({ login: `esus-sem-${suf}`, senhaHash: "x", nome: "Prof Sem" }).returning();
+    const [pac] = await db.insert(s.cidadao).values({ nome: `Pac Esus ${suf}`, chaveFonetica: "PAC", nascimento: "1980-05-05", sexo: "F", cns: cns("89807" + "66" + suf) }).returning();
+    const mk = (p: string) => ({ cidadaoId: pac.id, profissionalId: p, estabelecimentoId: ator.estabelecimentoId, status: "FINALIZADO", finalizadoEm: new Date(t0.getTime() + 600_000), criadoEm: t0, cid10: "J06.9" });
+    await db.insert(s.atendimento).values([mk(ok.id), mk(sem.id)]);
+    const r = await esus.gerarLoteAtendimentoIndividual(db, ator, { de: new Date(t0.getTime() - 1000), ate: new Date(t0.getTime() + 1000), ibge: "5205471", instalacao: inst });
+    expect(r.fichas).toBeGreaterThanOrEqual(1);
+    expect(r.pendencias.join()).toContain(`esus-sem-${suf}`);
+    const arq = unzipSync(r.arquivo!);
+    expect(Object.keys(arq).every((n) => n.endsWith(".esus"))).toBe(true);
+  });
+  it("exige permissão de faturamento", async () => {
+    await expect(esus.gerarLoteAtendimentoIndividual(db, { ...ator, perfil: "RECEPCAO" }, { de: t0, ate: t0, ibge: "5205471", instalacao: inst })).rejects.toThrow(/negado/);
+  });
+});

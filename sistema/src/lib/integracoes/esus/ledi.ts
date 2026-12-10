@@ -192,6 +192,14 @@ export function dadoTransporteVacinacao(ficha: FichaVacinacaoMaster, inst: Insta
   });
 }
 
+/** DadoTransporte genérico (qualquer tipo de ficha já serializada). */
+export function dadoTransporteComTipo(d: { uuid: string; tipo: number; cnes: string; ibge: string; ine?: string; dado: Uint8Array }, inst: InstalacaoLedi, numLote = 0): Uint8Array {
+  return serializar(ESQ_DADO_TRANSPORTE, {
+    uuidDadoSerializado: d.uuid, tipoDadoSerializado: d.tipo, cnesDadoSerializado: d.cnes, codIbge: d.ibge, ineDadoSerializado: d.ine,
+    numLote, dadoSerializado: d.dado, remetente: inst.remetente, originadora: inst.originadora, versao: inst.versaoFicha,
+  });
+}
+
 /** Lote ZIP: uma entrada `<uuid>.esus` por ficha (formato do exemplo oficial ExemploGeracaoZip). */
 export function montarLoteZip(entradas: { uuid: string; dadoTransporte: Uint8Array }[]): Uint8Array {
   const arquivos: Record<string, Uint8Array> = {};

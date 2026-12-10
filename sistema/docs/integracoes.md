@@ -140,3 +140,8 @@ Fonte: JSONs efetivamente enviados pelo sistema antigo (tabelas `horus_sync`/`ho
 - **Token de produção obtido** (`ehr-auth.saude.gov.br`, mTLS) e **GET Patient em produção = HTTP 200** (paciente de teste do próprio responsável), usando como cabeçalho `Authorization` o **CNS do gestor cadastrado na configuração RNDS do sistema antigo**. Com CNS de outro profissional (não vinculado ao solicitante) a produção retorna 401.
 - Node precisa de `--openssl-legacy-provider` para esse PFX. Ferramenta: `scripts/rnds-consultar.ts`.
 - **Não foi gravado nada em produção.** O envio de dados clínicos reais (ex.: vacinação) a produção exige confirmação do responsável, pois cria registro permanente no prontuário nacional do paciente.
+
+## e-SUS: ficha de Atendimento Individual (10/12/2026)
+- `src/lib/integracoes/esus/atendimento-individual.ts`: esquemas Thrift conferidos id a id e tipo a tipo contra o IDL oficial (`ficha_atendimento_individual.thrift`, `common.thrift`; teste com `ESUS_IDL_DIR`), validação local (CNS/CPF, datas, turno 1–3, tipo 1/2/4/5/6, CID-10, limites 1–99) e DadoTransporte tipo 4.
+- `src/server/esus.ts` → `gerarLoteAtendimentoIndividual`: atendimentos FINALIZADOS do período e da unidade, uma ficha por profissional/dia (máx. 99 por ficha), ZIP de arquivos `.esus`. Profissional sem CNS/CBO ou paciente sem CNS/CPF viram pendência, não ficha.
+- Subconjunto: sem medições (vitais), medicamentos, exames e encaminhamentos (exigem `double` e structs adicionais). Codificações de `sexo` (0/1/4), `localDeAtendimento` e `tipoAtendimento` seguem o LEDI mas **não foram aceitas por um PEC real**; é o que o instalador do PEC 5.6.2+ vai validar. Os usuários migrados do sistema antigo ainda não têm CBO.

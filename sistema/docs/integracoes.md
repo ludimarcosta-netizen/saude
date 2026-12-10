@@ -100,3 +100,10 @@ Fonte: JSONs efetivamente enviados pelo sistema antigo (tabelas `horus_sync`/`ho
 - Dispensação: `{caracterizacao:{codigoOrigem,dataDispensacao}, usuarioSus:{cpf,altura,peso}, estabelecimentoDispensador:{cnes}, itens:[{…item, cid10, dataCompetenciaDispensacao, profissionalPrescritor:{cns,cpf,cnesEstabelecimentoPrescritor}}]}`.
 - O antigo guardava o "de-para" de produto local → CATMAT (`horus_from_to_product`), e o retorno do ministério por item (`horus_integration_ministry.code_ministry_registered`).
 - Credenciais do portal ficam no banco antigo; não migrar para o repositório. O novo sistema deve lê-las de variável de ambiente.
+
+## Mapa do banco antigo (PostgreSQL 16, `sigsaudej`) — levantamento somente leitura
+- 4 schemas: `public` (2.560 tabelas, 4.352 chaves estrangeiras), `sphorus` (72, Hórus/BNAFAR), `public_health_sso` (6), `remweb` (5).
+- Prefixos em `public`: `tb_` 2.046 (negócio: agendamento, atendimento, receituário, procedimentos, laboratório, estoque, odonto, regulação), `def_` 169 (replicação/definições), `rnds_` 111, `p_` 38, `messenger_` 33, `panel_` 30, `monitoring_` 20, `cns_` 18, `legacy_` 16, `agnd_` 11. Tabelas `*_aud` são trilha de auditoria (Hibernate Envers).
+- Maiores tabelas de negócio (linhas aprox.): `tb_config_agenda_profi` 2,3 mi, `tb_agendamento_consulta` 1,1 mi, `tb_lab_exames_realizados_linha` 3,1 mi, `tb_procedimentos_realizados` 1,8 mi, `tb_hipotese_diagnostica` 1,6 mi, `tb_odonto_denticao_plano` 1,4 mi, `tb_arquivos` 1,4 mi.
+- RNDS no antigo: o módulo `rnds_*` existe (RAC, REDFM = dispensação, RIRA = alta, vacina, de-para de CBO/CID/via/unidade), mas as tabelas `rnds_rac`, `rnds_redfm`, `rnds_rira_sync` e `rnds_integration_log` estão **vazias**; a configuração indica `SIGSS_INTEGRATION=ENABLE` e `VACCINE_INTEGRATION=DISABLE`, isto é, o município enviava pela integração do SIGSS. Só o Hórus/BNAFAR tinha tráfego real (3.7 mil lotes).
+- Próximo passo da migração: mapear as `tb_*` do núcleo (cidadão, atendimento, agendamento, procedimento, receita, estoque) para as tabelas do novo sistema, por amostragem de colunas, e migrar com script idempotente.

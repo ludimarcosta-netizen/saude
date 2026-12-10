@@ -107,3 +107,8 @@ Fonte: JSONs efetivamente enviados pelo sistema antigo (tabelas `horus_sync`/`ho
 - Maiores tabelas de negócio (linhas aprox.): `tb_config_agenda_profi` 2,3 mi, `tb_agendamento_consulta` 1,1 mi, `tb_lab_exames_realizados_linha` 3,1 mi, `tb_procedimentos_realizados` 1,8 mi, `tb_hipotese_diagnostica` 1,6 mi, `tb_odonto_denticao_plano` 1,4 mi, `tb_arquivos` 1,4 mi.
 - RNDS no antigo: o módulo `rnds_*` existe (RAC, REDFM = dispensação, RIRA = alta, vacina, de-para de CBO/CID/via/unidade), mas as tabelas `rnds_rac`, `rnds_redfm`, `rnds_rira_sync` e `rnds_integration_log` estão **vazias**; a configuração indica `SIGSS_INTEGRATION=ENABLE` e `VACCINE_INTEGRATION=DISABLE`, isto é, o município enviava pela integração do SIGSS. Só o Hórus/BNAFAR tinha tráfego real (3.7 mil lotes).
 - Próximo passo da migração: mapear as `tb_*` do núcleo (cidadão, atendimento, agendamento, procedimento, receita, estoque) para as tabelas do novo sistema, por amostragem de colunas, e migrar com script idempotente.
+
+## Migração de cidadãos (feita em 10/12/2026)
+- Origem: `def_entidades` + `def_entidades_fisicas` + `tb_info_saude_entidade_fisica` (CNS em `isen_num_cad_sus`). Extração somente leitura para um JSONL **fora do repositório** (contém dados pessoais); importação com `scripts/migrar-cidadaos.ts` em um banco separado (`saude_migrado`), não no banco de testes.
+- Resultado: 54.334 linhas lidas, 53.215 cidadãos importados (51.280 com CPF, 43.890 com CNS), 1.119 duplicados no arquivo descartados, 2 CNS inválidos anulados, 0 CPF inválido. Segunda execução importa 0 (idempotente).
+- Pendente: produtos e lotes (`tb_produtos`, `tb_lote_produtos`), estabelecimentos (`tb_unidades_saude_cnes`), profissionais, atendimentos e histórico clínico.

@@ -78,6 +78,13 @@
       "when": 1796928107608,
       "tag": "0010_huge_talkback",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796928275729,
+      "tag": "0011_daily_dazzler",
+      "breakpoints": true
     }
   ]
 }

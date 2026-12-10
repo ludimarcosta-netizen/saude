@@ -333,3 +333,35 @@ export const encaminhamento = pgTable(
   },
   (t) => [index("encaminhamento_fila").on(t.status, t.risco, t.criadoEm), index("encaminhamento_cidadao").on(t.cidadaoId)],
 );
+
+export const evolucao = pgTable(
+  "evolucao",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    internacaoId: uuid("internacao_id").notNull().references(() => internacao.id),
+    autorId: uuid("autor_id").notNull().references(() => usuario.id),
+    tipo: text("tipo").notNull(), // MEDICA, ENFERMAGEM
+    texto: text("texto").notNull(),
+    ...auditoria,
+  },
+  (t) => [index("evolucao_internacao").on(t.internacaoId, t.criadoEm)],
+);
+
+export const prescricaoItem = pgTable(
+  "prescricao_item",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    internacaoId: uuid("internacao_id").notNull().references(() => internacao.id),
+    prescritorId: uuid("prescritor_id").notNull().references(() => usuario.id),
+    produtoId: uuid("produto_id").references(() => produto.id),
+    descricao: text("descricao").notNull(), // medicamento/cuidado
+    dose: text("dose").notNull(),
+    via: text("via").notNull(),
+    frequencia: text("frequencia").notNull(), // ex.: 8/8h
+    status: text("status").notNull().default("ATIVA"), // ATIVA, SUSPENSA
+    suspensaPorId: uuid("suspensa_por_id").references(() => usuario.id),
+    motivoSuspensao: text("motivo_suspensao"),
+    ...auditoria,
+  },
+  (t) => [index("prescricao_internacao").on(t.internacaoId, t.status)],
+);

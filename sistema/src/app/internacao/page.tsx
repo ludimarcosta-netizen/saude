@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Card, Shell } from "@/components/Shell";
 import { db } from "@/db/client";
 import { comoAtor, exigirSessao } from "@/server/auth";
@@ -30,9 +31,13 @@ export default async function Internacao() {
           <h2 className="mb-3 text-[17px] font-semibold">{setor}</h2>
           <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             {leitos.map((l) => (
-              <li key={l.leitoId} className={`rounded-2xl px-4 py-3 text-[14px] ${l.ocupado ? "bg-accent/10" : "bg-black/[.04]"}`}>
-                <span className="font-medium">{l.codigo}</span>
-                <span className="block truncate text-muted">{l.ocupado ? l.paciente : "Livre"}</span>
+              <li key={l.leitoId}>
+                {l.internacaoId ? (
+                  <Link href={`/internacao/${l.internacaoId}`} className="block rounded-2xl bg-accent/10 px-4 py-3 text-[14px]">
+                    <span className="font-medium">{l.codigo}</span><span className="block truncate text-muted">{l.paciente}</span></Link>
+                ) : (
+                  <div className="rounded-2xl bg-black/[.04] px-4 py-3 text-[14px]"><span className="font-medium">{l.codigo}</span><span className="block text-muted">Livre</span></div>
+                )}
               </li>))}
           </ul>
         </Card>))}

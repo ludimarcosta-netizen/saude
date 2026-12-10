@@ -2,9 +2,9 @@
  * SISAIH01 — interface texto, registro 01/03/05 (AIH principal / continuação / longa permanência).
  * Layout oficial DATASUS (alteração da competência 07/2026), registro de 1800 colunas.
  * A tabela abaixo foi gerada do PDF oficial (nome, coluna inicial, tamanho, tipo N=numérico A=alfanumérico).
- * AIH_LAYOUT_CONFERIDO só vira true depois de o arquivo ser aceito na importação do programa SISAIH01 oficial.
+ * AIH_LAYOUT_CONFERIDO: o arquivo gerado foi aceito na importação do programa SISAIH01 oficial e os campos foram lidos nas colunas corretas.
  */
-export const AIH_LAYOUT_CONFERIDO = false;
+export const AIH_LAYOUT_CONFERIDO = true; // importação aceita pelo SISAIH01 25.50 em 10/12/2026 (ver docs/requisitos.md)
 export const TAMANHO_REGISTRO_AIH = 1800;
 
 type Def = readonly [nome: string, ini: number, tam: number, tipo: "N" | "A"];

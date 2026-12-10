@@ -128,3 +128,9 @@ Fonte: JSONs efetivamente enviados pelo sistema antigo (tabelas `horus_sync`/`ho
 - Homologação (`servicoshm.saude.gov.br`): login OK com a credencial do município (IBGE 520547) guardada no banco antigo, mas **todas as chamadas a `/bnafar/...` retornam 403 "Access Denied"** (inclusive GET). O usuário não tem permissão no BNAFAR de homologação.
 - Produção (`servicos.saude.gov.br`): o login dessa mesma credencial retorna **401** (senha provavelmente alterada desde a última troca). Nada foi enviado ao BNAFAR (nenhum dado gravado).
 - Para destravar: no portal servicos-datasus.saude.gov.br, atualizar a senha/solicitar a permissão BNAFAR de homologação para o usuário do município, ou informar a senha vigente de produção.
+
+## Migração de atendimentos — 1 ano (feita em 10/12/2026, para teste)
+- Fonte: `tb_atendimento_consultas` (últimos 12 meses) → `tb_agendamento_consulta` (paciente via `isen`→`entf`, unidade via `tb_unidades_saude_cnes`) + `def_usuarios_sistema` (profissional por `usis_idp`) + `tb_hipotese_diagnostica` (SOAP em `hpdn_soap`/`hpdn_soap_obs`; CID de `tb_cid`).
+- `scripts/migrar-atendimentos.ts` (banco `saude_migrado`): 119.691 lidos → **118.427 importados** como FINALIZADO; 1 sem paciente, 1.238 sem profissional identificado, 25 sem unidade (descartados e contados); 3 estabelecimentos novos (um deles CNES 4486110). Idempotente (segunda execução importa 0).
+- Mapeamento: S = sintomas + hipótese S; O = observação + hipótese O; A/P = hipóteses A/P; CID = primeira hipótese com CID válido. Horários tratados como Brasília.
+- Produção: rodar a extração sem o filtro de 1 ano (hoje `now() - interval '1 year'` em `extrair.py`, fora do repositório) e o mesmo script.

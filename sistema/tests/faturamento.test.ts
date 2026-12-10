@@ -69,4 +69,16 @@ describe("faturamento BPA a partir da produção (PostgreSQL real, SIGTAP real)"
   it("perfil sem permissão não gera", async () => {
     await expect(m.f.gerarBpaCompetencia(m.db, { ...ator, perfil: "RECEPCAO" }, hojeBr, cab)).rejects.toThrow(/Acesso negado/);
   });
+  it("BPA-C agrega por CBO × procedimento × idade e bate com o cabeçalho", async () => {
+    await atender(ids.ok, "0301010072");
+    const r = await m.f.gerarBpaConsolidadoCompetencia(m.db, ator, hojeBr, cab);
+    const linhas = r.arquivo!.split("\r\n").filter((l) => l.startsWith("02"));
+    expect(linhas.length).toBe(r.linhas);
+    expect(Number(r.arquivo!.slice(13, 19))).toBe(linhas.length);
+    const chaves = linhas.map((l) => l.slice(15, 21) + l.slice(26, 36) + l.slice(36, 39));
+    expect(new Set(chaves).size).toBe(chaves.length); // sem linhas duplicadas
+    const l = linhas.find((x) => x.slice(15, 21) === "225125" && x.slice(26, 36) === "0301010072" && x.slice(36, 39) === "034")!;
+    expect(Number(l.slice(39, 45))).toBeGreaterThanOrEqual(2); // vários atendimentos agregados
+    expect(l + "\r\n").toHaveLength(50);
+  });
 });

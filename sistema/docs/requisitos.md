@@ -22,7 +22,7 @@ MS = integração com Ministério da Saúde (inegociável).
 | REQ-MS-02 | CADSUS/CNS consulta | MS | BLOQUEADO (credencial) |
 | REQ-MS-03 | e-SUS APS CDS/LEDI exportação | MS | PARCIAL (vacinação: serialização Thrift + lote ZIP validados contra o IDL oficial; falta envio ao PEC real e demais fichas) |
 | REQ-MS-04 | Hórus/BNDAF | MS | BLOQUEADO (credencial) |
-| REQ-FAT-BPA | BPA-C/BPA-I | MS | PARCIAL (BPA-I gerado a partir dos atendimentos finalizados, com SIGTAP real carregada e validação de CBO/sexo/documento; tela /faturamento; falta BPA-C e provar importação no BPA Magnético) |
+| REQ-FAT-BPA | BPA-C/BPA-I | MS | PARCIAL (BPA-I gerado a partir dos atendimentos finalizados, com SIGTAP real carregada e validação de CBO/sexo/documento; tela /faturamento; BPA-C consolidado também gerado; falta provar importação no BPA Magnético) |
 | REQ-FAT-AIH | SISAIH01, APAC, RAAS | MS | PENDENTE (obter layouts públicos) |
 
 ## Atenção Primária / Vigilância (UBS.pdf, §1.1.2)

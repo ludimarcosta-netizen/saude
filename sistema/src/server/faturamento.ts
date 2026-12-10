@@ -1,7 +1,7 @@
 import { and, eq, gte, isNotNull, lt } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { atendimento, cidadao, estabelecimento, usuario } from "@/db/schema";
-import { gerarBpaIndividualizado, type CabecalhoBpa, type LinhaBpaI } from "@/lib/integracoes/bpa/bpai";
+import { gerarBpaConsolidado, gerarBpaIndividualizado, type CabecalhoBpa, type LinhaBpaC, type LinhaBpaI } from "@/lib/integracoes/bpa/bpai";
 import { cnsValido } from "@/lib/domain/cns";
 import type { Ator } from "./cidadao";
 import { exigir } from "./rbac";
@@ -68,4 +68,38 @@ export function cabecalhoDoAmbiente(env: Record<string, string | undefined> = pr
     competencia: "", orgaoResponsavel: env.BPA_ORGAO_RESPONSAVEL ?? "Secretaria Municipal de Saude", sigla: env.BPA_SIGLA ?? "SMS", cgcCpf: cgc,
     orgaoDestino: env.BPA_ORGAO_DESTINO ?? "Secretaria Estadual de Saude", destinoIndicador: env.BPA_DESTINO === "M" ? "M" : "E", versao: "0.1.0",
   };
+}
+
+/**
+ * BPA-C da competência: agrega atendimentos FINALIZADOS por CBO × procedimento × idade.
+ * Não valida exigência de BPA-I por procedimento (a SIGTAP traz o instrumento de registro; ainda não aplicado).
+ */
+export async function gerarBpaConsolidadoCompetencia(db: Db, ator: Ator, competencia: string, cab: CabecalhoBpa): Promise<ResultadoBpa> {
+  exigir(ator.perfil, "faturamento:gerar");
+  if (!/^\d{6}$/.test(competencia)) throw new Error("Competência deve ser AAAAMM");
+  const ano = Number(competencia.slice(0, 4)), m = Number(competencia.slice(4));
+  const br = (a: number, mm: number) => new Date(`${a + (mm > 12 ? 1 : 0)}-${String(mm > 12 ? 1 : mm).padStart(2, "0")}-01T00:00:00-03:00`);
+  const ini = br(ano, m), fim = br(ano, m + 1);
+  const [est] = await db.select().from(estabelecimento).where(eq(estabelecimento.id, ator.estabelecimentoId));
+  const rows = await db.select({ a: atendimento, c: cidadao, p: usuario }).from(atendimento)
+    .innerJoin(cidadao, eq(cidadao.id, atendimento.cidadaoId)).innerJoin(usuario, eq(usuario.id, atendimento.profissionalId))
+    .where(and(eq(atendimento.estabelecimentoId, ator.estabelecimentoId), eq(atendimento.status, "FINALIZADO"), isNotNull(atendimento.procedimento),
+      gte(atendimento.finalizadoEm, ini), lt(atendimento.finalizadoEm, fim)));
+  const grupos = new Map<string, LinhaBpaC>();
+  const problemas: ProblemaBpa[] = [];
+  for (const { a, c, p } of rows) {
+    const falha = (motivo: string) => problemas.push({ atendimentoId: a.id, motivo });
+    if (!/^\d{7}$/.test(est.cnes)) { falha("CNES do estabelecimento inválido"); continue; }
+    if (!p.cbo) { falha("profissional sem CBO"); continue; }
+    if (!(await buscarProcedimento(db, a.procedimento!))) { falha(`procedimento ${a.procedimento} não existe na SIGTAP carregada`); continue; }
+    if ((await cboPodeExecutar(db, a.procedimento!, p.cbo)) === false) { falha(`CBO ${p.cbo} não executa o procedimento ${a.procedimento}`); continue; }
+    const idade = idadeEm(c.nascimento, ymd(a.finalizadoEm!));
+    if (idade < 0 || idade > 130) { falha("idade fora de 0–130"); continue; }
+    const k = `${p.cbo}|${a.procedimento}|${idade}`;
+    const g = grupos.get(k);
+    if (g) g.quantidade += 1;
+    else grupos.set(k, { cnes: est.cnes, competencia, cbo: p.cbo, procedimento: a.procedimento!, idade, quantidade: 1 });
+  }
+  const linhas = [...grupos.values()].sort((x, y) => (x.cbo + x.procedimento + String(x.idade).padStart(3, "0")).localeCompare(y.cbo + y.procedimento + String(y.idade).padStart(3, "0")));
+  return { arquivo: linhas.length ? gerarBpaConsolidado({ ...cab, competencia }, linhas) : null, linhas: linhas.length, problemas };
 }

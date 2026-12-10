@@ -8,7 +8,7 @@ import { procedimento as buscarProcedimento } from "./sigtap";
 
 const opcional = <T extends z.ZodType>(s: T) => z.preprocess((v) => (typeof v === "string" && v.trim() === "" ? undefined : v), s.optional());
 
-export const leitoSchema = z.object({ codigo: z.string().trim().min(1).max(20).toUpperCase(), setor: z.string().trim().min(2).max(60) });
+export const leitoSchema = z.object({ codigo: z.string().trim().min(1).max(20).toUpperCase(), setor: z.string().trim().min(2).max(60), tipo: z.enum(["ENFERMARIA", "UTI"]).default("ENFERMARIA") });
 export const admissaoSchema = z.object({
   cidadaoId: z.uuid(),
   leitoId: z.uuid(),

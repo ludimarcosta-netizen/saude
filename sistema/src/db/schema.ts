@@ -218,6 +218,7 @@ export const leito = pgTable(
     estabelecimentoId: uuid("estabelecimento_id").notNull().references(() => estabelecimento.id),
     codigo: text("codigo").notNull(), // identificação física (ex.: "CLM-03")
     setor: text("setor").notNull(), // ex.: Clínica Médica, UTI, Pediatria
+    tipo: text("tipo").notNull().default("ENFERMARIA"), // ENFERMARIA, UTI
     ativo: boolean("ativo").notNull().default(true),
     ...auditoria,
   },
@@ -247,6 +248,58 @@ export const internacao = pgTable(
     uniqueIndex("internacao_leito_ativo").on(t.leitoId).where(sql`status = 'INTERNADO'`),
     uniqueIndex("internacao_cidadao_ativa").on(t.cidadaoId).where(sql`status = 'INTERNADO'`),
   ],
+);
+
+export const salaCirurgica = pgTable(
+  "sala_cirurgica",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    estabelecimentoId: uuid("estabelecimento_id").notNull().references(() => estabelecimento.id),
+    codigo: text("codigo").notNull(),
+    nome: text("nome").notNull(),
+    ativa: boolean("ativa").notNull().default(true),
+    ...auditoria,
+  },
+  (t) => [uniqueIndex("sala_estab_codigo").on(t.estabelecimentoId, t.codigo)],
+);
+
+export const cirurgia = pgTable(
+  "cirurgia",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    estabelecimentoId: uuid("estabelecimento_id").notNull().references(() => estabelecimento.id),
+    salaId: uuid("sala_id").notNull().references(() => salaCirurgica.id),
+    cidadaoId: uuid("cidadao_id").notNull().references(() => cidadao.id),
+    internacaoId: uuid("internacao_id").references(() => internacao.id),
+    cirurgiaoId: uuid("cirurgiao_id").notNull().references(() => usuario.id),
+    procedimento: text("procedimento").notNull(), // SIGTAP 10 dígitos
+    cid10: text("cid10").notNull(),
+    anestesia: text("anestesia").notNull(), // GERAL, RAQUI, PERIDURAL, LOCAL, SEDACAO
+    inicioPrevisto: timestamp("inicio_previsto", { withTimezone: true }).notNull(),
+    duracaoMin: integer("duracao_min").notNull(),
+    status: text("status").notNull().default("AGENDADA"), // AGENDADA, EM_ANDAMENTO, CONCLUIDA, CANCELADA
+    checklistEntrada: boolean("checklist_entrada").notNull().default(false), // lista de verificação de segurança cirúrgica (OMS)
+    checklistPausa: boolean("checklist_pausa").notNull().default(false),
+    checklistSaida: boolean("checklist_saida").notNull().default(false),
+    iniciadaEm: timestamp("iniciada_em", { withTimezone: true }),
+    concluidaEm: timestamp("concluida_em", { withTimezone: true }),
+    motivoCancelamento: text("motivo_cancelamento"),
+    ...auditoria,
+  },
+  (t) => [index("cirurgia_sala_inicio").on(t.salaId, t.inicioPrevisto), index("cirurgia_cidadao").on(t.cidadaoId)],
+);
+
+export const utiEscore = pgTable(
+  "uti_escore",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    internacaoId: uuid("internacao_id").notNull().references(() => internacao.id),
+    tipo: text("tipo").notNull(), // SOFA, APACHE2, GLASGOW
+    valor: integer("valor").notNull(),
+    registradoPorId: uuid("registrado_por_id").notNull().references(() => usuario.id),
+    registradoEm: timestamp("registrado_em", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [index("uti_escore_internacao").on(t.internacaoId, t.registradoEm)],
 );
 
 /** Dados exigidos pela AIH (SISAIH01) além da internação: um registro por internação. */

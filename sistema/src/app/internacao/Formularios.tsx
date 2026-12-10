@@ -18,11 +18,12 @@ const Leitos = ({ nome, leitos }: { nome: string; leitos: OpLeito[] }) => (
 export function FormLeito() {
   const [e, a, p] = useActionState<Estado, FormData>(novoLeito, {});
   return (
-    <form action={a} className="grid gap-3 sm:grid-cols-3" aria-label="Novo leito">
+    <form action={a} className="grid gap-3 sm:grid-cols-4" aria-label="Novo leito">
       <label className={rot}>Código<input name="codigo" required placeholder="CLM-01" className={campo} /></label>
       <label className={rot}>Setor<input name="setor" required placeholder="Clínica Médica" className={campo} /></label>
+      <label className={rot}>Tipo<select name="tipo" className={campo}><option value="ENFERMARIA">Enfermaria</option><option value="UTI">UTI</option></select></label>
       <div className="flex items-end"><button disabled={p} className={btn}>Cadastrar leito</button></div>
-      <div className="sm:col-span-3"><Msg e={e} /></div>
+      <div className="sm:col-span-4"><Msg e={e} /></div>
     </form>
   );
 }

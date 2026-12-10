@@ -14,7 +14,7 @@ const txt = (fd: FormData, k: string) => String(fd.get(k) ?? "");
 
 export async function novoLeito(_: Estado, fd: FormData): Promise<Estado> {
   const s = await exigirSessao();
-  try { await criarLeito(db, comoAtor(s), { codigo: txt(fd, "codigo"), setor: txt(fd, "setor") }); revalidatePath("/internacao"); return { ok: "Leito cadastrado." }; }
+  try { await criarLeito(db, comoAtor(s), { codigo: txt(fd, "codigo"), setor: txt(fd, "setor"), tipo: (txt(fd, "tipo") || "ENFERMARIA") as never }); revalidatePath("/internacao"); return { ok: "Leito cadastrado." }; }
   catch (e) { return { erro: msg(e) }; }
 }
 export async function admitir(_: Estado, fd: FormData): Promise<Estado> {

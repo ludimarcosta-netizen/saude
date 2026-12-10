@@ -1,0 +1,44 @@
+"use server";
+import { revalidatePath } from "next/cache";
+import { db } from "@/db/client";
+import { comoAtor, exigirSessao } from "@/server/auth";
+import { buscarCidadaos } from "@/server/cidadao";
+import { criarLeito, darAlta, internar, transferir, MOTIVOS_ALTA } from "@/server/internacao";
+import type { Estado } from "../pacientes/actions";
+
+function msg(e: unknown): string {
+  if (e && typeof e === "object" && "issues" in e) return (e as { issues: { message: string }[] }).issues.map((i) => i.message).join("; ");
+  return e instanceof Error ? e.message : "Erro inesperado";
+}
+const txt = (fd: FormData, k: string) => String(fd.get(k) ?? "");
+
+export async function novoLeito(_: Estado, fd: FormData): Promise<Estado> {
+  const s = await exigirSessao();
+  try { await criarLeito(db, comoAtor(s), { codigo: txt(fd, "codigo"), setor: txt(fd, "setor") }); revalidatePath("/internacao"); return { ok: "Leito cadastrado." }; }
+  catch (e) { return { erro: msg(e) }; }
+}
+export async function admitir(_: Estado, fd: FormData): Promise<Estado> {
+  const s = await exigirSessao();
+  try {
+    const achados = await buscarCidadaos(db, comoAtor(s), txt(fd, "busca"));
+    if (achados.length !== 1) return { erro: achados.length === 0 ? "Paciente não encontrado." : "Mais de um paciente: informe CNS ou CPF." };
+    await internar(db, comoAtor(s), { cidadaoId: achados[0].id, leitoId: txt(fd, "leitoId"), carater: txt(fd, "carater") as never, cidPrincipal: txt(fd, "cidPrincipal"), procedimentoSolicitado: txt(fd, "procedimentoSolicitado") });
+    revalidatePath("/internacao");
+    return { ok: `${achados[0].nome} internado(a).` };
+  } catch (e) { return { erro: msg(e) }; }
+}
+export async function transferencia(_: Estado, fd: FormData): Promise<Estado> {
+  const s = await exigirSessao();
+  try { await transferir(db, comoAtor(s), txt(fd, "internacaoId"), txt(fd, "leitoDestinoId")); revalidatePath("/internacao"); return { ok: "Paciente transferido." }; }
+  catch (e) { return { erro: msg(e) }; }
+}
+export async function alta(_: Estado, fd: FormData): Promise<Estado> {
+  const s = await exigirSessao();
+  try {
+    const motivo = txt(fd, "motivo");
+    if (!(MOTIVOS_ALTA as readonly string[]).includes(motivo)) return { erro: "Motivo de alta inválido." };
+    await darAlta(db, comoAtor(s), txt(fd, "internacaoId"), motivo as (typeof MOTIVOS_ALTA)[number]);
+    revalidatePath("/internacao");
+    return { ok: "Alta registrada." };
+  } catch (e) { return { erro: msg(e) }; }
+}

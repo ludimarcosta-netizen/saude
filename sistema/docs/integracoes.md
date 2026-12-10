@@ -21,7 +21,7 @@ Nada aqui é "integrado ao vivo" até constar como `validado-ao-vivo`.
 3. **Prova ao vivo:** só após credenciamento. Registrar protocolo de retorno do MS como evidência.
 
 ## RNDS: fatos conferidos em rnds-guia.saude.gov.br (2026-12-10)
-- Homologação: Auth `ehr-auth-hmg.saude.gov.br`; EHR `ehr-services.hmg.saude.gov.br` (a página "conector" cita outro host; confirmar com DATASUS).
+- Homologação: Auth `ehr-auth-hmg.saude.gov.br`; EHR `ehr-services-hmg.saude.gov.br` (a página "conector" cita outro host; confirmar com DATASUS).
 - Produção: Auth `ehr-auth.saude.gov.br`; EHR por UF (ex. `sp-ehr-services.saude.gov.br`), definida pelo CNES.
 - Token: GET ao Auth, depende do certificado digital vinculado ao estabelecimento; resposta JSON com `access_token` (validade ~30 min; reutilizar).
 - Envio: `POST https://{host}/api/fhir/r4/Bundle` com `X-Authorization-Server: Bearer <token>` e `Authorization: <CNS do profissional>`; sucesso HTTP 200 com `Location` = id RNDS.
@@ -54,7 +54,7 @@ Tabela Unificada 202611 baixada do FTP oficial (ftp2.datasus.gov.br/pub/sistemas
 ## RNDS: primeira troca real (2026-12-10, homologação)
 - Certificado: A1 ICP-Brasil do Fundo Municipal de Saúde (CNPJ 07.729.810/0001-22), válido até 22/01/2027. PFX com criptografia legada: Node precisa de `--openssl-legacy-provider`.
 - **Autenticação OK:** `GET https://ehr-auth-hmg.saude.gov.br/api/token` com mTLS devolveu HTTP 200 e token de 30 min (`scripts/rnds-token.ts`, `rnds/autenticacao.ts`).
-- Serviço FHIR (`ehr-services.hmg.saude.gov.br`) alcançável: sem `User-Agent` o firewall devolve 403; com ele, 404 para um CNS de teste inexistente. **Envio de Bundle de imunização ainda não feito**: exige CNS real de profissional vinculado ao estabelecimento, solicitante habilitado para a RNDS e paciente cadastrado no ambiente.
+- Serviço FHIR (`ehr-services-hmg.saude.gov.br`) alcançável: sem `User-Agent` o firewall devolve 403; com ele, 404 para um CNS de teste inexistente. **Envio de Bundle de imunização ainda não feito**: exige CNS real de profissional vinculado ao estabelecimento, solicitante habilitado para a RNDS e paciente cadastrado no ambiente.
 
 ## BPA: aceito pelo programa oficial (2026-12-10)
 - BPA Magnético 05.01 (DATASUS) com Firebird 1.5, instalado nesta máquina; login padrão do manual.
@@ -62,3 +62,10 @@ Tabela Unificada 202611 baixada do FTP oficial (ftp2.datasus.gov.br/pub/sistemas
 - Rotina de **Consistência** executada: "Consistência Concluída!" (processou `0000001-202612--225125-001-01`).
 - O BPA-C aparece em *BPA-C – Boletins Existentes no Movimento* com CNES, competência, folha, seq, procedimento, CBO, idade e quantidade idênticos ao arquivo (ver `docs/evidencia-bpa-magnetico-bpac.png`).
 - Limites do teste: dados sintéticos (CNES 0000001); o KIT de tabelas do SIA não foi importado (só o TUP em texto), então a crítica de tabelas do programa pode ser parcial; não houve exportação para o SIA/gestor.
+
+## RNDS: recebimento real e validação do envio (2026-12-10, homologação)
+- **Host corrigido:** o serviço de homologação é `ehr-services-hmg.saude.gov.br` (hífen). Com o host antigo tudo respondia 404.
+- **Recebimento real de dados do governo:** `GET /api/fhir/r4/Practitioner/{CNS}` e `GET /api/fhir/r4/Patient/{CNS}` responderam HTTP 200 com os recursos FHIR do profissional e de um cidadão (CNS fornecidos pelo usuário). Cabeçalhos: `X-Authorization-Server: Bearer <token>`, `Authorization: <CNS do profissional>`, `User-Agent` obrigatório.
+- **Envio:** `POST /api/fhir/r4/Bundle` (documento RIA rotina, `rnds/ria.ts`, modelo do guia `igorevan/ria-ig`). O validador da RNDS (a) recusou o primeiro envio por faltar a extensão `BRCondicaoMaternal` (corrigido) e (b) aceitou a estrutura, parando em `EHR-ERR881`: o sistema de origem `BRRNDS-<solicitante>` não está autorizado para o certificado.
+- **Pendente:** número do solicitante (identificador atribuído pelo DATASUS no credenciamento do Fundo no Portal de Serviços). `scripts/rnds-enviar-ria.mts --solicitante=<n> --paciente=<CNS> --profissional=<CNS> --cnes=<CNES>` faz o envio; sucesso = HTTP 201 + cabeçalhos `location`.
+- Códigos de imunobiológico, fabricante, grupo de atendimento e estratégia do script são os do exemplo do guia: precisam ser reconferidos contra as tabelas ao registrar vacinas reais.

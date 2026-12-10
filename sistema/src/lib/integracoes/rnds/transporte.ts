@@ -2,7 +2,7 @@ import { CredenciaisAusentes } from "../tipos";
 
 /** Hosts conferidos em rnds-guia.saude.gov.br em 2026-12-10 (ver docs/integracoes.md). */
 export const RNDS_HOSTS = {
-  homologacao: { auth: "ehr-auth-hmg.saude.gov.br", ehr: "ehr-services.hmg.saude.gov.br" },
+  homologacao: { auth: "ehr-auth-hmg.saude.gov.br", ehr: "ehr-services-hmg.saude.gov.br" },
   producao: { auth: "ehr-auth.saude.gov.br", ehr: (uf: string) => `${uf.toLowerCase()}-ehr-services.saude.gov.br` },
 } as const;
 

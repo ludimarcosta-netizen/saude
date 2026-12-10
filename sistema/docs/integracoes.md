@@ -55,3 +55,10 @@ Tabela Unificada 202611 baixada do FTP oficial (ftp2.datasus.gov.br/pub/sistemas
 - Certificado: A1 ICP-Brasil do Fundo Municipal de Saúde (CNPJ 07.729.810/0001-22), válido até 22/01/2027. PFX com criptografia legada: Node precisa de `--openssl-legacy-provider`.
 - **Autenticação OK:** `GET https://ehr-auth-hmg.saude.gov.br/api/token` com mTLS devolveu HTTP 200 e token de 30 min (`scripts/rnds-token.ts`, `rnds/autenticacao.ts`).
 - Serviço FHIR (`ehr-services.hmg.saude.gov.br`) alcançável: sem `User-Agent` o firewall devolve 403; com ele, 404 para um CNS de teste inexistente. **Envio de Bundle de imunização ainda não feito**: exige CNS real de profissional vinculado ao estabelecimento, solicitante habilitado para a RNDS e paciente cadastrado no ambiente.
+
+## BPA: aceito pelo programa oficial (2026-12-10)
+- BPA Magnético 05.01 (DATASUS) com Firebird 1.5, instalado nesta máquina; login padrão do manual.
+- Arquivos gerados pelo sistema (`scripts/gerar-bpa.ts`, competência 202612, dados de teste) importados por *Importação de Remessa BPA/BPI*: **BPA-C e BPA-I aceitos** ("Importação foi feita com sucesso").
+- Rotina de **Consistência** executada: "Consistência Concluída!" (processou `0000001-202612--225125-001-01`).
+- O BPA-C aparece em *BPA-C – Boletins Existentes no Movimento* com CNES, competência, folha, seq, procedimento, CBO, idade e quantidade idênticos ao arquivo (ver `docs/evidencia-bpa-magnetico-bpac.png`).
+- Limites do teste: dados sintéticos (CNES 0000001); o KIT de tabelas do SIA não foi importado (só o TUP em texto), então a crítica de tabelas do programa pode ser parcial; não houve exportação para o SIA/gestor.

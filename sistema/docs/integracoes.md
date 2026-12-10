@@ -122,3 +122,9 @@ Fonte: JSONs efetivamente enviados pelo sistema antigo (tabelas `horus_sync`/`ho
 - Fonte: `def_usuarios_sistema` (login, `usis_password_sigss` = MD5 de 32 hex, sem sal) + nome (`def_entidades`) + CNS (`tb_profissionais_saude`).
 - `scripts/migrar-usuarios.ts`: 528 usuários importados (25 inativos), 31 sem hash MD5 (não importados: precisam de senha nova), 5 logins repetidos descartados. Acesso inicial: perfil RECEPCAO em todos os 4 estabelecimentos (menor privilégio); o ADMIN deve ajustar perfil e unidade de cada um.
 - O hash entra como `md5$<hex>` e `conferirSenha` o aceita só para esse prefixo; no primeiro login bem-sucedido `autenticar` regrava em scrypt. **Não confirmado** que o MD5 é de `senha` pura (não há senha conhecida para testar); se o login falhar, o usuário usa "definir senha". Risco: MD5 sem sal é fraco até a primeira entrada; recomenda-se forçar troca e remover hashes legados não usados após 30 dias.
+
+## BNAFAR: teste de acesso (10/12/2026)
+- Login do JWT: **`POST /jwtauth/auth` com autenticação HTTP Basic** (corpo vazio ou `{}`); resposta `access_token`, `scope: "read write"`, `expires_in` 1.800.000 ms. Formatos JSON (`login/senha`, `user/password`) e formulário retornam 401.
+- Homologação (`servicoshm.saude.gov.br`): login OK com a credencial do município (IBGE 520547) guardada no banco antigo, mas **todas as chamadas a `/bnafar/...` retornam 403 "Access Denied"** (inclusive GET). O usuário não tem permissão no BNAFAR de homologação.
+- Produção (`servicos.saude.gov.br`): o login dessa mesma credencial retorna **401** (senha provavelmente alterada desde a última troca). Nada foi enviado ao BNAFAR (nenhum dado gravado).
+- Para destravar: no portal servicos-datasus.saude.gov.br, atualizar a senha/solicitar a permissão BNAFAR de homologação para o usuário do município, ou informar a senha vigente de produção.

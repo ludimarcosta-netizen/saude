@@ -69,3 +69,6 @@ Tabela Unificada 202611 baixada do FTP oficial (ftp2.datasus.gov.br/pub/sistemas
 - **Envio:** `POST /api/fhir/r4/Bundle` (documento RIA rotina, `rnds/ria.ts`, modelo do guia `igorevan/ria-ig`). O validador da RNDS (a) recusou o primeiro envio por faltar a extensão `BRCondicaoMaternal` (corrigido) e (b) aceitou a estrutura, parando em `EHR-ERR881`: o sistema de origem `BRRNDS-<solicitante>` não está autorizado para o certificado.
 - **Pendente:** número do solicitante (identificador atribuído pelo DATASUS no credenciamento do Fundo no Portal de Serviços). `scripts/rnds-enviar-ria.mts --solicitante=<n> --paciente=<CNS> --profissional=<CNS> --cnes=<CNES>` faz o envio; sucesso = HTTP 201 + cabeçalhos `location`.
 - Códigos de imunobiológico, fabricante, grupo de atendimento e estratégia do script são os do exemplo do guia: precisam ser reconferidos contra as tabelas ao registrar vacinas reais.
+
+## RNDS: consulta de cidadão no sistema (2026-12-10)
+`rnds/consulta.ts` + `server/consulta-rnds.ts` + rota autenticada `GET /pacientes/rnds?id=<CNS|CPF>`: consulta `Patient/{id}` na RNDS com o CNS do usuário logado, converte para o formato do sistema e audita a leitura (sem gravar os dados retornados). Verificado em homologação: cidadão existente devolve nome, sexo, nascimento, CPF e CNS; CNS inexistente devolve 404 → `null`. Ainda não há botão na tela de cadastro.

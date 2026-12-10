@@ -100,7 +100,7 @@ export function montarBundleRia(entrada: EntradaRia) {
 }
 
 let cacheToken: { modo: string; token: TokenRnds } | null = null;
-async function tokenValido(modo: "homologacao" | "producao"): Promise<TokenRnds> {
+export async function tokenValido(modo: "homologacao" | "producao"): Promise<TokenRnds> {
   if (cacheToken && cacheToken.modo === modo && cacheToken.token.expiraEm - Date.now() > 60_000) return cacheToken.token;
   const token = await obterToken(modo, lerCredencial());
   cacheToken = { modo, token };

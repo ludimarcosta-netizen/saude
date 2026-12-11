@@ -169,6 +169,13 @@
       "when": 1797016942272,
       "tag": "0023_green_siren",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797017185094,
+      "tag": "0024_outstanding_kate_bishop",
+      "breakpoints": true
     }
   ]
 }

@@ -639,3 +639,33 @@ export const medicacaoDose = pgTable(
   },
   (t) => [index("medicacao_dose_medicacao").on(t.medicacaoId, t.administradaEm)],
 );
+
+// Pedido de distribuição: uma unidade pede produtos a outra (ex.: UBS → central de abastecimento). O atendimento transfere lotes (FEFO).
+export const pedidoDistribuicao = pgTable(
+  "pedido_distribuicao",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    solicitanteId: uuid("solicitante_id").notNull().references(() => estabelecimento.id),
+    fornecedorId: uuid("fornecedor_id").notNull().references(() => estabelecimento.id),
+    solicitadoPorId: uuid("solicitado_por_id").notNull().references(() => usuario.id),
+    solicitadoEm: timestamp("solicitado_em", { withTimezone: true }).notNull().defaultNow(),
+    status: text("status").notNull().default("SOLICITADO"), // SOLICITADO, ATENDIDO, ATENDIDO_PARCIAL, CANCELADO
+    observacao: text("observacao"),
+    atendidoPorId: uuid("atendido_por_id").references(() => usuario.id),
+    atendidoEm: timestamp("atendido_em", { withTimezone: true }),
+    ...auditoria,
+  },
+  (t) => [index("pedido_dist_solicitante").on(t.solicitanteId, t.solicitadoEm), index("pedido_dist_fornecedor").on(t.fornecedorId, t.status)],
+);
+
+export const pedidoDistribuicaoItem = pgTable(
+  "pedido_distribuicao_item",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    pedidoId: uuid("pedido_id").notNull().references(() => pedidoDistribuicao.id),
+    produtoId: uuid("produto_id").notNull().references(() => produto.id),
+    quantidadeSolicitada: integer("quantidade_solicitada").notNull(),
+    quantidadeAtendida: integer("quantidade_atendida").notNull().default(0),
+  },
+  (t) => [index("pedido_dist_item_pedido").on(t.pedidoId)],
+);

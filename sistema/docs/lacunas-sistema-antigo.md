@@ -13,7 +13,7 @@ Volume = registros criados no último ano no sistema antigo (somente leitura). O
 | 7 | Visita domiciliar / ACS | 33 mil | **feito**: `visita_domiciliar` (tela, 33 motivos, 29 mil migradas; 2,5 mil sem profissional identificável) | ficha de visita do e-SUS (envio) ainda não |
 | 8 | Evolução de enfermagem | 32 mil | **feito**: `registro_enfermagem` (pronto-atendimento; tela, 31,4 mil migradas). Na internação continua `evolucao` | — |
 | 9 | Prescrição médica hospitalar | 59 mil | **feito**: `medicacao_atendimento` + doses (pronto-atendimento: 54,9 mil prescrições, 53 mil doses). As 777 de internação não foram migradas | migrar as de internação; histórico não guarda quem aplicou a dose |
-| 10 | Pedidos de distribuição entre unidades | 6 mil | **não existe** | pedido/remessa entre estoques |
+| 10 | Pedidos de distribuição entre unidades | 6 mil | **feito**: `pedido_distribuicao` (solicitar, atender com transferência FEFO entre estoques, cancelar; tela `/estoque/pedidos`) | histórico dos 6 mil pedidos antigos não migrado (baixo valor operacional) |
 | 11 | Cadastro domiciliar / família | — | **não existe** | cadastro domiciliar e individual (e-SUS) |
 | 12 | Anexos (`tb_arquivos`, 1,3 mi) | — | **não existe** | armazenamento de arquivos |
 | 13 | Cotas/convênios de agenda | — | `agenda_horario` simples | avaliar necessidade |

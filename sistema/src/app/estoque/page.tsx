@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Card, Shell } from "@/components/Shell";
 import { db } from "@/db/client";
 import { comoAtor, exigirSessao } from "@/server/auth";
@@ -15,6 +16,7 @@ export default async function Estoque({ searchParams }: { searchParams: Promise<
   const produtos = todos.map((i) => ({ id: i.produtoId, nome: i.nome }));
   return (
     <Shell titulo="Estoque e farmácia">
+      <p className="mb-4 text-[15px]"><Link href="/estoque/pedidos" className="text-accent">Pedidos de distribuição →</Link></p>
       <form className="mb-4"><input name="q" defaultValue={q} placeholder="Buscar produto" aria-label="Buscar produto" className="w-full rounded-xl bg-black/[.06] px-4 py-2.5 outline-none focus:bg-black/[.08]" /></form>
       <Card className="mb-6">
         {itens.length === 0 ? <p className="py-6 text-center text-muted">{q ? "Nenhum produto encontrado." : "Nenhum produto cadastrado."}</p> : (

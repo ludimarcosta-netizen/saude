@@ -151,3 +151,8 @@ Fonte: JSONs efetivamente enviados pelo sistema antigo (tabelas `horus_sync`/`ho
 ## BNAFAR: saída aceita; entrada e dispensação indisponíveis no ministério (11/12/2026)
 - `movimentos.ts` monta entrada, saída e dispensação. **Saída aceita em homologação** (HTTP 200, `codigoRegistro`). Posição de estoque também.
 - `POST .../entrada/` e `.../dispensacao/` retornam **404** em homologação e em produção (sondagem com corpo vazio), e `avaliacao` também. O próprio sistema antigo registrou "Endereço da url não encontrado" para `entrada` em 26/10 e 17/11/2026. O problema está no lado do ministério (rota não publicada): pedir ao suporte DATASUS/SI-BNAFAR.
+
+## Procedimentos e BPA com dados reais (11/12/2026)
+- `scripts/migrar-procedimentos.ts` preenche `atendimento.procedimento` (SIGTAP, 10 dígitos) a partir de `tb_procedimentos_realizados`: 73.749 atendimentos atualizados (idempotente; 548 sem atendimento correspondente). Códigos locais `0098…` entram por último na escolha.
+- Dados reais expuseram 2 falhas do gerador de BPA, corrigidas: CID com ponto (`J06.9`) estourava o campo de 4 caracteres e nome com mais de 30 caracteres derrubava o arquivo. Também removido o N+1 da consulta à SIGTAP (BPA de um mês: ~0,2 s).
+- Resultado (competência 2026-11): Hospital 331 linhas válidas e 1.850 pendências; UBS Campo Verde 553 linhas e 727 pendências. Causas: profissional sem CNS (≈ 350) ou sem CBO (≈ 300) e CBO que não executa o procedimento. A correção está no cadastro do profissional (`cnes-completar-profissionais.ts` e CBO real), não no código.

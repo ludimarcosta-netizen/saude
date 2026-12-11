@@ -30,12 +30,20 @@ describe("faturamento BPA a partir da produção (PostgreSQL real, SIGTAP real)"
   });
   afterAll(async () => { (await import("@/db/client")).pool.end(); });
 
+  const novoLongo = async () => (await m.cid.criarCidadao(m.db, ator, { nome: `NOME MUITO COMPRIDO ${suf} DA SILVA SAURO DOS SANTOS`, nascimento: "1992-04-15", sexo: "F", cns: cns("89808" + "88" + suf) } as never)).id;
   const atender = async (cidadaoId: string, procedimento: string, a = ator) => {
-    const at = await m.p.iniciarAtendimento(m.db, a, { cidadaoId, procedimento, avaliacao: "ok", plano: "ok", cid10: "R51" });
+    const at = await m.p.iniciarAtendimento(m.db, a, { cidadaoId, procedimento, avaliacao: "ok", plano: "ok", cid10: "J06.9" });
     await m.p.finalizarAtendimento(m.db, a, at.id);
     return at.id;
   };
 
+  it("trunca nome com mais de 30 caracteres (limite do layout) em vez de falhar", async () => {
+    const longo = await novoLongo();
+    await atender(longo, "0301010072");
+    const r = await m.f.gerarBpaCompetencia(m.db, ator, hojeBr, cab);
+    const l = r.arquivo!.split(String.fromCharCode(13, 10)).find((x) => x.includes(`NOME MUITO COMPRIDO ${suf}`.slice(0, 30)));
+    expect(l).toBeTruthy();
+  });
   it("rejeita procedimento inexistente na SIGTAP", async () => {
     await expect(m.p.iniciarAtendimento(m.db, ator, { cidadaoId: ids.ok, procedimento: "9999999999" })).rejects.toThrow(/SIGTAP/);
   });
@@ -53,7 +61,7 @@ describe("faturamento BPA a partir da produção (PostgreSQL real, SIGTAP real)"
     expect(minha.slice(49, 59)).toBe("0301010072");
     expect(minha.slice(30, 36)).toBe("225125");
     expect(minha.slice(74, 75)).toBe("F");
-    expect(minha.slice(81, 85)).toBe("R51 ");
+    expect(minha.slice(81, 85)).toBe("J069");
     expect(minha.slice(85, 88)).toBe("034");
     expect(linhas.some((l) => l.includes(`FATURA SEMDOC ${suf}`))).toBe(false);
     const cab0 = r.arquivo!.split("\r\n")[0];

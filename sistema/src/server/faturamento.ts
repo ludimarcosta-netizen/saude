@@ -38,8 +38,13 @@ export async function gerarBpaCompetencia(db: Db, ator: Ator, competencia: strin
   const linhas: LinhaBpaI[] = [];
   const problemas: ProblemaBpa[] = [];
   const falha = (id: string, motivo: string) => problemas.push({ atendimentoId: id, motivo });
+  // A SIGTAP é consultada uma vez por procedimento e por procedimento+CBO, não por atendimento (evita N+1).
+  const procs = new Map<string, Awaited<ReturnType<typeof buscarProcedimento>>>();
+  const cbos = new Map<string, boolean | null>();
+  const procDe = async (cod: string) => { if (!procs.has(cod)) procs.set(cod, await buscarProcedimento(db, cod)); return procs.get(cod)!; };
+  const cboOk = async (cod: string, cbo: string) => { const k = `${cod}|${cbo}`; if (!cbos.has(k)) cbos.set(k, await cboPodeExecutar(db, cod, cbo)); return cbos.get(k)!; };
   for (const { a, c, p } of rows) {
-    const proc = await buscarProcedimento(db, a.procedimento!);
+    const proc = await procDe(a.procedimento!);
     if (!proc) { falha(a.id, `procedimento ${a.procedimento} não existe na SIGTAP carregada`); continue; }
     if (!/^\d{7}$/.test(est.cnes)) { falha(a.id, "CNES do estabelecimento inválido"); continue; }
     if (!p.cns || !cnsValido(p.cns)) { falha(a.id, "profissional sem CNS válido"); continue; }
@@ -47,14 +52,14 @@ export async function gerarBpaCompetencia(db: Db, ator: Ator, competencia: strin
     if (c.sexo !== "M" && c.sexo !== "F") { falha(a.id, "sexo do paciente deve ser M ou F no BPA-I"); continue; }
     if (proc.sexo !== "I" && proc.sexo !== c.sexo) { falha(a.id, `procedimento restrito ao sexo ${proc.sexo}`); continue; }
     if (!c.cns && !c.cpf) { falha(a.id, "paciente sem CNS nem CPF"); continue; }
-    if ((await cboPodeExecutar(db, a.procedimento!, p.cbo)) === false) { falha(a.id, `CBO ${p.cbo} não executa o procedimento ${a.procedimento}`); continue; }
+    if ((await cboOk(a.procedimento!, p.cbo)) === false) { falha(a.id, `CBO ${p.cbo} não executa o procedimento ${a.procedimento}`); continue; }
     const data = ymd(a.finalizadoEm!);
     const idade = idadeEm(c.nascimento, data);
     if (idade < 0 || idade > 130) { falha(a.id, "idade fora de 0–130"); continue; }
     linhas.push({
       cnes: est.cnes, competencia, cnsProfissional: p.cns, cbo: p.cbo, dataAtendimento: data, procedimento: a.procedimento!,
-      cnsPaciente: c.cns ?? undefined, cpfPaciente: c.cns ? undefined : (c.cpf ?? undefined), sexo: c.sexo, cid: a.cid10 ?? undefined, idade, quantidade: 1,
-      nomePaciente: c.nome, nascimento: c.nascimento.replace(/-/g, ""), ine: undefined,
+      cnsPaciente: c.cns ?? undefined, cpfPaciente: c.cns ? undefined : (c.cpf ?? undefined), sexo: c.sexo, cid: a.cid10?.replace(".", "") ?? undefined, idade, quantidade: 1,
+      nomePaciente: c.nome.slice(0, 30).trimEnd(), nascimento: c.nascimento.replace(/-/g, ""), ine: undefined,
     });
   }
   return { arquivo: linhas.length ? gerarBpaIndividualizado({ ...cab, competencia }, linhas) : null, linhas: linhas.length, problemas };

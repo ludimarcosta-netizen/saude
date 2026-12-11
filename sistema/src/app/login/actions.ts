@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { acessosDoUsuario, autenticar } from "@/server/auth";
 import type { Perfil } from "@/server/rbac";
-import { criarPreSessao, criarSessao, encerrarSessao, lerPreSessao } from "@/server/sessao";
+import { criarPreSessao, criarSessao, encerrarSessao, lerPreSessao, lerSessao } from "@/server/sessao";
 
 export interface EstadoForm { erro?: string }
 
@@ -30,6 +30,14 @@ export async function escolher(fd: FormData): Promise<void> {
   if (!a) redirect("/login");
   await criarSessao({ usuarioId: pre.usuarioId, nome: pre.nome, estabelecimentoId: a.estabelecimentoId, perfil: a.perfil as Perfil });
   redirect("/");
+}
+
+/** Volta à escolha de unidade/perfil sem pedir a senha de novo (a sessão atual já provou a identidade). */
+export async function trocarUnidade(): Promise<void> {
+  const s = await lerSessao();
+  if (!s) redirect("/login");
+  await criarPreSessao(s.usuarioId, s.nome);
+  redirect("/login/escolher");
 }
 
 export async function sair(): Promise<void> {

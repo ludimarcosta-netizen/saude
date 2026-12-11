@@ -1,6 +1,9 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { sair } from "@/app/login/actions";
+import { eq } from "drizzle-orm";
+import { sair, trocarUnidade } from "@/app/login/actions";
+import { db } from "@/db/client";
+import { estabelecimento } from "@/db/schema";
 import { lerSessao } from "@/server/sessao";
 
 const itens = [
@@ -21,6 +24,7 @@ const itens = [
 
 export async function Shell({ titulo, children }: { titulo: string; children: ReactNode }) {
   const s = await lerSessao();
+  const [est] = s ? await db.select({ nome: estabelecimento.nome }).from(estabelecimento).where(eq(estabelecimento.id, s.estabelecimentoId)) : [];
   return (
     <div className="min-h-dvh">
       <header className="sticky top-0 z-10 border-b border-hairline bg-white/70 backdrop-blur-xl">
@@ -32,10 +36,11 @@ export async function Shell({ titulo, children }: { titulo: string; children: Re
             </Link>
           ))}
           {s && (
-            <form action={sair} className="ml-auto flex items-center gap-3 text-[13px] text-muted">
-              <span>{s.nome} · {s.perfil}</span>
-              <button className="rounded-full px-3 py-1.5 hover:bg-black/5">Sair</button>
-            </form>
+            <div className="ml-auto flex items-center gap-1 text-[13px] text-muted">
+              <form action={trocarUnidade}><button title="Trocar unidade ou perfil" className="rounded-full px-3 py-1.5 hover:bg-black/5">{est?.nome ?? "Unidade"} · {s.perfil} ⇄</button></form>
+              <span>{s.nome}</span>
+              <form action={sair}><button className="rounded-full px-3 py-1.5 hover:bg-black/5">Sair</button></form>
+            </div>
           )}
         </nav>
       </header>

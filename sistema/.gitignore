@@ -39,3 +39,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# anexos de pacientes (dados de saúde: nunca versionar)
+/data/

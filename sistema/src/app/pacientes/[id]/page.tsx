@@ -15,7 +15,8 @@ import { planosOdontoDoCidadao } from "@/server/odonto";
 import { concluirProcedimentoOdonto, darDose, suspender } from "../actions";
 import { receitasDoCidadao } from "@/server/receita";
 import { imc, triagensDoCidadao } from "@/server/triagem";
-import { FormAtendimento, FormContato, FormMedicacao, FormPlanoOdonto, FormReceita, FormRegistroEnfermagem, FormTriagem, FormVisita, FormVacina } from "../Formularios";
+import { anexosDoCidadao } from "@/server/anexo";
+import { FormAnexo, FormAtendimento, FormContato, FormMedicacao, FormPlanoOdonto, FormReceita, FormRegistroEnfermagem, FormTriagem, FormVisita, FormVacina } from "../Formularios";
 
 export default async function Paciente({ params }: { params: Promise<{ id: string }> }) {
   const s = await exigirSessao();
@@ -32,6 +33,7 @@ export default async function Paciente({ params }: { params: Promise<{ id: strin
     .orderBy(desc(vacinacao.aplicadaEm));
   const medidas = pode(s.perfil, "prontuario:ler") ? await triagensDoCidadao(db, comoAtor(s), id) : null;
   const familiaP = pode(s.perfil, "cidadao:ler") ? await familiaDoCidadao(db, comoAtor(s), id) : null;
+  const anexos = pode(s.perfil, "prontuario:ler") ? await anexosDoCidadao(db, comoAtor(s), id) : null;
   const pa = pode(s.perfil, "prontuario:ler") ? await prontoAtendimentoDoCidadao(db, comoAtor(s), id) : null;
   const visitas = pode(s.perfil, "prontuario:ler") ? await visitasDoCidadao(db, comoAtor(s), id) : null;
   const planos = pode(s.perfil, "prontuario:ler") ? await planosOdontoDoCidadao(db, comoAtor(s), id) : null;
@@ -150,6 +152,19 @@ export default async function Paciente({ params }: { params: Promise<{ id: strin
             </ul>)}
         </Card>)}
       {pode(s.perfil, "prontuario:escrever") && (<Card className="mb-6"><h2 className="mb-4 text-[21px] font-semibold">Novo atendimento</h2><FormAtendimento cidadaoId={p.id} /></Card>)}
+      {anexos && (
+        <Card className="mb-6">
+          <h2 className="mb-3 text-[21px] font-semibold">Documentos anexados</h2>
+          {anexos.length === 0 ? <p className="text-muted">Nenhum documento anexado.</p> : (
+            <ul className="divide-y divide-hairline">
+              {anexos.map((a) => (
+                <li key={a.id} className="py-2 text-[15px]">
+                  <a href={`/pacientes/anexo/${a.id}`} target="_blank" rel="noreferrer" className="text-accent">{a.nome}</a>
+                  <span className="text-muted"> · {a.criadoEm.toISOString().slice(0, 10)} · {Math.max(1, Math.round(a.tamanho / 1024))} KB{a.restrito ? " · restrito" : ""}{a.descricao ? ` · ${a.descricao}` : ""}</span>
+                </li>))}
+            </ul>)}
+          {pode(s.perfil, "prontuario:escrever") && <div className="mt-4"><FormAnexo cidadaoId={p.id} /></div>}
+        </Card>)}
       {pode(s.perfil, "prontuario:escrever") && (<Card className="mb-6"><h2 className="mb-4 text-[21px] font-semibold">Registrar medidas</h2><FormTriagem cidadaoId={p.id} /></Card>)}
       {pode(s.perfil, "evolucao:escrever") && (<Card className="mb-6"><h2 className="mb-4 text-[21px] font-semibold">Registro de enfermagem</h2><FormRegistroEnfermagem cidadaoId={p.id} /></Card>)}
       {pode(s.perfil, "prontuario:escrever") && (<Card className="mb-6"><h2 className="mb-4 text-[21px] font-semibold">Prescrever medicação (pronto-atendimento)</h2><FormMedicacao cidadaoId={p.id} /></Card>)}

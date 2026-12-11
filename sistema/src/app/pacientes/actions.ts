@@ -3,6 +3,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { db } from "@/db/client";
 import { comoAtor, exigirSessao } from "@/server/auth";
+import { anexarArquivo } from "@/server/anexo";
 import { atualizarContato, criarCidadao, excluirCidadao } from "@/server/cidadao";
 import { registrarVacina } from "@/server/vacinacao";
 
@@ -142,5 +143,17 @@ export async function salvarContato(_: Estado, fd: FormData): Promise<Estado> {
     await atualizarContato(db, comoAtor(s), id, Object.fromEntries(fd) as never);
     revalidatePath(`/pacientes/${id}`);
     return { ok: "Contato e endereço salvos." };
+  } catch (e) { return { erro: mensagem(e) }; }
+}
+
+export async function anexar(_: Estado, fd: FormData): Promise<Estado> {
+  const s = await exigirSessao();
+  try {
+    const f = fd.get("arquivo");
+    if (!(f instanceof File) || f.size === 0) throw new Error("Escolha um arquivo");
+    const cidadaoId = String(fd.get("cidadaoId") ?? "");
+    await anexarArquivo(db, comoAtor(s), { cidadaoId, nome: f.name, descricao: String(fd.get("descricao") ?? ""), restrito: fd.get("restrito") === "on", bytes: new Uint8Array(await f.arrayBuffer()) });
+    revalidatePath(`/pacientes/${cidadaoId}`);
+    return { ok: "Arquivo anexado." };
   } catch (e) { return { erro: mensagem(e) }; }
 }

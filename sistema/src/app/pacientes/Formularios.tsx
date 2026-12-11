@@ -1,6 +1,6 @@
 "use client";
 import { useActionState } from "react";
-import { atender, cadastrar, receitar, salvarContato, registrarEnf, medicar, planejarOdonto, triar, visitar, vacinar, type Estado } from "./actions";
+import { anexar, atender, cadastrar, receitar, salvarContato, registrarEnf, medicar, planejarOdonto, triar, visitar, vacinar, type Estado } from "./actions";
 
 const campo = "mt-1 w-full rounded-xl bg-black/[.06] px-4 py-3 text-[17px] text-ink outline-none";
 const rotulo = "block text-[14px] text-muted";
@@ -229,6 +229,20 @@ export function FormContato({ id, c }: { id: string; c: Contato }) {
       <label className={rotulo}>Nacionalidade<select name="nacionalidade" defaultValue={c?.nacionalidade ?? ""} className={campo}><option value="">Não informada</option><option value="1">Brasileira</option><option value="2">Naturalizada</option><option value="3">Estrangeira</option></select></label>
       <label className={rotulo}>Nome do pai<input name="nomePai" defaultValue={c?.nomePai ?? ""} className={campo} /></label>
       <div className="sm:col-span-2 space-y-2"><Msg e={e} /><button disabled={p} className={botao}>Salvar contato</button></div>
+    </form>
+  );
+}
+
+export function FormAnexo({ cidadaoId }: { cidadaoId: string }) {
+  const [e, acao, p] = useActionState<Estado, FormData>(anexar, {});
+  return (
+    <form action={acao} className="grid gap-3" aria-label="Anexar documento">
+      <input type="hidden" name="cidadaoId" value={cidadaoId} />
+      <label className={rotulo}>Arquivo (PDF, JPG ou PNG, até 10 MB)<input type="file" name="arquivo" required accept=".pdf,.jpg,.jpeg,.png" className={campo} /></label>
+      <label className={rotulo}>Descrição<input name="descricao" maxLength={300} className={campo} /></label>
+      <label className="flex items-center gap-2 text-[15px]"><input type="checkbox" name="restrito" />Restrito (só quem escreve no prontuário vê)</label>
+      <Msg e={e} />
+      <div><button disabled={p} className={botao}>Anexar</button></div>
     </form>
   );
 }

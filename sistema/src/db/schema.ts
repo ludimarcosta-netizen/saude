@@ -752,3 +752,23 @@ export const familiaMembro = pgTable(
   },
   (t) => [uniqueIndex("familia_membro_unico").on(t.familiaId, t.cidadaoId), uniqueIndex("familia_um_responsavel").on(t.familiaId).where(sql`responsavel`), index("familia_membro_cidadao").on(t.cidadaoId)],
 );
+
+// Documentos anexados ao cidadão (PDF/imagem). O conteúdo fica em disco (ANEXOS_DIR), fora do banco; aqui só os metadados.
+export const anexo = pgTable(
+  "anexo",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    cidadaoId: uuid("cidadao_id").notNull().references(() => cidadao.id),
+    estabelecimentoId: uuid("estabelecimento_id").references(() => estabelecimento.id),
+    enviadoPorId: uuid("enviado_por_id").references(() => usuario.id),
+    nome: text("nome").notNull(),
+    descricao: text("descricao"),
+    extensao: text("extensao").notNull(), // pdf, jpg, png
+    tamanho: integer("tamanho").notNull(),
+    sha256: text("sha256").notNull(),
+    caminho: text("caminho").notNull(), // relativo a ANEXOS_DIR
+    restrito: boolean("restrito").notNull().default(false), // só quem escreve no prontuário lê
+    ...auditoria,
+  },
+  (t) => [index("anexo_cidadao").on(t.cidadaoId, t.criadoEm)],
+);

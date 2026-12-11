@@ -1,4 +1,4 @@
-import { and, asc, eq, gte, inArray, isNull, lt, sql } from "drizzle-orm";
+import { and, asc, eq, gt, gte, inArray, isNull, lt, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
 import { auditLog, cidadao, cirurgia, salaCirurgica } from "@/db/schema";
@@ -43,7 +43,7 @@ export async function agendarCirurgia(db: Db, ator: Ator, entrada: z.input<typeo
     const fim = new Date(d.inicioPrevisto.getTime() + d.duracaoMin * 60000);
     const [x] = await tx.select({ id: cirurgia.id }).from(cirurgia).where(and(
       eq(cirurgia.salaId, d.salaId), inArray(cirurgia.status, ATIVAS), isNull(cirurgia.excluidoEm),
-      lt(cirurgia.inicioPrevisto, fim), gte(sql`${cirurgia.inicioPrevisto} + make_interval(mins => ${cirurgia.duracaoMin})`, d.inicioPrevisto)));
+      lt(cirurgia.inicioPrevisto, fim), gt(sql`${cirurgia.inicioPrevisto} + make_interval(mins => ${cirurgia.duracaoMin})`, d.inicioPrevisto)));
     if (x) throw new Error("Sala ocupada neste horário");
     const [r] = await tx.insert(cirurgia).values({ ...d, estabelecimentoId: ator.estabelecimentoId, cirurgiaoId: ator.usuarioId }).returning();
     await tx.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "cirurgia", entidadeId: r.id, acao: "INCLUSAO", depois: { id: r.id, salaId: d.salaId, procedimento: d.procedimento } });

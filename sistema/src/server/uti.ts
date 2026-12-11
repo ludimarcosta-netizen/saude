@@ -1,4 +1,4 @@
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
 import { auditLog, cidadao, internacao, leito, utiEscore } from "@/db/schema";
@@ -29,13 +29,10 @@ export async function painelUti(db: Db, ator: Ator) {
   const rows = await db.select({ i: internacao, l: leito, paciente: cidadao.nome }).from(internacao)
     .innerJoin(leito, eq(leito.id, internacao.leitoId)).innerJoin(cidadao, eq(cidadao.id, internacao.cidadaoId))
     .where(and(eq(internacao.estabelecimentoId, ator.estabelecimentoId), eq(internacao.status, "INTERNADO"), eq(leito.tipo, "UTI"), isNull(internacao.excluidoEm)));
-  const out = [];
-  for (const r of rows) {
-    const es = await db.select().from(utiEscore).where(eq(utiEscore.internacaoId, r.i.id)).orderBy(desc(utiEscore.registradoEm));
-    const ultimo: Record<string, number> = {};
-    for (const e of es) if (!(e.tipo in ultimo)) ultimo[e.tipo] = e.valor;
-    out.push({ internacaoId: r.i.id, leito: r.l.codigo, paciente: r.paciente, ultimo });
-  }
+  const es = rows.length ? await db.select().from(utiEscore).where(inArray(utiEscore.internacaoId, rows.map((r) => r.i.id))).orderBy(desc(utiEscore.registradoEm)) : [];
+  const ultimos = new Map<string, Record<string, number>>();
+  for (const e of es) { const u = ultimos.get(e.internacaoId) ?? {}; if (!(e.tipo in u)) u[e.tipo] = e.valor; ultimos.set(e.internacaoId, u); }
+  const out = rows.map((r) => ({ internacaoId: r.i.id, leito: r.l.codigo, paciente: r.paciente, ultimo: ultimos.get(r.i.id) ?? {} }));
   await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "uti", entidadeId: ator.estabelecimentoId, acao: "LEITURA" });
   return out;
 }

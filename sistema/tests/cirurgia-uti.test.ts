@@ -37,6 +37,8 @@ describe("centro cirúrgico e UTI (PostgreSQL real)", () => {
     await expect(m.c.agendarCirurgia(m.db, ator, ag(em(9, 30), 60))).rejects.toThrow(/ocupada/);
     const b = await m.c.agendarCirurgia(m.db, ator, ag(em(11, 1), 30));
     ids.c2 = b.id;
+    const colada = await m.c.agendarCirurgia(m.db, ator, ag(em(11, 31), 15)); // começa exatamente quando a anterior termina
+    ids.c3 = colada.id;
   });
 
   it("duas marcações simultâneas no mesmo horário: só uma passa", async () => {

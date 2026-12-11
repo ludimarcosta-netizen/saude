@@ -13,5 +13,28 @@ services:
       test: ["CMD-SHELL", "pg_isready -U saude"]
       interval: 10s
       retries: 5
+  migrate:
+    build: { context: ., target: migrate }
+    profiles: ["tarefas"] # docker compose run --rm migrate
+    environment:
+      DATABASE_URL: postgres://saude:${DB_PASSWORD}@db:5432/saude
+      SESSION_SECRET: ${SESSION_SECRET:?defina SESSION_SECRET}
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-}
+    depends_on: { db: { condition: service_healthy } }
+    networks: [interna]
+  app:
+    build: { context: ., target: app }
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgres://saude:${DB_PASSWORD}@db:5432/saude
+      SESSION_SECRET: ${SESSION_SECRET:?defina SESSION_SECRET}
+      INTEGRACOES_MODO: ${INTEGRACOES_MODO:-mock}
+      ANEXOS_DIR: /dados/anexos
+    volumes:
+      - ./data/anexos:/dados/anexos
+    ports:
+      - "127.0.0.1:3000:3000" # publique atrás de um proxy reverso com HTTPS
+    depends_on: { db: { condition: service_healthy } }
+    networks: [interna]
 networks:
   interna: {}

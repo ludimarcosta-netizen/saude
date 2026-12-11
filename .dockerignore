@@ -1,0 +1,10 @@
+**/node_modules
+**/.next
+**/.env
+**/.env.*
+!**/.env.example
+database
+data
+diretrizes
+ferramentas
+sistema/tsconfig.tsbuildinfo

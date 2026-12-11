@@ -10,6 +10,9 @@ import { nomeArquivoEsus, type InstalacaoLedi } from "@/lib/integracoes/esus/led
 import type { Ator } from "./cidadao";
 import { exigir } from "./rbac";
 
+// PROVISÓRIO: o atendimento ainda não registra a conduta; o PEC exige ao menos uma. 5 = "Alta do episódio" (confirmar na tabela de domínio do PEC).
+const CONDUTA_PADRAO = 5;
+
 const SEXO: Record<string, number> = { M: 0, F: 1, I: 4 }; // codificação do LEDI; conferir no PEC real
 const turno = (d: Date) => { const h = (d.getUTCHours() + 21) % 24; return h < 12 ? 1 : h < 18 ? 2 : 3; }; // hora de Brasília
 
@@ -30,6 +33,7 @@ export async function gerarLoteAtendimentoIndividual(db: Db, ator: Ator, p: { de
     const rot = `Atendimento ${a.id.slice(0, 8)}`;
     if (!u.cns || !cnsValido(u.cns)) { pendencias.push(`${rot}: profissional ${u.login} sem CNS válido`); continue; }
     if (!u.cbo || !/^\d{6}$/.test(u.cbo)) { pendencias.push(`${rot}: profissional ${u.login} sem CBO`); continue; }
+    if (!a.cid10) { pendencias.push(`${rot}: sem CID-10 (o PEC exige ao menos um problema/condição)`); continue; }
     const usaCns = !!c.cns && cnsValido(c.cns);
     if (!usaCns && !(c.cpf && cpfValido(c.cpf))) { pendencias.push(`${rot}: paciente sem CNS/CPF válido`); continue; }
     const ini = a.criadoEm.getTime(), fim = Math.max(a.finalizadoEm?.getTime() ?? ini, ini);
@@ -37,9 +41,9 @@ export async function gerarLoteAtendimentoIndividual(db: Db, ator: Ator, p: { de
     const g = grupos.get(`${u.id}|${dia}`) ?? { u, itens: [], inicio: ini };
     g.inicio = Math.min(g.inicio, ini);
     g.itens.push({
-      ...(usaCns ? { cns: c.cns! } : { cpfCidadao: c.cpf!, stCidadaoNaoPossuiCpf: false }), numeroProntuario: c.id.slice(0, 8),
+      ...(usaCns ? { cns: c.cns!, stCidadaoNaoPossuiCpf: !(c.cpf && cpfValido(c.cpf)) } : { cpfCidadao: c.cpf!, stCidadaoNaoPossuiCpf: false }), condutas: [CONDUTA_PADRAO], numeroProntuario: c.id.slice(0, 8),
       dataNascimento: Date.parse(`${c.nascimento}T12:00:00Z`), localDeAtendimento: 1, sexo: SEXO[c.sexo] ?? 4, turno: turno(a.criadoEm), tipoAtendimento: a.agendamentoId ? 2 : 5,
-      dataHoraInicialAtendimento: ini, dataHoraFinalAtendimento: fim, problemasCondicoes: a.cid10 ? [{ cid10: a.cid10, situacao: 1 }] : undefined,
+      dataHoraInicialAtendimento: ini, dataHoraFinalAtendimento: fim, problemasCondicoes: [{ uuidProblema: randomUUID(), uuidEvolucaoProblema: randomUUID(), coSequencialEvolucao: 1, situacao: 0, cid10: a.cid10.replace(".", "").toUpperCase(), isAvaliado: true }],
     });
     grupos.set(`${u.id}|${dia}`, g);
   }

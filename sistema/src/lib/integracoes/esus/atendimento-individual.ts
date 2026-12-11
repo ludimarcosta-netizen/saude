@@ -23,6 +23,7 @@ export const ESQ_ATENDIMENTO_INDIVIDUAL_CHILD: Esquema = {
   numeroProntuario: { id: 1, t: "string" }, cns: { id: 2, t: "string" }, dataNascimento: { id: 3, t: "i64" }, localDeAtendimento: { id: 4, t: "i64" },
   sexo: { id: 5, t: "i64" }, turno: { id: 6, t: "i64" }, tipoAtendimento: { id: 7, t: "i64" },
   dataHoraInicialAtendimento: { id: 28, t: "i64" }, dataHoraFinalAtendimento: { id: 29, t: "i64" }, cpfCidadao: { id: 30, t: "string" },
+  condutas: { id: 22, t: "list", e: "i64" },
   problemasCondicoes: { id: 40, t: "list", e: { s: ESQ_PROBLEMA_CONDICAO } },
   stCidadaoNaoPossuiCpf: { id: 47, t: "bool" }, justificativaCidadaoNaoPossuiCpf: { id: 48, t: "i64" },
 };
@@ -36,7 +37,8 @@ void ESQ_LOTACAO;
 export interface AtendimentoIndividualChild {
   numeroProntuario?: string; cns?: string; cpfCidadao?: string; dataNascimento: number; localDeAtendimento: number; sexo: number; turno: number; tipoAtendimento: number;
   dataHoraInicialAtendimento: number; dataHoraFinalAtendimento: number;
-  problemasCondicoes?: { cid10?: string; ciap?: string; situacao?: number; isAvaliado?: boolean }[];
+  condutas?: number[];
+  problemasCondicoes?: { uuidProblema?: string; uuidEvolucaoProblema?: string; coSequencialEvolucao?: number; cid10?: string; ciap?: string; situacao?: number; isAvaliado?: boolean }[];
   stCidadaoNaoPossuiCpf?: boolean;
 }
 export interface FichaAtendimentoIndividual {

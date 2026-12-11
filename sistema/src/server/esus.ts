@@ -2,10 +2,12 @@ import { randomUUID } from "node:crypto";
 import { and, between, eq, isNull } from "drizzle-orm";
 import { zipSync } from "fflate";
 import type { Db } from "@/db/client";
-import { atendimento, atendimentoDiagnostico, cidadao, domicilio, estabelecimento, familia, familiaMembro, triagem, usuario } from "@/db/schema";
+import { atendimento, atendimentoDiagnostico, cidadao, domicilio, visitaDomiciliar, estabelecimento, familia, familiaMembro, triagem, usuario } from "@/db/schema";
 import { cnsValido } from "@/lib/domain/cns";
 import { cpfValido } from "@/lib/domain/cpf";
 import { dadoTransporteAtendimentoIndividual, validarFichaAtendimentoIndividual, type AtendimentoIndividualChild, type Medicoes, type FichaAtendimentoIndividual } from "@/lib/integracoes/esus/atendimento-individual";
+import { dadoTransporteVisitaDomiciliar, validarFichaVisitaDomiciliar, type FichaVisitaDomiciliar, type VisitaChild } from "@/lib/integracoes/esus/visita-domiciliar";
+import { MOTIVO_VISITA_LEDI, separarTipoLogradouro, TIPO_ENDERECO_LOGRADOURO, UF_DNE } from "@/lib/integracoes/esus/dominios";
 import { dadoTransporteCadastroDomiciliar, validarFichaCadastroDomiciliar, type FichaCadastroDomiciliar } from "@/lib/integracoes/esus/cadastro-domiciliar";
 import { dadoTransporteCadastroIndividual, validarFichaCadastroIndividual, type FichaCadastroIndividual } from "@/lib/integracoes/esus/cadastro-individual";
 import { dadoTransporteAtendimentoOdonto, validarFichaAtendimentoOdonto, type AtendimentoOdontoChild, type FichaAtendimentoOdonto } from "@/lib/integracoes/esus/atendimento-odonto";
@@ -192,9 +194,11 @@ export async function gerarLoteCadastroIndividual(db: Db, ator: Ator, p: { profi
   return { arquivo: fichas ? zipSync(arquivos) : null, fichas, pendencias };
 }
 
-// Tipo de logradouro (código DNE, ex.: 81 = Rua) e tipo de imóvel (LEDI; 1 = domicílio) não são coletados: só saem se o gestor configurar (uso de teste).
-const TIPO_LOGRADOURO_DNE = process.env.ESUS_TIPO_LOGRADOURO_DNE ?? "";
+// Tipo de imóvel (1 = domicílio), localização (PEC: 83 urbana, 84 rural, 205 periurbana) e situação de moradia (PEC: 75 próprio, 76 financiado, 77 alugado, 78 arrendado,
+// 79 cedido, 80 ocupação, 81 situação de rua, 82 outra, 204 temporária) ainda não são coletados: só saem com valor padrão configurado (uso de teste); sem isso o domicílio vira pendência.
 const TIPO_IMOVEL = Number(process.env.ESUS_TIPO_IMOVEL) || 0;
+const LOCALIZACAO_PADRAO = Number(process.env.ESUS_LOCALIZACAO_PADRAO) || 0;
+const SITUACAO_MORADIA_PADRAO = Number(process.env.ESUS_SITUACAO_MORADIA_PADRAO) || 0;
 
 /** Lote .zip de fichas de Cadastro Domiciliar (um domicílio por ficha, com suas famílias ativas) da unidade. Dado ausente vira pendência. */
 export async function gerarLoteCadastroDomiciliar(db: Db, ator: Ator, p: { profissionalLogin: string; ibge: string; instalacao: InstalacaoLedi; numLote?: number; agora?: Date }) {
@@ -221,12 +225,16 @@ export async function gerarLoteCadastroDomiciliar(db: Db, ator: Ator, p: { profi
   const arquivos: Record<string, Uint8Array> = {};
   for (const { dom, fams } of porDom.values()) {
     const rot = `Domicílio ${dom.id.slice(0, 8)}`;
-    if (!TIPO_LOGRADOURO_DNE || !TIPO_IMOVEL) { pendencias.push(`${rot}: defina ESUS_TIPO_LOGRADOURO_DNE e ESUS_TIPO_IMOVEL (o sistema ainda não coleta)`); continue; }
+    if (!TIPO_IMOVEL || !LOCALIZACAO_PADRAO || !SITUACAO_MORADIA_PADRAO) { pendencias.push(`${rot}: tipo de imóvel, localização e situação de moradia não coletados (defina ESUS_TIPO_IMOVEL, ESUS_LOCALIZACAO_PADRAO e ESUS_SITUACAO_MORADIA_PADRAO para teste)`); continue; }
+    const ufDne = UF_DNE[p.ibge.slice(0, 2)];
+    if (!ufDne) { pendencias.push(`${rot}: UF do município sem código DNE`); continue; }
     // Endereço do domicílio; se faltar, usa o do responsável familiar (cadastro do cidadão), que é onde a família reside.
     const resp0 = [...fams.values()].find((x) => x.resp)?.resp;
     const logradouro = dom.logradouro ?? resp0?.logradouro, bairro = dom.bairro ?? resp0?.bairro;
     const numero = dom.numero ?? resp0?.numero, cep = dom.cep ?? resp0?.cep, complemento = dom.complemento ?? resp0?.complemento;
     if (!logradouro || !bairro) { pendencias.push(`${rot}: sem logradouro ou bairro`); continue; }
+    const tipoLog = separarTipoLogradouro(logradouro);
+    if (!tipoLog) { pendencias.push(`${rot}: tipo de logradouro não reconhecido ("${logradouro.split(" ")[0]}")`); continue; }
     const familias = [...fams.values()].filter((x) => x.resp && ((x.resp.cns && cnsValido(x.resp.cns)) || (x.resp.cpf && cpfValido(x.resp.cpf)))).slice(0, 10).map((x) => ({
       dataNascimentoResponsavel: Date.parse(`${x.resp!.nascimento}T12:00:00Z`), numeroMembrosFamilia: x.n, ...(x.fam.numero ? { numeroProntuario: x.fam.numero } : {}),
       ...(x.resp!.cpf && cpfValido(x.resp!.cpf) ? { cpfResponsavel: x.resp!.cpf } : { numeroCnsResponsavel: x.resp!.cns! }),
@@ -234,14 +242,61 @@ export async function gerarLoteCadastroDomiciliar(db: Db, ator: Ator, p: { profi
     if (!familias.length) { pendencias.push(`${rot}: nenhuma família com responsável identificado por CNS/CPF`); continue; }
     const uuidFicha = `${randomUUID()}-${String(estab.cnes).slice(-4)}`;
     const ficha: FichaCadastroDomiciliar = {
-      uuid: uuidFicha, uuidFichaOriginadora: uuidFicha, tpCdsOrigem: 3, fichaAtualizada: false, statusTermoRecusa: false, tipoDeImovel: TIPO_IMOVEL,
+      uuid: uuidFicha, uuidFichaOriginadora: uuidFicha, tpCdsOrigem: 3, fichaAtualizada: false, statusTermoRecusa: false, tipoDeImovel: TIPO_IMOVEL, tipoEndereco: TIPO_ENDERECO_LOGRADOURO, condicaoMoradia: { localizacao: LOCALIZACAO_PADRAO, situacaoMoradiaPosseTerra: SITUACAO_MORADIA_PADRAO },
       headerTransport: { profissionalCNS: u.cns, cboCodigo_2002: u.cbo, cnes: estab.cnes, dataAtendimento: agora.getTime(), codigoIbgeMunicipio: p.ibge },
-      enderecoLocalPermanencia: { nomeLogradouro: logradouro, ...(numero ? { numero } : { stSemNumero: true }), ...(complemento ? { complemento } : {}), bairro, ...(cep ? { cep } : {}), codigoIbgeMunicipio: p.ibge, numeroDneUf: p.ibge.slice(0, 2), tipoLogradouroNumeroDne: TIPO_LOGRADOURO_DNE },
+      enderecoLocalPermanencia: { nomeLogradouro: tipoLog.nome, ...(numero ? { numero } : { stSemNumero: true }), ...(complemento ? { complemento } : {}), bairro, ...(cep ? { cep } : {}), codigoIbgeMunicipio: p.ibge, numeroDneUf: ufDne, tipoLogradouroNumeroDne: tipoLog.dne },
       familias,
     };
     const erros = validarFichaCadastroDomiciliar(ficha, agora.getTime());
     if (erros.length) { pendencias.push(`${rot}: ${erros.join("; ")}`); continue; }
     arquivos[nomeArquivoEsus(ficha.uuid)] = dadoTransporteCadastroDomiciliar(ficha, p.instalacao, p.numLote ?? 0, agora.getTime());
+  }
+  const fichas = Object.keys(arquivos).length;
+  return { arquivo: fichas ? zipSync(arquivos) : null, fichas, pendencias };
+}
+
+// Microárea e tipo de imóvel da visita ainda não são coletados: só saem com valor padrão configurado (uso de teste); sem isso a visita vira pendência.
+const MICROAREA_PADRAO = process.env.ESUS_MICROAREA_PADRAO ?? "";
+
+/** Lote .zip de fichas de Visita Domiciliar (uma por profissional/dia) das visitas da unidade no período. Dado ausente vira pendência. */
+export async function gerarLoteVisitaDomiciliar(db: Db, ator: Ator, p: { de: string; ate: string; ibge: string; instalacao: InstalacaoLedi; numLote?: number; agora?: Date }) {
+  exigir(ator.perfil, "faturamento:gerar");
+  const agora = p.agora ?? new Date();
+  const [estab] = await db.select().from(estabelecimento).where(eq(estabelecimento.id, ator.estabelecimentoId));
+  const linhas = await db.select({ v: visitaDomiciliar, c: cidadao, u: usuario }).from(visitaDomiciliar)
+    .innerJoin(cidadao, eq(cidadao.id, visitaDomiciliar.cidadaoId)).innerJoin(usuario, eq(usuario.id, visitaDomiciliar.profissionalId))
+    .where(and(eq(visitaDomiciliar.estabelecimentoId, ator.estabelecimentoId), isNull(visitaDomiciliar.excluidoEm), between(visitaDomiciliar.dataVisita, p.de, p.ate)));
+  const pendencias: string[] = [];
+  const grupos = new Map<string, { u: typeof usuario.$inferSelect; dia: string; itens: VisitaChild[] }>();
+  for (const { v, c, u } of linhas) {
+    const rot = `Visita ${v.id.slice(0, 8)}`;
+    if (!u.cns || !cnsValido(u.cns) || !u.cbo || !/^\d{6}$/.test(u.cbo)) { pendencias.push(`${rot}: profissional ${u.login} sem CNS válido ou CBO`); continue; }
+    // O PEC de treinamento recusou CBOs de técnico de enfermagem (3222xx) e médicos específicos na ficha de visita; aceitou agentes comunitários/de endemias (5151xx).
+    if (!u.cbo.startsWith("5151")) { pendencias.push(`${rot}: CBO ${u.cbo} não aceito na visita domiciliar (aceitos nos testes: 5151xx)`); continue; }
+    if (!v.turno) { pendencias.push(`${rot}: sem turno`); continue; }
+    if (!MICROAREA_PADRAO || !TIPO_IMOVEL) { pendencias.push(`${rot}: microárea e tipo de imóvel não coletados (defina ESUS_MICROAREA_PADRAO e ESUS_TIPO_IMOVEL para teste)`); continue; }
+    const motivos = [...new Set(v.motivos.map((m) => MOTIVO_VISITA_LEDI[m]).filter((x): x is number => !!x))];
+    if (v.desfecho === 1 && !motivos.length) { pendencias.push(`${rot}: motivos sem código LEDI`); continue; }
+    const usaCpf = !!c.cpf && cpfValido(c.cpf);
+    if (!usaCpf && !(c.cns && cnsValido(c.cns))) { pendencias.push(`${rot}: paciente sem CNS/CPF válido`); continue; }
+    if (!usaCpf && !JUSTIFICATIVA_SEM_CPF) { pendencias.push(`${rot}: paciente sem CPF; defina ESUS_JUSTIFICATIVA_SEM_CPF`); continue; }
+    const g = grupos.get(`${u.id}|${v.dataVisita}`) ?? { u, dia: v.dataVisita, itens: [] };
+    g.itens.push({ turno: v.turno, numProntuario: c.id.slice(0, 8), dtNascimento: Date.parse(`${c.nascimento}T12:00:00Z`), sexo: SEXO[c.sexo] ?? 4, motivosVisita: v.desfecho === 1 ? motivos : [], desfecho: v.desfecho, microArea: MICROAREA_PADRAO, stForaArea: false, tipoDeImovel: TIPO_IMOVEL,
+      ...(usaCpf ? { cpfCidadao: c.cpf!, stCidadaoNaoPossuiCpf: false } : { cnsCidadao: c.cns!, stCidadaoNaoPossuiCpf: true, justificativaCidadaoNaoPossuiCpf: JUSTIFICATIVA_SEM_CPF }) });
+    grupos.set(`${u.id}|${v.dataVisita}`, g);
+  }
+  const arquivos: Record<string, Uint8Array> = {};
+  for (const g of grupos.values()) {
+    for (let i = 0; i < g.itens.length; i += 99) {
+      const ficha: FichaVisitaDomiciliar = {
+        uuidFicha: `${randomUUID()}-${String(estab.cnes).slice(-4)}`, tpCdsOrigem: 3,
+        headerTransport: { profissionalCNS: g.u.cns!, cboCodigo_2002: g.u.cbo!, cnes: estab.cnes, dataAtendimento: Date.parse(`${g.dia}T12:00:00-03:00`), codigoIbgeMunicipio: p.ibge },
+        visitasDomiciliares: g.itens.slice(i, i + 99),
+      };
+      const erros = validarFichaVisitaDomiciliar(ficha, agora.getTime());
+      if (erros.length) { pendencias.push(`Ficha de ${g.u.login}: ${erros.join("; ")}`); continue; }
+      arquivos[nomeArquivoEsus(ficha.uuidFicha)] = dadoTransporteVisitaDomiciliar(ficha, p.instalacao, p.numLote ?? 0, agora.getTime());
+    }
   }
   const fichas = Object.keys(arquivos).length;
   return { arquivo: fichas ? zipSync(arquivos) : null, fichas, pendencias };

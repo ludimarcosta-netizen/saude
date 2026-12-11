@@ -15,14 +15,16 @@ export const ESQ_FAMILIA_ROW: Esquema = {
   dataNascimentoResponsavel: { id: 1, t: "i64" }, numeroCnsResponsavel: { id: 2, t: "string" }, numeroMembrosFamilia: { id: 3, t: "i32" },
   numeroProntuario: { id: 4, t: "string" }, cpfResponsavel: { id: 8, t: "string" },
 };
+export const ESQ_CONDICAO_MORADIA: Esquema = { localizacao: { id: 5, t: "i64" }, situacaoMoradiaPosseTerra: { id: 9, t: "i64" } };
 export const ESQ_CADASTRO_DOMICILIAR: Esquema = {
+  condicaoMoradia: { id: 2, t: "struct", s: ESQ_CONDICAO_MORADIA }, tipoEndereco: { id: 20, t: "i64" },
   enderecoLocalPermanencia: { id: 4, t: "struct", s: ESQ_ENDERECO }, familias: { id: 5, t: "list", e: { s: ESQ_FAMILIA_ROW } },
   fichaAtualizada: { id: 6, t: "bool" }, statusTermoRecusa: { id: 9, t: "bool" }, tpCdsOrigem: { id: 10, t: "i32" }, uuid: { id: 11, t: "string" }, uuidFichaOriginadora: { id: 12, t: "string" },
   tipoDeImovel: { id: 13, t: "i64" }, headerTransport: { id: 15, t: "struct", s: ESQ_LOTACAO },
 };
 
 export interface FichaCadastroDomiciliar {
-  uuid: string; uuidFichaOriginadora: string; tpCdsOrigem: number; fichaAtualizada: boolean; statusTermoRecusa: boolean; tipoDeImovel: number; headerTransport: UnicaLotacaoHeader;
+  uuid: string; uuidFichaOriginadora: string; tpCdsOrigem: number; fichaAtualizada: boolean; statusTermoRecusa: boolean; tipoDeImovel: number; tipoEndereco: number; condicaoMoradia: { localizacao: number; situacaoMoradiaPosseTerra: number }; headerTransport: UnicaLotacaoHeader;
   enderecoLocalPermanencia: { nomeLogradouro: string; numero?: string; stSemNumero?: boolean; complemento?: string; bairro: string; cep?: string; codigoIbgeMunicipio: string; numeroDneUf: string; tipoLogradouroNumeroDne: string; microArea?: string; stForaArea?: boolean };
   familias: { dataNascimentoResponsavel: number; numeroCnsResponsavel?: string; cpfResponsavel?: string; numeroMembrosFamilia: number; numeroProntuario?: string }[];
 }
@@ -42,6 +44,8 @@ export function validarFichaCadastroDomiciliar(f: FichaCadastroDomiciliar, agora
   if (!a.tipoLogradouroNumeroDne) e.push("tipo de logradouro (DNE) ausente");
   if (a.cep && !/^\d{8}$/.test(a.cep)) e.push("CEP inválido");
   if (!f.tipoDeImovel) e.push("tipoDeImovel ausente");
+  if (!f.tipoEndereco) e.push("tipoEndereco ausente");
+  if (!f.condicaoMoradia.localizacao || !f.condicaoMoradia.situacaoMoradiaPosseTerra) e.push("condição de moradia: localização e posse da terra são obrigatórias");
   if (f.familias.length < 1 || f.familias.length > 10) e.push("familias deve ter 1–10 itens");
   f.familias.forEach((x, i) => {
     const p = `familias[${i}]`;

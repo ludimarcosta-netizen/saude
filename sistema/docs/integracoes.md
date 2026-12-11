@@ -156,3 +156,10 @@ Fonte: JSONs efetivamente enviados pelo sistema antigo (tabelas `horus_sync`/`ho
 - `scripts/migrar-procedimentos.ts` preenche `atendimento.procedimento` (SIGTAP, 10 dígitos) a partir de `tb_procedimentos_realizados`: 73.749 atendimentos atualizados (idempotente; 548 sem atendimento correspondente). Códigos locais `0098…` entram por último na escolha.
 - Dados reais expuseram 2 falhas do gerador de BPA, corrigidas: CID com ponto (`J06.9`) estourava o campo de 4 caracteres e nome com mais de 30 caracteres derrubava o arquivo. Também removido o N+1 da consulta à SIGTAP (BPA de um mês: ~0,2 s).
 - Resultado (competência 2026-11): Hospital 331 linhas válidas e 1.850 pendências; UBS Campo Verde 553 linhas e 727 pendências. Causas: profissional sem CNS (≈ 350) ou sem CBO (≈ 300) e CBO que não executa o procedimento. A correção está no cadastro do profissional (`cnes-completar-profissionais.ts` e CBO real), não no código.
+
+## e-SUS com volume real (11/12/2026, PEC 5.6.8 de treinamento)
+- Dezembro 1–10: 19 de 19 fichas aceitas (HTTP 201) depois de tirar dentistas da ficha de atendimento individual (o PEC recusa CBO 2232xx nela; odontologia exige a ficha própria, não gerada).
+- Novembro, Hospital (CNES 2438410): 182 fichas geradas, **178 aceitas**; 4 recusadas pelo próprio PEC: CBO 225225 e 225151 (CBO inválido na ficha) e CID R50.1 (CID inválido). Pendências locais (453): 300 por profissional sem CNS, 123 por profissional sem CBO, 18 sem CID.
+- Novembro, UBS Campo Verde: 27 fichas; 1.410 pendências (639 sem CID, 489 profissional sem CNS, 282 odontológicos).
+- `scripts/esus-gerar-lote.ts` aceita um 4º argumento (CNES) e resume as pendências por motivo.
+- Continua sendo instalação de treinamento: valida o formato, não transmite ao SISAB.

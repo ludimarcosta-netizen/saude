@@ -14,7 +14,7 @@ import { planosOdontoDoCidadao } from "@/server/odonto";
 import { concluirProcedimentoOdonto, darDose, suspender } from "../actions";
 import { receitasDoCidadao } from "@/server/receita";
 import { imc, triagensDoCidadao } from "@/server/triagem";
-import { FormAtendimento, FormMedicacao, FormPlanoOdonto, FormReceita, FormRegistroEnfermagem, FormTriagem, FormVisita, FormVacina } from "../Formularios";
+import { FormAtendimento, FormContato, FormMedicacao, FormPlanoOdonto, FormReceita, FormRegistroEnfermagem, FormTriagem, FormVisita, FormVacina } from "../Formularios";
 
 export default async function Paciente({ params }: { params: Promise<{ id: string }> }) {
   const s = await exigirSessao();
@@ -43,7 +43,11 @@ export default async function Paciente({ params }: { params: Promise<{ id: strin
           <div><dt className="text-muted">Mãe</dt><dd>{p.nomeMae ?? "—"}</dd></div>
           <div><dt className="text-muted">CNS</dt><dd>{p.cns ?? "—"}</dd></div>
           <div><dt className="text-muted">CPF</dt><dd>{p.cpf ?? "—"}</dd></div>
+          <div><dt className="text-muted">Telefone</dt><dd>{p.telefone ?? "—"}</dd></div>
+          <div><dt className="text-muted">Endereço</dt><dd>{[p.logradouro && `${p.logradouro}${p.numero ? `, ${p.numero}` : ""}`, p.complemento, p.bairro, p.cep].filter(Boolean).join(" · ") || "—"}</dd></div>
         </dl>
+        {pode(s.perfil, "cidadao:escrever") && (
+          <details className="mt-4"><summary className="cursor-pointer text-[15px] text-accent">Editar contato e endereço</summary><div className="mt-3"><FormContato id={p.id} c={p} /></div></details>)}
         {pode(s.perfil, "cidadao:excluir") && (
           <form action={excluir} className="mt-4"><input type="hidden" name="id" value={p.id} />
             <button className="text-[14px] text-bad hover:underline">Inativar cadastro (exclusão lógica)</button></form>)}

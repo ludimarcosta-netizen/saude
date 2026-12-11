@@ -71,4 +71,13 @@ describe("prontuário SOAP (PostgreSQL real)", () => {
     expect(await lista()).toEqual(["J069"]);
     await expect(m.p.iniciarAtendimento(m.db, ator, { cidadaoId: pac, cidsAdicionais: "XYZ" } as never)).rejects.toThrow();
   });
+  it("contato e endereço: valida formato, grava, atualiza e limpa", async () => {
+    const c = await m.cid.criarCidadao(m.db, ator, { nome: `Contato Teste ${suf}`, nascimento: "1991-01-01", sexo: "M", telefone: "(62) 99999-1234", cep: "75.000-000", uf: "go", email: "A@B.COM" });
+    expect([c.telefone, c.cep, c.uf, c.email]).toEqual(["62999991234", "75000000", "GO", "a@b.com"]);
+    await expect(m.cid.criarCidadao(m.db, ator, { nome: `Contato Ruim ${suf}`, nascimento: "1991-01-01", sexo: "M", telefone: "123" })).rejects.toThrow();
+    await expect(m.cid.criarCidadao(m.db, ator, { nome: `Contato Ruim2 ${suf}`, nascimento: "1991-01-01", sexo: "M", email: "naoeemail" })).rejects.toThrow();
+    const a = await m.cid.atualizarContato(m.db, ator, c.id, { logradouro: "Rua A", numero: "10", municipioIbge: "5205471" });
+    expect([a.logradouro, a.numero, a.municipioIbge, a.telefone]).toEqual(["Rua A", "10", "5205471", null]); // campo em branco apaga
+    await expect(m.cid.atualizarContato(m.db, { ...ator, perfil: "FARMACEUTICO" }, c.id, {})).rejects.toThrow(/Acesso negado/);
+  });
 });

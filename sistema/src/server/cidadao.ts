@@ -15,6 +15,23 @@ export interface Ator {
 
 const vazioParaUndef = (v: unknown) => (typeof v === "string" && v.trim() === "" ? undefined : v);
 
+const digitos = (v: unknown) => (typeof v === "string" && v.trim() ? limparDigitos(v) : undefined);
+/** Contato e endereço: todos opcionais; formato validado quando informado. */
+function contatoShape() {
+  return {
+    telefone: z.preprocess(digitos, z.string().regex(/^\d{10,11}$/, "Telefone com DDD (10 ou 11 dígitos)").optional()),
+    email: z.preprocess(vazioParaUndef, z.string().trim().toLowerCase().max(200).pipe(z.email("E-mail inválido")).optional()),
+    cep: z.preprocess(digitos, z.string().regex(/^\d{8}$/, "CEP com 8 dígitos").optional()),
+    logradouro: z.preprocess(vazioParaUndef, z.string().trim().max(200).optional()),
+    numero: z.preprocess(vazioParaUndef, z.string().trim().max(20).optional()),
+    complemento: z.preprocess(vazioParaUndef, z.string().trim().max(100).optional()),
+    bairro: z.preprocess(vazioParaUndef, z.string().trim().max(100).optional()),
+    municipioIbge: z.preprocess(digitos, z.string().regex(/^\d{7}$/, "Código IBGE do município com 7 dígitos").optional()),
+    uf: z.preprocess(vazioParaUndef, z.string().trim().toUpperCase().regex(/^[A-Z]{2}$/, "UF com 2 letras").optional()),
+  };
+}
+export const contatoSchema = z.object(contatoShape());
+
 export const cidadaoSchema = z.object({
   nome: z.string().trim().min(3, "Informe o nome completo").max(200),
   nomeSocial: z.preprocess(vazioParaUndef, z.string().trim().max(200).optional()),
@@ -29,6 +46,7 @@ export const cidadaoSchema = z.object({
     z.string().refine(cpfValido, "CPF inválido").optional(),
   ),
   nomeMae: z.preprocess(vazioParaUndef, z.string().trim().max(200).optional()),
+  ...contatoShape(),
 });
 export type EntradaCidadao = z.input<typeof cidadaoSchema>;
 
@@ -70,5 +88,19 @@ export async function excluirCidadao(db: Db, ator: Ator, id: string) {
     if (!antes) throw new Error("Cidadão não encontrado");
     await tx.update(cidadao).set({ excluidoEm: new Date(), ativo: false }).where(eq(cidadao.id, id));
     await tx.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "cidadao", entidadeId: id, acao: "EXCLUSAO", antes });
+  });
+}
+
+/** Atualiza só contato e endereço (campos informados em branco apagam o valor). */
+export async function atualizarContato(db: Db, ator: Ator, id: string, entrada: z.input<typeof contatoSchema>) {
+  exigir(ator.perfil, "cidadao:escrever");
+  const d = contatoSchema.parse(entrada);
+  return db.transaction(async (tx) => {
+    const [antes] = await tx.select().from(cidadao).where(and(eq(cidadao.id, id), isNull(cidadao.excluidoEm)));
+    if (!antes) throw new Error("Cidadão não encontrado");
+    const valores = { telefone: d.telefone ?? null, email: d.email ?? null, cep: d.cep ?? null, logradouro: d.logradouro ?? null, numero: d.numero ?? null, complemento: d.complemento ?? null, bairro: d.bairro ?? null, municipioIbge: d.municipioIbge ?? null, uf: d.uf ?? null };
+    const [depois] = await tx.update(cidadao).set({ ...valores, atualizadoEm: new Date() }).where(eq(cidadao.id, id)).returning();
+    await tx.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "cidadao", entidadeId: id, acao: "ALTERACAO", antes: Object.fromEntries(Object.keys(valores).map((k) => [k, (antes as Record<string, unknown>)[k]])), depois: valores });
+    return depois;
   });
 }

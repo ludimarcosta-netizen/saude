@@ -1,6 +1,6 @@
 "use client";
 import { useActionState } from "react";
-import { atender, cadastrar, receitar, registrarEnf, medicar, planejarOdonto, triar, visitar, vacinar, type Estado } from "./actions";
+import { atender, cadastrar, receitar, salvarContato, registrarEnf, medicar, planejarOdonto, triar, visitar, vacinar, type Estado } from "./actions";
 
 const campo = "mt-1 w-full rounded-xl bg-black/[.06] px-4 py-3 text-[17px] text-ink outline-none";
 const rotulo = "block text-[14px] text-muted";
@@ -13,7 +13,9 @@ function Msg({ e }: { e: Estado }) {
 }
 const botao = "rounded-full bg-accent px-5 py-2.5 text-[15px] text-white disabled:opacity-60";
 
+type Contato = { telefone: string | null; email: string | null; cep: string | null; logradouro: string | null; numero: string | null; complemento: string | null; bairro: string | null; municipioIbge: string | null; uf: string | null };
 export function FormCidadao() {
+  const c = undefined as Contato | undefined;
   const [e, acao, p] = useActionState<Estado, FormData>(cadastrar, {});
   return (
     <form action={acao} className="grid gap-3 sm:grid-cols-2" aria-label="Novo paciente">
@@ -25,6 +27,15 @@ export function FormCidadao() {
         <select name="sexo" className={campo}><option value="F">Feminino</option><option value="M">Masculino</option><option value="I">Ignorado</option></select></label>
       <label className={rotulo}>CNS<input name="cns" inputMode="numeric" className={campo} /></label>
       <label className={rotulo}>CPF<input name="cpf" inputMode="numeric" className={campo} /></label>
+      <label className={rotulo}>Telefone (com DDD)<input name="telefone" inputMode="tel" defaultValue={c?.telefone ?? ""} className={campo} /></label>
+      <label className={rotulo}>E-mail<input name="email" type="email" defaultValue={c?.email ?? ""} className={campo} /></label>
+      <label className={rotulo}>CEP<input name="cep" inputMode="numeric" defaultValue={c?.cep ?? ""} className={campo} /></label>
+      <label className={rotulo}>Logradouro<input name="logradouro" defaultValue={c?.logradouro ?? ""} className={campo} /></label>
+      <label className={rotulo}>Número<input name="numero" defaultValue={c?.numero ?? ""} className={campo} /></label>
+      <label className={rotulo}>Complemento<input name="complemento" defaultValue={c?.complemento ?? ""} className={campo} /></label>
+      <label className={rotulo}>Bairro<input name="bairro" defaultValue={c?.bairro ?? ""} className={campo} /></label>
+      <label className={rotulo}>Município (código IBGE)<input name="municipioIbge" inputMode="numeric" defaultValue={c?.municipioIbge ?? ""} className={campo} /></label>
+      <label className={rotulo}>UF<input name="uf" maxLength={2} defaultValue={c?.uf ?? ""} className={campo} /></label>
       <div className="sm:col-span-2 space-y-2"><Msg e={e} /><button disabled={p} className={botao}>{p ? "Salvando…" : "Cadastrar"}</button></div>
     </form>
   );
@@ -193,6 +204,25 @@ export function FormMedicacao({ cidadaoId }: { cidadaoId: string }) {
       </div>
       <Msg e={e} />
       <div><button disabled={p} className={botao}>Prescrever</button></div>
+    </form>
+  );
+}
+
+export function FormContato({ id, c }: { id: string; c: Contato }) {
+  const [e, acao, p] = useActionState<Estado, FormData>(salvarContato, {});
+  return (
+    <form action={acao} className="grid gap-3 sm:grid-cols-2" aria-label="Contato e endereço">
+      <input type="hidden" name="id" value={id} />
+      <label className={rotulo}>Telefone (com DDD)<input name="telefone" inputMode="tel" defaultValue={c?.telefone ?? ""} className={campo} /></label>
+      <label className={rotulo}>E-mail<input name="email" type="email" defaultValue={c?.email ?? ""} className={campo} /></label>
+      <label className={rotulo}>CEP<input name="cep" inputMode="numeric" defaultValue={c?.cep ?? ""} className={campo} /></label>
+      <label className={rotulo}>Logradouro<input name="logradouro" defaultValue={c?.logradouro ?? ""} className={campo} /></label>
+      <label className={rotulo}>Número<input name="numero" defaultValue={c?.numero ?? ""} className={campo} /></label>
+      <label className={rotulo}>Complemento<input name="complemento" defaultValue={c?.complemento ?? ""} className={campo} /></label>
+      <label className={rotulo}>Bairro<input name="bairro" defaultValue={c?.bairro ?? ""} className={campo} /></label>
+      <label className={rotulo}>Município (código IBGE)<input name="municipioIbge" inputMode="numeric" defaultValue={c?.municipioIbge ?? ""} className={campo} /></label>
+      <label className={rotulo}>UF<input name="uf" maxLength={2} defaultValue={c?.uf ?? ""} className={campo} /></label>
+      <div className="sm:col-span-2 space-y-2"><Msg e={e} /><button disabled={p} className={botao}>Salvar contato</button></div>
     </form>
   );
 }

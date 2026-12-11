@@ -3,7 +3,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { db } from "@/db/client";
 import { comoAtor, exigirSessao } from "@/server/auth";
-import { criarCidadao, excluirCidadao } from "@/server/cidadao";
+import { atualizarContato, criarCidadao, excluirCidadao } from "@/server/cidadao";
 import { registrarVacina } from "@/server/vacinacao";
 
 export interface Estado { erro?: string; ok?: string }
@@ -133,4 +133,14 @@ export async function suspender(fd: FormData): Promise<void> {
   const { suspenderMedicacao } = await import("@/server/pronto-atendimento");
   await suspenderMedicacao(db, comoAtor(s), String(fd.get("id")));
   revalidatePath(`/pacientes/${String(fd.get("cidadaoId"))}`);
+}
+
+export async function salvarContato(_: Estado, fd: FormData): Promise<Estado> {
+  const s = await exigirSessao();
+  const id = String(fd.get("id"));
+  try {
+    await atualizarContato(db, comoAtor(s), id, Object.fromEntries(fd) as never);
+    revalidatePath(`/pacientes/${id}`);
+    return { ok: "Contato e endereço salvos." };
+  } catch (e) { return { erro: mensagem(e) }; }
 }

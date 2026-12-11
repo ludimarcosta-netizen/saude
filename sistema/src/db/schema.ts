@@ -51,6 +51,16 @@ export const cidadao = pgTable(
     cns: text("cns"),
     cpf: text("cpf"),
     nomeMae: text("nome_mae"),
+    // Contato e endereço (necessários para o cadastro individual do e-SUS e para a RNDS); tudo opcional.
+    telefone: text("telefone"), // só dígitos, com DDD
+    email: text("email"),
+    cep: text("cep"),
+    logradouro: text("logradouro"),
+    numero: text("numero"),
+    complemento: text("complemento"),
+    bairro: text("bairro"),
+    municipioIbge: text("municipio_ibge"), // 7 dígitos
+    uf: text("uf"),
     ativo: boolean("ativo").notNull().default(true),
     ...auditoria,
   },

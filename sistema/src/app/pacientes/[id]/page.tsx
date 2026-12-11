@@ -108,9 +108,13 @@ export default async function Paciente({ params }: { params: Promise<{ id: strin
         <Card className="mb-6">
           <h2 className="mb-3 text-[21px] font-semibold">Plano de tratamento odontológico</h2>
           <ul className="divide-y divide-hairline">
-            {planos.map(({ p: pl, itens }) => (
+            {planos.map(({ p: pl, itens, dentes }) => (
               <li key={pl.id} className="space-y-1 py-3 text-[15px]">
                 <div className="text-[13px] text-muted">Início {pl.inicio} · {pl.situacao.replace("_", " ").toLowerCase()}</div>
+                {dentes.length > 0 && (
+                  <div className="text-[13px] text-muted">
+                    {([["ausente", "ausentes"], ["extraido", "extraídos"], ["extracaoPrevista", "extração prevista"], ["raioX", "com raio-X"], ["sulcoPigmentado", "sulco pigmentado"]] as const).map(([k, rot]) => { const l = dentes.filter((d) => d[k]).map((d) => d.dente); return l.length ? <div key={k}>Dentes {rot}: {l.join(", ")}</div> : null; })}
+                  </div>)}
                 {itens.map((i) => (
                   <div key={i.id} className="flex items-center justify-between gap-3">
                     <span>{i.procedimento}{i.dente ? ` · dente ${i.dente}` : ""}{i.face ? ` ${i.face}` : ""}{i.dataPrevista ? ` · previsto ${i.dataPrevista}` : ""} <span className="text-muted">({i.situacao.replace("_", " ").toLowerCase()})</span></span>

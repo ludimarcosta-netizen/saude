@@ -1,7 +1,7 @@
 import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
-import { auditLog, cidadao, planoOdonto, planoOdontoProcedimento } from "@/db/schema";
+import { auditLog, cidadao, planoOdonto, planoOdontoDente, planoOdontoProcedimento } from "@/db/schema";
 import type { Ator } from "./cidadao";
 import { exigir } from "./rbac";
 import { procedimento as buscarProcedimento } from "./sigtap";
@@ -39,7 +39,8 @@ export async function planosOdontoDoCidadao(db: Db, ator: Ator, cidadaoId: strin
   exigir(ator.perfil, "prontuario:ler");
   const ps = await db.select().from(planoOdonto).where(and(eq(planoOdonto.cidadaoId, cidadaoId), isNull(planoOdonto.excluidoEm))).orderBy(desc(planoOdonto.inicio), desc(planoOdonto.criadoEm)).limit(10);
   const itens = ps.length ? await db.select().from(planoOdontoProcedimento).where(inArray(planoOdontoProcedimento.planoId, ps.map((p) => p.id))) : [];
-  return ps.map((p) => ({ p, itens: itens.filter((i) => i.planoId === p.id) }));
+  const dentes = ps.length ? await db.select().from(planoOdontoDente).where(inArray(planoOdontoDente.planoId, ps.map((p) => p.id))).orderBy(planoOdontoDente.dente) : [];
+  return ps.map((p) => ({ p, itens: itens.filter((i) => i.planoId === p.id), dentes: dentes.filter((d) => d.planoId === p.id) }));
 }
 
 /** Marca o procedimento como realizado; quando todos terminam (ou são cancelados) o plano é finalizado. */

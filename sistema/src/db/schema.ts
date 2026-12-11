@@ -575,6 +575,22 @@ export const planoOdonto = pgTable(
   (t) => [index("plano_odonto_cidadao").on(t.cidadaoId, t.inicio)],
 );
 
+// Odontograma do plano: só os dentes com algo a registrar (ausente, extraído, extração prevista, raio-X, sulco pigmentado); dente não listado = presente e sem achado.
+export const planoOdontoDente = pgTable(
+  "plano_odonto_dente",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    planoId: uuid("plano_id").notNull().references(() => planoOdonto.id),
+    dente: integer("dente").notNull(), // FDI
+    ausente: boolean("ausente").notNull().default(false),
+    extraido: boolean("extraido").notNull().default(false),
+    extracaoPrevista: boolean("extracao_prevista").notNull().default(false),
+    raioX: boolean("raio_x").notNull().default(false),
+    sulcoPigmentado: boolean("sulco_pigmentado").notNull().default(false),
+  },
+  (t) => [uniqueIndex("plano_odonto_dente_unico").on(t.planoId, t.dente)],
+);
+
 export const planoOdontoProcedimento = pgTable(
   "plano_odonto_procedimento",
   {

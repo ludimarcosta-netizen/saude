@@ -46,4 +46,12 @@ describe("plano de tratamento odontológico (PostgreSQL real)", () => {
     await expect(m.o.criarPlanoOdonto(m.db, ator, { cidadaoId: pac, itens: [{ procedimento: "9999999999" }] } as never)).rejects.toThrow(/SIGTAP/);
     await expect(m.o.criarPlanoOdonto(m.db, { ...ator, perfil: "RECEPCAO" }, { cidadaoId: pac, itens: [{ procedimento: m.proc }] } as never)).rejects.toThrow(/Acesso negado/);
   });
+  it("devolve o odontograma (dentes com achado) junto com o plano", async () => {
+    const { planoOdontoDente } = await import("@/db/schema");
+    const [{ p, dentes }] = await m.o.planosOdontoDoCidadao(m.db, ator, pac);
+    expect(dentes).toEqual([]);
+    await m.db.insert(planoOdontoDente).values([{ planoId: p.id, dente: 26, extraido: true }, { planoId: p.id, dente: 18, ausente: true }]);
+    const [{ dentes: depois }] = await m.o.planosOdontoDoCidadao(m.db, ator, pac);
+    expect(depois.map((d) => [d.dente, d.ausente, d.extraido])).toEqual([[18, true, false], [26, false, true]]);
+  });
 });

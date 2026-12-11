@@ -6,3 +6,6 @@ sistema/node_modules/
 sistema/.next/
 diretrizes/
 ferramentas/
+
+# anexos de pacientes (dados de saúde)
+data/

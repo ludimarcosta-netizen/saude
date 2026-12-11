@@ -8,9 +8,11 @@ import { exigir, pode } from "@/server/rbac";
 import { excluir } from "../actions";
 import { historico } from "@/server/prontuario";
 import { comoAtor } from "@/server/auth";
+import { planosOdontoDoCidadao } from "@/server/odonto";
+import { concluirProcedimentoOdonto } from "../actions";
 import { receitasDoCidadao } from "@/server/receita";
 import { imc, triagensDoCidadao } from "@/server/triagem";
-import { FormAtendimento, FormReceita, FormTriagem, FormVacina } from "../Formularios";
+import { FormAtendimento, FormPlanoOdonto, FormReceita, FormTriagem, FormVacina } from "../Formularios";
 
 export default async function Paciente({ params }: { params: Promise<{ id: string }> }) {
   const s = await exigirSessao();
@@ -26,6 +28,7 @@ export default async function Paciente({ params }: { params: Promise<{ id: strin
     .where(and(eq(vacinacao.cidadaoId, id), isNull(vacinacao.excluidoEm)))
     .orderBy(desc(vacinacao.aplicadaEm));
   const medidas = pode(s.perfil, "prontuario:ler") ? await triagensDoCidadao(db, comoAtor(s), id) : null;
+  const planos = pode(s.perfil, "prontuario:ler") ? await planosOdontoDoCidadao(db, comoAtor(s), id) : null;
   const receitas = pode(s.perfil, "prontuario:ler") ? await receitasDoCidadao(db, comoAtor(s), id) : null;
   const atend = pode(s.perfil, "prontuario:ler") ? await historico(db, comoAtor(s), id) : null;
   return (
@@ -62,6 +65,22 @@ export default async function Paciente({ params }: { params: Promise<{ id: strin
               })}
             </ul>)}
         </Card>)}
+      {planos && planos.length > 0 && (
+        <Card className="mb-6">
+          <h2 className="mb-3 text-[21px] font-semibold">Plano de tratamento odontológico</h2>
+          <ul className="divide-y divide-hairline">
+            {planos.map(({ p: pl, itens }) => (
+              <li key={pl.id} className="space-y-1 py-3 text-[15px]">
+                <div className="text-[13px] text-muted">Início {pl.inicio} · {pl.situacao.replace("_", " ").toLowerCase()}</div>
+                {itens.map((i) => (
+                  <div key={i.id} className="flex items-center justify-between gap-3">
+                    <span>{i.procedimento}{i.dente ? ` · dente ${i.dente}` : ""}{i.face ? ` ${i.face}` : ""}{i.dataPrevista ? ` · previsto ${i.dataPrevista}` : ""} <span className="text-muted">({i.situacao.replace("_", " ").toLowerCase()})</span></span>
+                    {(i.situacao === "PREVISTO" || i.situacao === "EM_ANDAMENTO") && pode(s.perfil, "prontuario:escrever") && (
+                      <form action={concluirProcedimentoOdonto}><input type="hidden" name="id" value={i.id} /><input type="hidden" name="cidadaoId" value={p.id} /><button className="rounded-full bg-black/[.06] px-3 py-1 text-[13px]">Concluir</button></form>)}
+                  </div>))}
+              </li>))}
+          </ul>
+        </Card>)}
       {receitas && (
         <Card className="mb-6">
           <h2 className="mb-3 text-[21px] font-semibold">Receitas</h2>
@@ -89,6 +108,7 @@ export default async function Paciente({ params }: { params: Promise<{ id: strin
         </Card>)}
       {pode(s.perfil, "prontuario:escrever") && (<Card className="mb-6"><h2 className="mb-4 text-[21px] font-semibold">Novo atendimento</h2><FormAtendimento cidadaoId={p.id} /></Card>)}
       {pode(s.perfil, "prontuario:escrever") && (<Card className="mb-6"><h2 className="mb-4 text-[21px] font-semibold">Registrar medidas</h2><FormTriagem cidadaoId={p.id} /></Card>)}
+      {pode(s.perfil, "prontuario:escrever") && (<Card className="mb-6"><h2 className="mb-4 text-[21px] font-semibold">Plano de tratamento odontológico</h2><FormPlanoOdonto cidadaoId={p.id} /></Card>)}
       {pode(s.perfil, "prontuario:escrever") && (<Card className="mb-6"><h2 className="mb-4 text-[21px] font-semibold">Nova receita</h2><FormReceita cidadaoId={p.id} /></Card>)}
       {pode(s.perfil, "vacina:registrar") && (<Card><h2 className="mb-4 text-[21px] font-semibold">Registrar dose</h2><FormVacina cidadaoId={p.id} /></Card>)}
     </Shell>

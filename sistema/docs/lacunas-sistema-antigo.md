@@ -7,7 +7,7 @@ Volume = registros criados no último ano no sistema antigo (somente leitura). O
 | 1 | Hipótese diagnóstica (vários CIDs por atendimento) | 232 mil | **feito**: `atendimento_diagnostico`, campo "Outros CIDs", e-SUS envia todos, 111 mil migrados | BPA continua com o CID principal |
 | 2 | Requerimento de exames (pedido com itens) + resultados | 196 mil | `exame_lab` 1 exame/linha | **migrado** (97,6 mil exames, 82 mil com resultado); 1.235 fora da SIGTAP carregada |
 | 3 | Receituário / medicamentos receitados | 146 mil | **feito**: `receita` + `receita_item`, tela e migração (58,5 mil receitas, 140 mil itens) | vincular medicamento ao estoque (hoje texto livre) |
-| 4 | Plano odontológico (odontograma/procedimentos por dente) | 149 mil | **não existe** | `odonto_procedimento` por dente/face |
+| 4 | Plano odontológico (procedimentos por dente/face) | 149 mil | **feito**: `plano_odonto` + procedimentos (tela, FDI validado, 4,7 mil planos e 39 mil procedimentos migrados) | odontograma (estado de cada dente) ainda não |
 | 5 | Chamada de pacientes (painel) | 97 mil | `senha` + `/painel` | conferir equivalência |
 | 6 | Antropometria e triagem de enfermagem | 46 mil / 35 mil | **feito**: `triagem` (tela, migração de 33 mil, medições na ficha e-SUS) | antropometria avulsa (`tb_antropometria`) ainda não migrada; glicemia sem tipo |
 | 7 | Visita domiciliar / ACS | 33 mil | **não existe** | ficha de visita (e-SUS) |

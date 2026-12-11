@@ -1,6 +1,6 @@
 "use client";
 import { useActionState } from "react";
-import { atender, cadastrar, receitar, triar, vacinar, type Estado } from "./actions";
+import { atender, cadastrar, receitar, planejarOdonto, triar, vacinar, type Estado } from "./actions";
 
 const campo = "mt-1 w-full rounded-xl bg-black/[.06] px-4 py-3 text-[17px] text-ink outline-none";
 const rotulo = "block text-[14px] text-muted";
@@ -127,6 +127,24 @@ export function FormTriagem({ cidadaoId }: { cidadaoId: string }) {
       <label className={rotulo}>Observação<input name="observacao" className={campo} /></label>
       <Msg e={e} />
       <div><button disabled={p} className={botao}>Registrar medidas</button></div>
+    </form>
+  );
+}
+
+export function FormPlanoOdonto({ cidadaoId }: { cidadaoId: string }) {
+  const [e, acao, p] = useActionState<Estado, FormData>(planejarOdonto, {});
+  return (
+    <form action={acao} className="grid gap-3" aria-label="Plano de tratamento odontológico">
+      <input type="hidden" name="cidadaoId" value={cidadaoId} />
+      {[0, 1, 2, 3].map((i) => (
+        <div key={i} className="grid gap-2 rounded-2xl bg-black/[.03] p-3 sm:grid-cols-[2fr_1fr_1fr_2fr]">
+          <label className={rotulo}>Procedimento SIGTAP{i === 0 ? " *" : ""}<input name="procedimento" inputMode="numeric" className={campo} placeholder="0307010023" /></label>
+          <label className={rotulo}>Dente (FDI)<input name="dente" inputMode="numeric" className={campo} placeholder="16" /></label>
+          <label className={rotulo}>Face<input name="face" maxLength={1} className={campo} placeholder="O" /></label>
+          <label className={rotulo}>Data prevista<input name="dataPrevista" type="date" className={campo} /></label>
+        </div>))}
+      <Msg e={e} />
+      <div><button disabled={p} className={botao}>Criar plano</button></div>
     </form>
   );
 }

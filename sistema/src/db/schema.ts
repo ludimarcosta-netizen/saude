@@ -544,3 +544,34 @@ export const atendimentoDiagnostico = pgTable(
   },
   (t) => [uniqueIndex("atendimento_diagnostico_unico").on(t.atendimentoId, t.cid10)],
 );
+
+// Plano de tratamento odontológico: procedimentos SIGTAP por dente (numeração FDI) e face.
+export const planoOdonto = pgTable(
+  "plano_odonto",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    cidadaoId: uuid("cidadao_id").notNull().references(() => cidadao.id),
+    profissionalId: uuid("profissional_id").notNull().references(() => usuario.id),
+    estabelecimentoId: uuid("estabelecimento_id").notNull().references(() => estabelecimento.id),
+    inicio: date("inicio").notNull(),
+    fim: date("fim"),
+    situacao: text("situacao").notNull().default("EM_ANDAMENTO"), // PREVISTO, EM_ANDAMENTO, FINALIZADO, CANCELADO, ABANDONADO
+    ...auditoria,
+  },
+  (t) => [index("plano_odonto_cidadao").on(t.cidadaoId, t.inicio)],
+);
+
+export const planoOdontoProcedimento = pgTable(
+  "plano_odonto_procedimento",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    planoId: uuid("plano_id").notNull().references(() => planoOdonto.id),
+    procedimento: text("procedimento").notNull(), // SIGTAP (10 dígitos)
+    dente: integer("dente"), // FDI; nulo = procedimento geral (ex.: profilaxia)
+    face: text("face"), // M, D, V, L, P, O, I
+    dataPrevista: date("data_prevista"),
+    situacao: text("situacao").notNull().default("PREVISTO"), // PREVISTO, EM_ANDAMENTO, FINALIZADO, CANCELADO
+    observacao: text("observacao"),
+  },
+  (t) => [index("plano_odonto_proc_plano").on(t.planoId)],
+);

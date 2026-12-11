@@ -100,3 +100,37 @@ export async function visitar(_: Estado, fd: FormData): Promise<Estado> {
     return { ok: "Visita registrada." };
   } catch (e) { return { erro: mensagem(e) }; }
 }
+
+export async function registrarEnf(_: Estado, fd: FormData): Promise<Estado> {
+  const s = await exigirSessao();
+  const { registrarEnfermagem } = await import("@/server/pronto-atendimento");
+  try {
+    await registrarEnfermagem(db, comoAtor(s), { cidadaoId: String(fd.get("cidadaoId")), texto: String(fd.get("texto") ?? "") });
+    revalidatePath(`/pacientes/${String(fd.get("cidadaoId"))}`);
+    return { ok: "Registro salvo." };
+  } catch (e) { return { erro: mensagem(e) }; }
+}
+
+export async function medicar(_: Estado, fd: FormData): Promise<Estado> {
+  const s = await exigirSessao();
+  const { prescreverMedicacao } = await import("@/server/pronto-atendimento");
+  try {
+    await prescreverMedicacao(db, comoAtor(s), { cidadaoId: String(fd.get("cidadaoId")), medicamento: String(fd.get("medicamento") ?? ""), posologia: String(fd.get("posologia") ?? ""), via: String(fd.get("via") ?? "") || undefined });
+    revalidatePath(`/pacientes/${String(fd.get("cidadaoId"))}`);
+    return { ok: "Medicação prescrita." };
+  } catch (e) { return { erro: mensagem(e) }; }
+}
+
+export async function darDose(fd: FormData): Promise<void> {
+  const s = await exigirSessao();
+  const { administrarDose } = await import("@/server/pronto-atendimento");
+  await administrarDose(db, comoAtor(s), String(fd.get("id")));
+  revalidatePath(`/pacientes/${String(fd.get("cidadaoId"))}`);
+}
+
+export async function suspender(fd: FormData): Promise<void> {
+  const s = await exigirSessao();
+  const { suspenderMedicacao } = await import("@/server/pronto-atendimento");
+  await suspenderMedicacao(db, comoAtor(s), String(fd.get("id")));
+  revalidatePath(`/pacientes/${String(fd.get("cidadaoId"))}`);
+}

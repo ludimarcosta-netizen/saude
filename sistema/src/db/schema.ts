@@ -593,3 +593,49 @@ export const visitaDomiciliar = pgTable(
   },
   (t) => [index("visita_cidadao").on(t.cidadaoId, t.dataVisita), index("visita_unidade").on(t.estabelecimentoId, t.dataVisita)],
 );
+
+// Pronto-atendimento/observação: evolução de enfermagem e medicação prescrita/administrada FORA de internação
+// (na internação continuam evolucao, prescricao_item e administracao_dose).
+export const registroEnfermagem = pgTable(
+  "registro_enfermagem",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    cidadaoId: uuid("cidadao_id").notNull().references(() => cidadao.id),
+    autorId: uuid("autor_id").notNull().references(() => usuario.id),
+    estabelecimentoId: uuid("estabelecimento_id").notNull().references(() => estabelecimento.id),
+    atendimentoId: uuid("atendimento_id").references(() => atendimento.id),
+    registradoEm: timestamp("registrado_em", { withTimezone: true }).notNull(),
+    texto: text("texto").notNull(),
+    ...auditoria,
+  },
+  (t) => [index("registro_enf_cidadao").on(t.cidadaoId, t.registradoEm)],
+);
+
+export const medicacaoAtendimento = pgTable(
+  "medicacao_atendimento",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    cidadaoId: uuid("cidadao_id").notNull().references(() => cidadao.id),
+    prescritorId: uuid("prescritor_id").notNull().references(() => usuario.id),
+    estabelecimentoId: uuid("estabelecimento_id").notNull().references(() => estabelecimento.id),
+    atendimentoId: uuid("atendimento_id").references(() => atendimento.id),
+    prescritaEm: timestamp("prescrita_em", { withTimezone: true }).notNull(),
+    medicamento: text("medicamento").notNull(),
+    posologia: text("posologia").notNull(),
+    via: text("via"),
+    status: text("status").notNull().default("ATIVA"), // ATIVA, SUSPENSA
+    ...auditoria,
+  },
+  (t) => [index("medicacao_atend_cidadao").on(t.cidadaoId, t.prescritaEm)],
+);
+
+export const medicacaoDose = pgTable(
+  "medicacao_dose",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    medicacaoId: uuid("medicacao_id").notNull().references(() => medicacaoAtendimento.id),
+    administradaEm: timestamp("administrada_em", { withTimezone: true }).notNull(),
+    administradaPorId: uuid("administrada_por_id").references(() => usuario.id), // nulo no histórico migrado (o sistema antigo não guardava)
+  },
+  (t) => [index("medicacao_dose_medicacao").on(t.medicacaoId, t.administradaEm)],
+);

@@ -8,12 +8,13 @@ import { exigir, pode } from "@/server/rbac";
 import { excluir } from "../actions";
 import { historico } from "@/server/prontuario";
 import { comoAtor } from "@/server/auth";
+import { prontoAtendimentoDoCidadao } from "@/server/pronto-atendimento";
 import { MOTIVOS_VISITA, visitasDoCidadao } from "@/server/visita";
 import { planosOdontoDoCidadao } from "@/server/odonto";
-import { concluirProcedimentoOdonto } from "../actions";
+import { concluirProcedimentoOdonto, darDose, suspender } from "../actions";
 import { receitasDoCidadao } from "@/server/receita";
 import { imc, triagensDoCidadao } from "@/server/triagem";
-import { FormAtendimento, FormPlanoOdonto, FormReceita, FormTriagem, FormVisita, FormVacina } from "../Formularios";
+import { FormAtendimento, FormMedicacao, FormPlanoOdonto, FormReceita, FormRegistroEnfermagem, FormTriagem, FormVisita, FormVacina } from "../Formularios";
 
 export default async function Paciente({ params }: { params: Promise<{ id: string }> }) {
   const s = await exigirSessao();
@@ -29,6 +30,7 @@ export default async function Paciente({ params }: { params: Promise<{ id: strin
     .where(and(eq(vacinacao.cidadaoId, id), isNull(vacinacao.excluidoEm)))
     .orderBy(desc(vacinacao.aplicadaEm));
   const medidas = pode(s.perfil, "prontuario:ler") ? await triagensDoCidadao(db, comoAtor(s), id) : null;
+  const pa = pode(s.perfil, "prontuario:ler") ? await prontoAtendimentoDoCidadao(db, comoAtor(s), id) : null;
   const visitas = pode(s.perfil, "prontuario:ler") ? await visitasDoCidadao(db, comoAtor(s), id) : null;
   const planos = pode(s.perfil, "prontuario:ler") ? await planosOdontoDoCidadao(db, comoAtor(s), id) : null;
   const receitas = pode(s.perfil, "prontuario:ler") ? await receitasDoCidadao(db, comoAtor(s), id) : null;
@@ -66,6 +68,23 @@ export default async function Paciente({ params }: { params: Promise<{ id: strin
                 return <li key={t.id} className="py-2 text-[15px]"><span className="text-[13px] text-muted">{t.medidaEm.toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}</span><p>{itens.join(" · ")}</p></li>;
               })}
             </ul>)}
+        </Card>)}
+      {pa && (pa.medicacoes.length > 0 || pa.registros.length > 0) && (
+        <Card className="mb-6">
+          <h2 className="mb-3 text-[21px] font-semibold">Pronto-atendimento: medicação e enfermagem</h2>
+          <ul className="divide-y divide-hairline">
+            {pa.medicacoes.map(({ m, doses }) => (
+              <li key={m.id} className="flex items-center justify-between gap-3 py-2 text-[15px]">
+                <span><b>{m.medicamento}</b> — {m.posologia}{m.via ? ` (${m.via})` : ""} <span className="text-muted">· {m.status.toLowerCase()} · {doses.length} dose(s){doses[0] ? `, última ${doses[0].administradaEm.toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}` : ""}</span></span>
+                {m.status === "ATIVA" && pode(s.perfil, "evolucao:escrever") && (
+                  <span className="flex gap-2">
+                    <form action={darDose}><input type="hidden" name="id" value={m.id} /><input type="hidden" name="cidadaoId" value={p.id} /><button className="rounded-full bg-black/[.06] px-3 py-1 text-[13px]">Dar dose</button></form>
+                    {pode(s.perfil, "prontuario:escrever") && <form action={suspender}><input type="hidden" name="id" value={m.id} /><input type="hidden" name="cidadaoId" value={p.id} /><button className="rounded-full bg-black/[.06] px-3 py-1 text-[13px]">Suspender</button></form>}
+                  </span>)}
+              </li>))}
+            {pa.registros.map((r) => (
+              <li key={r.id} className="py-2 text-[15px]"><span className="text-[13px] text-muted">{r.registradoEm.toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}</span><p className="whitespace-pre-line">{r.texto}</p></li>))}
+          </ul>
         </Card>)}
       {visitas && visitas.length > 0 && (
         <Card className="mb-6">
@@ -121,6 +140,8 @@ export default async function Paciente({ params }: { params: Promise<{ id: strin
         </Card>)}
       {pode(s.perfil, "prontuario:escrever") && (<Card className="mb-6"><h2 className="mb-4 text-[21px] font-semibold">Novo atendimento</h2><FormAtendimento cidadaoId={p.id} /></Card>)}
       {pode(s.perfil, "prontuario:escrever") && (<Card className="mb-6"><h2 className="mb-4 text-[21px] font-semibold">Registrar medidas</h2><FormTriagem cidadaoId={p.id} /></Card>)}
+      {pode(s.perfil, "evolucao:escrever") && (<Card className="mb-6"><h2 className="mb-4 text-[21px] font-semibold">Registro de enfermagem</h2><FormRegistroEnfermagem cidadaoId={p.id} /></Card>)}
+      {pode(s.perfil, "prontuario:escrever") && (<Card className="mb-6"><h2 className="mb-4 text-[21px] font-semibold">Prescrever medicação (pronto-atendimento)</h2><FormMedicacao cidadaoId={p.id} /></Card>)}
       {pode(s.perfil, "prontuario:escrever") && (<Card className="mb-6"><h2 className="mb-4 text-[21px] font-semibold">Registrar visita domiciliar</h2><FormVisita cidadaoId={p.id} motivos={Object.entries(MOTIVOS_VISITA)} /></Card>)}
       {pode(s.perfil, "prontuario:escrever") && (<Card className="mb-6"><h2 className="mb-4 text-[21px] font-semibold">Plano de tratamento odontológico</h2><FormPlanoOdonto cidadaoId={p.id} /></Card>)}
       {pode(s.perfil, "prontuario:escrever") && (<Card className="mb-6"><h2 className="mb-4 text-[21px] font-semibold">Nova receita</h2><FormReceita cidadaoId={p.id} /></Card>)}

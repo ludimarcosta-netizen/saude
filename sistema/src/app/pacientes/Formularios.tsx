@@ -1,6 +1,6 @@
 "use client";
 import { useActionState } from "react";
-import { atender, cadastrar, receitar, planejarOdonto, triar, visitar, vacinar, type Estado } from "./actions";
+import { atender, cadastrar, receitar, registrarEnf, medicar, planejarOdonto, triar, visitar, vacinar, type Estado } from "./actions";
 
 const campo = "mt-1 w-full rounded-xl bg-black/[.06] px-4 py-3 text-[17px] text-ink outline-none";
 const rotulo = "block text-[14px] text-muted";
@@ -165,6 +165,34 @@ export function FormVisita({ cidadaoId, motivos }: { cidadaoId: string; motivos:
       <label className={rotulo}>Observação<input name="observacao" className={campo} /></label>
       <Msg e={e} />
       <div><button disabled={p} className={botao}>Registrar visita</button></div>
+    </form>
+  );
+}
+
+export function FormRegistroEnfermagem({ cidadaoId }: { cidadaoId: string }) {
+  const [e, acao, p] = useActionState<Estado, FormData>(registrarEnf, {});
+  return (
+    <form action={acao} className="grid gap-3" aria-label="Registro de enfermagem">
+      <input type="hidden" name="cidadaoId" value={cidadaoId} />
+      <label className={rotulo}>Evolução / observações de enfermagem<textarea name="texto" className={`${campo} min-h-20`} /></label>
+      <Msg e={e} />
+      <div><button disabled={p} className={botao}>Salvar registro</button></div>
+    </form>
+  );
+}
+
+export function FormMedicacao({ cidadaoId }: { cidadaoId: string }) {
+  const [e, acao, p] = useActionState<Estado, FormData>(medicar, {});
+  return (
+    <form action={acao} className="grid gap-3" aria-label="Prescrever medicação">
+      <input type="hidden" name="cidadaoId" value={cidadaoId} />
+      <div className="grid gap-2 sm:grid-cols-[2fr_2fr_1fr]">
+        <label className={rotulo}>Medicamento<input name="medicamento" className={campo} /></label>
+        <label className={rotulo}>Posologia<input name="posologia" className={campo} placeholder="1 amp. a cada 6 h" /></label>
+        <label className={rotulo}>Via<input name="via" className={campo} placeholder="IV" /></label>
+      </div>
+      <Msg e={e} />
+      <div><button disabled={p} className={botao}>Prescrever</button></div>
     </form>
   );
 }

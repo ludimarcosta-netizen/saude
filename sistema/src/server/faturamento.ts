@@ -17,6 +17,15 @@ const idadeEm = (nasc: string, atend: string): number => {
   return A - a - (M < m || (M === m && D < d) ? 1 : 0);
 };
 
+/** A SIGTAP é consultada uma vez por procedimento e por procedimento+CBO, não por atendimento (evita N+1). */
+function sigtapEmCache(db: Db) {
+  const procs = new Map<string, Awaited<ReturnType<typeof buscarProcedimento>>>();
+  const cbos = new Map<string, boolean | null>();
+  const procDe = async (cod: string) => { if (!procs.has(cod)) procs.set(cod, await buscarProcedimento(db, cod)); return procs.get(cod)!; };
+  const cboOk = async (cod: string, cbo: string) => { const k = `${cod}|${cbo}`; if (!cbos.has(k)) cbos.set(k, await cboPodeExecutar(db, cod, cbo)); return cbos.get(k)!; };
+  return { procDe, cboOk };
+}
+
 /**
  * Gera o BPA-I da competência (AAAAMM) a partir dos atendimentos FINALIZADOS com procedimento SIGTAP.
  * Linha inválida NÃO entra no arquivo: vira um "problema" explícito para correção.
@@ -38,11 +47,7 @@ export async function gerarBpaCompetencia(db: Db, ator: Ator, competencia: strin
   const linhas: LinhaBpaI[] = [];
   const problemas: ProblemaBpa[] = [];
   const falha = (id: string, motivo: string) => problemas.push({ atendimentoId: id, motivo });
-  // A SIGTAP é consultada uma vez por procedimento e por procedimento+CBO, não por atendimento (evita N+1).
-  const procs = new Map<string, Awaited<ReturnType<typeof buscarProcedimento>>>();
-  const cbos = new Map<string, boolean | null>();
-  const procDe = async (cod: string) => { if (!procs.has(cod)) procs.set(cod, await buscarProcedimento(db, cod)); return procs.get(cod)!; };
-  const cboOk = async (cod: string, cbo: string) => { const k = `${cod}|${cbo}`; if (!cbos.has(k)) cbos.set(k, await cboPodeExecutar(db, cod, cbo)); return cbos.get(k)!; };
+  const { procDe, cboOk } = sigtapEmCache(db);
   for (const { a, c, p } of rows) {
     const proc = await procDe(a.procedimento!);
     if (!proc) { falha(a.id, `procedimento ${a.procedimento} não existe na SIGTAP carregada`); continue; }
@@ -92,12 +97,13 @@ export async function gerarBpaConsolidadoCompetencia(db: Db, ator: Ator, compete
       gte(atendimento.finalizadoEm, ini), lt(atendimento.finalizadoEm, fim)));
   const grupos = new Map<string, LinhaBpaC>();
   const problemas: ProblemaBpa[] = [];
+  const { procDe, cboOk } = sigtapEmCache(db);
   for (const { a, c, p } of rows) {
     const falha = (motivo: string) => problemas.push({ atendimentoId: a.id, motivo });
     if (!/^\d{7}$/.test(est.cnes)) { falha("CNES do estabelecimento inválido"); continue; }
     if (!p.cbo) { falha("profissional sem CBO"); continue; }
-    if (!(await buscarProcedimento(db, a.procedimento!))) { falha(`procedimento ${a.procedimento} não existe na SIGTAP carregada`); continue; }
-    if ((await cboPodeExecutar(db, a.procedimento!, p.cbo)) === false) { falha(`CBO ${p.cbo} não executa o procedimento ${a.procedimento}`); continue; }
+    if (!(await procDe(a.procedimento!))) { falha(`procedimento ${a.procedimento} não existe na SIGTAP carregada`); continue; }
+    if ((await cboOk(a.procedimento!, p.cbo)) === false) { falha(`CBO ${p.cbo} não executa o procedimento ${a.procedimento}`); continue; }
     const idade = idadeEm(c.nascimento, ymd(a.finalizadoEm!));
     if (idade < 0 || idade > 130) { falha("idade fora de 0–130"); continue; }
     const k = `${p.cbo}|${a.procedimento}|${idade}`;

@@ -6,6 +6,7 @@ import { atendimento, cidadao, estabelecimento, usuario } from "@/db/schema";
 import { cnsValido } from "@/lib/domain/cns";
 import { cpfValido } from "@/lib/domain/cpf";
 import { dadoTransporteAtendimentoIndividual, validarFichaAtendimentoIndividual, type AtendimentoIndividualChild, type FichaAtendimentoIndividual } from "@/lib/integracoes/esus/atendimento-individual";
+import { dadoTransporteAtendimentoOdonto, validarFichaAtendimentoOdonto, type AtendimentoOdontoChild, type FichaAtendimentoOdonto } from "@/lib/integracoes/esus/atendimento-odonto";
 import { nomeArquivoEsus, type InstalacaoLedi } from "@/lib/integracoes/esus/ledi";
 import type { Ator } from "./cidadao";
 import { exigir } from "./rbac";
@@ -15,10 +16,18 @@ const CONDUTA_PADRAO = 5;
 // Sem CPF o PEC exige um código de justificativa (domínio LEDI). Só é enviado se o gestor configurar explicitamente o código.
 const JUSTIFICATIVA_SEM_CPF = Number(process.env.ESUS_JUSTIFICATIVA_SEM_CPF) || 0;
 
+// PROVISÓRIO: tipo de consulta odontológica (domínio LEDI); 1 = primeira consulta odontológica programática. Confirmar no PEC.
+const TIPO_CONSULTA_ODONTO_PADRAO = 1;
+// O PEC exige as listas de encaminhamento e de vigilância em saúde bucal (valores 1–6 aceitos na vigilância, todos são achados clínicos).
+// Como o prontuário ainda não registra esses dados, o sistema NÃO inventa valor: a ficha odontológica só sai quando o gestor
+// configura ESUS_ENCAM_ODONTO e ESUS_VIGILANCIA_BUCAL (uso de teste); senão o atendimento fica como pendência.
+const ENCAM_ODONTO = Number(process.env.ESUS_ENCAM_ODONTO) || 0;
+const VIGILANCIA_BUCAL = Number(process.env.ESUS_VIGILANCIA_BUCAL) || 0;
+
 const SEXO: Record<string, number> = { M: 0, F: 1, I: 4 }; // codificação do LEDI; conferir no PEC real
 const turno = (d: Date) => { const h = (d.getUTCHours() + 21) % 24; return h < 12 ? 1 : h < 18 ? 2 : 3; }; // hora de Brasília
 
-/** Gera um lote .zip de fichas de Atendimento Individual (LEDI) com os atendimentos FINALIZADOS do período, uma ficha por profissional/dia. */
+/** Gera um lote .zip de fichas LEDI com os atendimentos FINALIZADOS do período, uma ficha por profissional/dia: Atendimento Individual e, para cirurgião-dentista (CBO 2232xx), Atendimento Odontológico. */
 export async function gerarLoteAtendimentoIndividual(db: Db, ator: Ator, p: { de: Date; ate: Date; ibge: string; instalacao: InstalacaoLedi; numLote?: number }) {
   exigir(ator.perfil, "faturamento:gerar");
   const [estab] = await db.select().from(estabelecimento).where(eq(estabelecimento.id, ator.estabelecimentoId));
@@ -31,12 +40,14 @@ export async function gerarLoteAtendimentoIndividual(db: Db, ator: Ator, p: { de
 
   const pendencias: string[] = [];
   const grupos = new Map<string, { u: typeof usuario.$inferSelect; itens: AtendimentoIndividualChild[]; inicio: number }>();
+  const gruposOdonto = new Map<string, { u: typeof usuario.$inferSelect; itens: AtendimentoOdontoChild[] }>();
   for (const { a, c, u } of linhas) {
     const rot = `Atendimento ${a.id.slice(0, 8)}`;
     if (!u.cns || !cnsValido(u.cns)) { pendencias.push(`${rot}: profissional ${u.login} sem CNS válido`); continue; }
     if (!u.cbo || !/^\d{6}$/.test(u.cbo)) { pendencias.push(`${rot}: profissional ${u.login} sem CBO`); continue; }
     // O PEC recusa CBO de cirurgião-dentista (2232xx) na ficha de Atendimento Individual: odontologia usa a ficha própria.
-    if (u.cbo.startsWith("2232")) { pendencias.push(`${rot}: atendimento odontológico (CBO ${u.cbo}) exige a ficha de Atendimento Odontológico, ainda não gerada`); continue; }
+    const odonto = u.cbo.startsWith("2232");
+    if (odonto && !(ENCAM_ODONTO && VIGILANCIA_BUCAL)) { pendencias.push(`${rot}: atendimento odontológico sem encaminhamento e vigilância em saúde bucal registrados (o prontuário ainda não captura; ESUS_ENCAM_ODONTO e ESUS_VIGILANCIA_BUCAL só para teste)`); continue; }
     if (!a.cid10) { pendencias.push(`${rot}: sem CID-10 (o PEC exige ao menos um problema/condição)`); continue; }
     // Regra do PEC: com CPF válido identifica-se pelo CPF; o CNS só vale para quem não tem CPF.
     const usaCpf = !!c.cpf && cpfValido(c.cpf);
@@ -44,6 +55,18 @@ export async function gerarLoteAtendimentoIndividual(db: Db, ator: Ator, p: { de
     if (!usaCpf && !JUSTIFICATIVA_SEM_CPF) { pendencias.push(`${rot}: paciente sem CPF; defina ESUS_JUSTIFICATIVA_SEM_CPF (código LEDI)`); continue; }
     const ini = a.criadoEm.getTime(), fim = Math.max(a.finalizadoEm?.getTime() ?? ini, ini);
     const dia = new Date(ini - 3 * 3600000).toISOString().slice(0, 10);
+    const identificacao = usaCpf ? { cpfCidadao: c.cpf!, stCidadaoNaoPossuiCpf: false } : { stCidadaoNaoPossuiCpf: true, justificativaCidadaoNaoPossuiCpf: JUSTIFICATIVA_SEM_CPF };
+    const problemas = [{ uuidProblema: randomUUID(), uuidEvolucaoProblema: randomUUID(), coSequencialEvolucao: 1, situacao: 0, cid10: a.cid10.replace(".", "").toUpperCase(), isAvaliado: true }];
+    if (odonto) {
+      const go = gruposOdonto.get(`${u.id}|${dia}`) ?? { u, itens: [] };
+      go.itens.push({
+        ...identificacao, ...(usaCpf ? {} : { cnsCidadao: c.cns! }), numProntuario: c.id.slice(0, 8), dtNascimento: Date.parse(`${c.nascimento}T12:00:00Z`), gestante: false, necessidadesEspeciais: false,
+        localAtendimento: 1, tipoAtendimento: a.agendamentoId ? 2 : 5, tiposConsultaOdonto: [TIPO_CONSULTA_ODONTO_PADRAO], tiposEncamOdonto: [ENCAM_ODONTO], tiposVigilanciaSaudeBucal: [VIGILANCIA_BUCAL], procedimentosRealizados: a.procedimento ? [{ coMsProcedimento: a.procedimento, quantidade: 1 }] : undefined,
+        sexo: SEXO[c.sexo] ?? 4, turno: turno(a.criadoEm), dataHoraInicialAtendimento: ini, dataHoraFinalAtendimento: fim, problemasCondicoes: problemas,
+      });
+      gruposOdonto.set(`${u.id}|${dia}`, go);
+      continue;
+    }
     const g = grupos.get(`${u.id}|${dia}`) ?? { u, itens: [], inicio: ini };
     g.inicio = Math.min(g.inicio, ini);
     g.itens.push({
@@ -67,6 +90,20 @@ export async function gerarLoteAtendimentoIndividual(db: Db, ator: Ator, p: { de
       const erros = validarFichaAtendimentoIndividual(ficha);
       if (erros.length) { pendencias.push(`Ficha de ${g.u.login}: ${erros.join("; ")}`); continue; }
       arquivos[nomeArquivoEsus(ficha.uuidFicha)] = dadoTransporteAtendimentoIndividual(ficha, p.instalacao, p.numLote ?? 0);
+      fichas++;
+    }
+  }
+  for (const g of gruposOdonto.values()) {
+    for (let i = 0; i < g.itens.length; i += 99) {
+      const itens = g.itens.slice(i, i + 99);
+      const ficha: FichaAtendimentoOdonto = {
+        uuidFicha: `${randomUUID()}-${String(estab.cnes).slice(-4)}`, tpCdsOrigem: 3,
+        headerTransport: { lotacaoFormPrincipal: { profissionalCNS: g.u.cns!, cboCodigo_2002: g.u.cbo!, cnes: estab.cnes }, dataAtendimento: Math.min(...itens.map((x) => x.dataHoraInicialAtendimento)), codigoIbgeMunicipio: p.ibge },
+        atendimentosOdontologicos: itens,
+      };
+      const erros = validarFichaAtendimentoOdonto(ficha);
+      if (erros.length) { pendencias.push(`Ficha odontológica de ${g.u.login}: ${erros.join("; ")}`); continue; }
+      arquivos[nomeArquivoEsus(ficha.uuidFicha)] = dadoTransporteAtendimentoOdonto(ficha, p.instalacao, p.numLote ?? 0);
       fichas++;
     }
   }

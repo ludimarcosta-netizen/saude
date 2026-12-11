@@ -34,7 +34,7 @@ describe("lote e-SUS de atendimento individual (PostgreSQL real)", () => {
     const r = await esus.gerarLoteAtendimentoIndividual(db, ator, { de: new Date(t0.getTime() - 1000), ate: new Date(t0.getTime() + 1000), ibge: "5205471", instalacao: inst });
     expect(r.fichas).toBeGreaterThanOrEqual(1);
     expect(r.pendencias.join()).toContain(`esus-sem-${suf}`);
-    expect(r.pendencias.join()).toContain("atendimento odontológico"); // dentista não vai na ficha de atendimento individual (o PEC recusa)
+    expect(r.pendencias.join()).toContain("atendimento odontológico sem encaminhamento"); // não inventa dado clínico
     expect(r.pendencias.join()).toContain("ESUS_JUSTIFICATIVA_SEM_CPF"); // paciente só com CNS não é enviado sem justificativa configurada
     const arq = unzipSync(r.arquivo!);
     expect(Object.keys(arq).every((n) => n.endsWith(".esus"))).toBe(true);

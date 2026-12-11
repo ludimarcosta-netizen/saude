@@ -163,3 +163,7 @@ Fonte: JSONs efetivamente enviados pelo sistema antigo (tabelas `horus_sync`/`ho
 - Novembro, UBS Campo Verde: 27 fichas; 1.410 pendências (639 sem CID, 489 profissional sem CNS, 282 odontológicos).
 - `scripts/esus-gerar-lote.ts` aceita um 4º argumento (CNES) e resume as pendências por motivo.
 - Continua sendo instalação de treinamento: valida o formato, não transmite ao SISAB.
+
+## Ficha de Atendimento Odontológico (11/12/2026)
+- Implementada (`atendimento-odonto.ts`, ids conferidos no IDL público `laboratoriobridge/esusaps-integracao`, layout-ras). Dentista (CBO 2232xx) vai nela; o PEC de treinamento aceitou a ficha.
+- O PEC exige `tiposEncamOdonto` e `tiposVigilanciaSaudeBucal` (vigilância aceita 1–6). O prontuário não captura esses dados e o sistema não inventa valor clínico: sem `ESUS_ENCAM_ODONTO` e `ESUS_VIGILANCIA_BUCAL` o atendimento fica como pendência. Falta capturar no atendimento odontológico.

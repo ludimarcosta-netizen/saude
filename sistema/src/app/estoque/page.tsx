@@ -5,15 +5,19 @@ import { pode } from "@/server/rbac";
 import { saldo } from "@/server/estoque";
 import { FormDispensa, FormEntrada, FormProduto } from "./Formularios";
 
-export default async function Estoque() {
+export default async function Estoque({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
   const s = await exigirSessao();
-  const itens = await saldo(db, comoAtor(s));
+  const q = ((await searchParams).q ?? "").trim();
+  const todos = await saldo(db, comoAtor(s));
+  const norm = (t: string) => t.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+  const itens = q ? todos.filter((i) => norm(i.nome).includes(norm(q))) : todos;
   const escreve = pode(s.perfil, "estoque:escrever");
-  const produtos = itens.map((i) => ({ id: i.produtoId, nome: i.nome }));
+  const produtos = todos.map((i) => ({ id: i.produtoId, nome: i.nome }));
   return (
     <Shell titulo="Estoque e farmácia">
+      <form className="mb-4"><input name="q" defaultValue={q} placeholder="Buscar produto" aria-label="Buscar produto" className="w-full rounded-xl bg-black/[.06] px-4 py-2.5 outline-none focus:bg-black/[.08]" /></form>
       <Card className="mb-6">
-        {itens.length === 0 ? <p className="py-6 text-center text-muted">Nenhum produto cadastrado.</p> : (
+        {itens.length === 0 ? <p className="py-6 text-center text-muted">{q ? "Nenhum produto encontrado." : "Nenhum produto cadastrado."}</p> : (
           <table className="w-full text-left text-[15px]">
             <thead className="text-[13px] text-muted"><tr><th className="pb-2 font-normal">Produto</th><th className="pb-2 text-right font-normal">Saldo</th><th className="pb-2 text-right font-normal">Vencido</th><th className="pb-2 text-right font-normal">Próx. validade</th></tr></thead>
             <tbody className="divide-y divide-hairline">

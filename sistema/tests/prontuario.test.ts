@@ -63,4 +63,12 @@ describe("prontuário SOAP (PostgreSQL real)", () => {
     const [r] = await m.db.select().from(m.schema.agendamento).where(eq(m.schema.agendamento.id, a.id));
     expect(r.status).toBe("CONSULTADO");
   });
+  it("grava CID principal e adicionais sem repetir, e substitui ao salvar o rascunho", async () => {
+    const a = await m.p.iniciarAtendimento(m.db, ator, { cidadaoId: pac, cid10: "j06.9", cidsAdicionais: "I10, e11 J069" } as never);
+    const lista = async () => (await m.db.select().from(m.schema.atendimentoDiagnostico).where(eq(m.schema.atendimentoDiagnostico.atendimentoId, a.id))).map((x) => x.cid10).sort();
+    expect(await lista()).toEqual(["E11", "I10", "J069"]);
+    await m.p.salvarRascunho(m.db, ator, a.id, { cid10: "J06.9", cidsAdicionais: "" } as never);
+    expect(await lista()).toEqual(["J069"]);
+    await expect(m.p.iniciarAtendimento(m.db, ator, { cidadaoId: pac, cidsAdicionais: "XYZ" } as never)).rejects.toThrow();
+  });
 });

@@ -4,7 +4,7 @@ Volume = registros criados no último ano no sistema antigo (somente leitura). O
 
 | # | Rotina do sistema antigo | Volume/ano | Sistema novo hoje | Ação |
 |---|---|---|---|---|
-| 1 | Hipótese diagnóstica (vários CIDs por atendimento) | 232 mil | só 1 `cid10` por atendimento | tabela `atendimento_diagnostico`, migrar |
+| 1 | Hipótese diagnóstica (vários CIDs por atendimento) | 232 mil | **feito**: `atendimento_diagnostico`, campo "Outros CIDs", e-SUS envia todos, 111 mil migrados | BPA continua com o CID principal |
 | 2 | Requerimento de exames (pedido com itens) + resultados | 196 mil | `exame_lab` 1 exame/linha | **migrado** (97,6 mil exames, 82 mil com resultado); 1.235 fora da SIGTAP carregada |
 | 3 | Receituário / medicamentos receitados | 146 mil | **feito**: `receita` + `receita_item`, tela e migração (58,5 mil receitas, 140 mil itens) | vincular medicamento ao estoque (hoje texto livre) |
 | 4 | Plano odontológico (odontograma/procedimentos por dente) | 149 mil | **não existe** | `odonto_procedimento` por dente/face |

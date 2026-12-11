@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { and, between, eq, isNull } from "drizzle-orm";
 import { zipSync } from "fflate";
 import type { Db } from "@/db/client";
-import { atendimento, cidadao, estabelecimento, triagem, usuario } from "@/db/schema";
+import { atendimento, atendimentoDiagnostico, cidadao, estabelecimento, triagem, usuario } from "@/db/schema";
 import { cnsValido } from "@/lib/domain/cns";
 import { cpfValido } from "@/lib/domain/cpf";
 import { dadoTransporteAtendimentoIndividual, validarFichaAtendimentoIndividual, type AtendimentoIndividualChild, type Medicoes, type FichaAtendimentoIndividual } from "@/lib/integracoes/esus/atendimento-individual";
@@ -38,6 +38,12 @@ export async function gerarLoteAtendimentoIndividual(db: Db, ator: Ator, p: { de
     .innerJoin(usuario, eq(usuario.id, atendimento.profissionalId))
     .where(and(eq(atendimento.estabelecimentoId, ator.estabelecimentoId), eq(atendimento.status, "FINALIZADO"), isNull(atendimento.excluidoEm), between(atendimento.criadoEm, p.de, p.ate)));
 
+  // Diagnósticos adicionais (CIDs além do principal) dos atendimentos do período.
+  const cidsExtras = new Map<string, string[]>();
+  for (const d of await db.select({ id: atendimentoDiagnostico.atendimentoId, cid: atendimentoDiagnostico.cid10 }).from(atendimentoDiagnostico).innerJoin(atendimento, eq(atendimento.id, atendimentoDiagnostico.atendimentoId))
+    .where(and(eq(atendimento.estabelecimentoId, ator.estabelecimentoId), eq(atendimento.status, "FINALIZADO"), isNull(atendimento.excluidoEm), between(atendimento.criadoEm, p.de, p.ate)))) {
+    const l = cidsExtras.get(d.id) ?? []; l.push(d.cid); cidsExtras.set(d.id, l);
+  }
   // Sinais vitais: usa a medida do mesmo cidadão e unidade mais próxima do início do atendimento, em até 12 h.
   const medidas = new Map<string, (typeof triagem.$inferSelect)[]>();
   for (const t of await db.select().from(triagem).where(and(eq(triagem.estabelecimentoId, ator.estabelecimentoId), isNull(triagem.excluidoEm), between(triagem.medidaEm, new Date(p.de.getTime() - 12 * 3600000), new Date(p.ate.getTime() + 12 * 3600000))))) {
@@ -78,7 +84,8 @@ export async function gerarLoteAtendimentoIndividual(db: Db, ator: Ator, p: { de
     const ini = a.criadoEm.getTime(), fim = Math.max(a.finalizadoEm?.getTime() ?? ini, ini);
     const dia = new Date(ini - 3 * 3600000).toISOString().slice(0, 10);
     const identificacao = usaCpf ? { cpfCidadao: c.cpf!, stCidadaoNaoPossuiCpf: false } : { stCidadaoNaoPossuiCpf: true, justificativaCidadaoNaoPossuiCpf: JUSTIFICATIVA_SEM_CPF };
-    const problemas = [{ uuidProblema: randomUUID(), uuidEvolucaoProblema: randomUUID(), coSequencialEvolucao: 1, situacao: 0, cid10: a.cid10.replace(".", "").toUpperCase(), isAvaliado: true }];
+    const cidsDoAtendimento = [...new Set([a.cid10.replace(".", "").toUpperCase(), ...(cidsExtras.get(a.id) ?? [])])].slice(0, 20);
+    const problemas = cidsDoAtendimento.map((cid10) => ({ uuidProblema: randomUUID(), uuidEvolucaoProblema: randomUUID(), coSequencialEvolucao: 1, situacao: 0, cid10, isAvaliado: true }));
     if (odonto) {
       const go = gruposOdonto.get(`${u.id}|${dia}`) ?? { u, itens: [] };
       go.itens.push({
@@ -94,7 +101,7 @@ export async function gerarLoteAtendimentoIndividual(db: Db, ator: Ator, p: { de
     g.itens.push({
       ...(usaCpf ? { cpfCidadao: c.cpf!, stCidadaoNaoPossuiCpf: false } : { cns: c.cns!, stCidadaoNaoPossuiCpf: true, justificativaCidadaoNaoPossuiCpf: JUSTIFICATIVA_SEM_CPF }), condutas: [CONDUTA_PADRAO], medicoes: medicoesDe(c.id, ini), numeroProntuario: c.id.slice(0, 8),
       dataNascimento: Date.parse(`${c.nascimento}T12:00:00Z`), localDeAtendimento: 1, sexo: SEXO[c.sexo] ?? 4, turno: turno(a.criadoEm), tipoAtendimento: a.agendamentoId ? 2 : 5,
-      dataHoraInicialAtendimento: ini, dataHoraFinalAtendimento: fim, problemasCondicoes: [{ uuidProblema: randomUUID(), uuidEvolucaoProblema: randomUUID(), coSequencialEvolucao: 1, situacao: 0, cid10: a.cid10.replace(".", "").toUpperCase(), isAvaliado: true }],
+      dataHoraInicialAtendimento: ini, dataHoraFinalAtendimento: fim, problemasCondicoes: problemas,
     });
     grupos.set(`${u.id}|${dia}`, g);
   }

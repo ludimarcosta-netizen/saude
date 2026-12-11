@@ -71,6 +71,7 @@ export function FormAtendimento({ cidadaoId }: { cidadaoId: string }) {
       <label className={rotulo}>P — Plano (conduta)<textarea name="plano" className={area} /></label>
       <div className="flex flex-wrap gap-3">
         <label className={rotulo}>CID-10 (opcional)<input name="cid10" className={`${campo} sm:w-40`} placeholder="Ex.: R51" /></label>
+        <label className={rotulo}>Outros CIDs (opcional)<input name="cidsAdicionais" className={`${campo} sm:w-56`} placeholder="Ex.: I10, E11" /></label>
         <label className={rotulo}>Procedimento SIGTAP (faturamento)<input name="procedimento" inputMode="numeric" className={`${campo} sm:w-56`} placeholder="Ex.: 0301010072" /></label>
       </div>
       <details className="rounded-2xl bg-black/[.03] p-3">

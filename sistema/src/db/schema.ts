@@ -532,3 +532,15 @@ export const triagem = pgTable(
   },
   (t) => [index("triagem_cidadao").on(t.cidadaoId, t.medidaEm)],
 );
+
+// Diagnósticos adicionais do atendimento (o CID principal continua em atendimento.cid10; o BPA usa só o principal, o e-SUS envia todos).
+export const atendimentoDiagnostico = pgTable(
+  "atendimento_diagnostico",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    atendimentoId: uuid("atendimento_id").notNull().references(() => atendimento.id),
+    cid10: text("cid10").notNull(), // sem ponto, ex.: J069
+    situacao: text("situacao").notNull().default("CONFIRMADO"), // CONFIRMADO, PRESUMIDO
+  },
+  (t) => [uniqueIndex("atendimento_diagnostico_unico").on(t.atendimentoId, t.cid10)],
+);

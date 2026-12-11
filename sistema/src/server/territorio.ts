@@ -15,6 +15,15 @@ export async function criarEquipe(db: Db, ator: Ator, entrada: z.input<typeof eq
   return e;
 }
 
+const caracteristicasShape = {
+  microarea: z.preprocess((v) => (v === "" ? undefined : v), z.string().regex(/^\d{2}$/, "Microárea com 2 dígitos").optional()),
+  tipoImovel: z.preprocess((v) => (v === "" ? undefined : v), z.coerce.number().int().min(1).max(99).optional()),
+  localizacao: z.preprocess((v) => (v === "" ? undefined : v), z.coerce.number().int().refine((n) => [83, 84, 205].includes(n), "Localização inválida").optional()),
+  situacaoMoradia: z.preprocess((v) => (v === "" ? undefined : v), z.coerce.number().int().refine((n) => (n >= 75 && n <= 82) || n === 204, "Situação de moradia inválida").optional()),
+};
+
+export const caracteristicasSchema = z.object(caracteristicasShape);
+
 const novaFamiliaSchema = z.object({
   responsavelId: z.uuid(),
   membrosIds: z.array(z.uuid()).max(30).default([]),
@@ -22,10 +31,7 @@ const novaFamiliaSchema = z.object({
   bolsaFamilia: z.coerce.boolean().default(false),
   equipeId: z.uuid().optional(),
   endereco: contatoSchema.pick({ cep: true, logradouro: true, numero: true, complemento: true, bairro: true }),
-  microarea: z.preprocess((v) => (v === "" ? undefined : v), z.string().regex(/^\d{2}$/, "Microárea com 2 dígitos").optional()),
-  tipoImovel: z.preprocess((v) => (v === "" ? undefined : v), z.coerce.number().int().min(1).max(99).optional()),
-  localizacao: z.preprocess((v) => (v === "" ? undefined : v), z.coerce.number().int().refine((n) => [83, 84, 205].includes(n), "Localização inválida").optional()),
-  situacaoMoradia: z.preprocess((v) => (v === "" ? undefined : v), z.coerce.number().int().refine((n) => (n >= 75 && n <= 82) || n === 204, "Situação de moradia inválida").optional()),
+  ...caracteristicasShape,
 });
 
 /** Cria domicílio + família com o responsável e os demais membros. Cidadão já em outra família ativa é recusado. */
@@ -43,6 +49,21 @@ export async function criarFamilia(db: Db, ator: Ator, entrada: z.input<typeof n
     await tx.insert(familiaMembro).values(ids.map((cidadaoId) => ({ familiaId: f.id, cidadaoId, responsavel: cidadaoId === d.responsavelId })));
     await tx.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "familia", entidadeId: f.id, acao: "INCLUSAO", depois: { id: f.id, domicilioId: dom.id, membros: ids.length } });
     return f;
+  });
+}
+
+/** Atualiza microárea, tipo de imóvel, localização e situação de moradia do domicílio (do estabelecimento do ator). */
+export async function atualizarDomicilio(db: Db, ator: Ator, domicilioId: string, entrada: z.input<typeof caracteristicasSchema>) {
+  exigir(ator.perfil, "cidadao:escrever");
+  const d = caracteristicasSchema.parse(entrada);
+  return db.transaction(async (tx) => {
+    const [antes] = await tx.select().from(domicilio).where(and(eq(domicilio.id, domicilioId), eq(domicilio.estabelecimentoId, ator.estabelecimentoId), isNull(domicilio.excluidoEm)));
+    if (!antes) throw new Error("Domicílio não encontrado neste estabelecimento");
+    const novo = { microarea: d.microarea ?? null, tipoImovel: d.tipoImovel ?? null, localizacao: d.localizacao ?? null, situacaoMoradia: d.situacaoMoradia ?? null };
+    const [r] = await tx.update(domicilio).set({ ...novo, atualizadoEm: new Date() }).where(eq(domicilio.id, domicilioId)).returning();
+    await tx.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "domicilio", entidadeId: domicilioId, acao: "ALTERACAO",
+      antes: { microarea: antes.microarea, tipoImovel: antes.tipoImovel, localizacao: antes.localizacao, situacaoMoradia: antes.situacaoMoradia }, depois: novo });
+    return r;
   });
 }
 

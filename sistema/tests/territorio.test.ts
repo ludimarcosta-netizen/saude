@@ -32,6 +32,16 @@ describe("território: equipe, domicílio e família (PostgreSQL real)", () => {
     await m.db.update((await import("@/db/schema")).familia).set({ ativa: false }).where(eq((await import("@/db/schema")).familia.id, f.id));
   });
 
+  it("atualiza as características do domicílio e audita; recusa valor inválido, outro estabelecimento e perfil sem permissão", async () => {
+    const f = await m.t.criarFamilia(m.db, ator, { responsavelId: pessoas[3], endereco: {} } as never);
+    const r = await m.t.atualizarDomicilio(m.db, ator, f.domicilioId, { microarea: "07", tipoImovel: "1", localizacao: "205", situacaoMoradia: "75" } as never);
+    expect(r).toMatchObject({ microarea: "07", localizacao: 205, situacaoMoradia: 75 });
+    await expect(m.t.atualizarDomicilio(m.db, ator, f.domicilioId, { microarea: "7" } as never)).rejects.toThrow(/Microárea/);
+    await expect(m.t.atualizarDomicilio(m.db, { ...ator, estabelecimentoId: "00000000-0000-4000-8000-000000000000" }, f.domicilioId, {} as never)).rejects.toThrow(/não encontrado/);
+    await expect(m.t.atualizarDomicilio(m.db, { ...ator, perfil: "FARMACEUTICO" as never }, f.domicilioId, {} as never)).rejects.toThrow();
+    await m.db.update((await import("@/db/schema")).familia).set({ ativa: false }).where(eq((await import("@/db/schema")).familia.id, f.id));
+  });
+
   it("cria família com responsável e membros e consulta pelo cidadão", async () => {
     const f = await m.t.criarFamilia(m.db, ator, { responsavelId: pessoas[0], membrosIds: [pessoas[1], pessoas[2]], bolsaFamilia: true, endereco: { logradouro: "Rua X", numero: "5", cep: "75.828-000" } } as never);
     const v = await m.t.familiaDoCidadao(m.db, ator, pessoas[1]);

@@ -9,6 +9,7 @@ import { excluir } from "../actions";
 import { historico } from "@/server/prontuario";
 import { comoAtor } from "@/server/auth";
 import { familiaDoCidadao } from "@/server/territorio";
+import { FormDomicilio } from "../../territorio/Formularios";
 import { prontoAtendimentoDoCidadao } from "@/server/pronto-atendimento";
 import { MOTIVOS_VISITA, visitasDoCidadao } from "@/server/visita";
 import { planosOdontoDoCidadao } from "@/server/odonto";
@@ -51,6 +52,9 @@ export default async function Paciente({ params }: { params: Promise<{ id: strin
           {familiaP && <div className="sm:col-span-2"><dt className="text-muted">Família{familiaP.f.numero ? ` (prontuário ${familiaP.f.numero})` : ""}</dt><dd>{familiaP.membros.map((m) => m.id === p.id ? <b key={m.id}>{m.nome}</b> : <a key={m.id} href={`/pacientes/${m.id}`} className="text-accent">{m.nome}</a>).flatMap((x, i) => (i ? [", ", x] : [x]))}</dd></div>}
           <div><dt className="text-muted">Endereço</dt><dd>{[p.logradouro && `${p.logradouro}${p.numero ? `, ${p.numero}` : ""}`, p.complemento, p.bairro, p.cep].filter(Boolean).join(" · ") || "—"}</dd></div>
         </dl>
+        {familiaP && pode(s.perfil, "cidadao:escrever") && (
+          <details className="mt-4"><summary className="cursor-pointer text-[15px] text-accent">Dados do domicílio (microárea, imóvel e moradia)</summary><div className="mt-3"><FormDomicilio dom={familiaP.dom} /></div></details>
+        )}
         {pode(s.perfil, "cidadao:escrever") && (
           <details className="mt-4"><summary className="cursor-pointer text-[15px] text-accent">Editar contato e endereço</summary><div className="mt-3"><FormContato id={p.id} c={p} /></div></details>)}
         {pode(s.perfil, "cidadao:excluir") && (

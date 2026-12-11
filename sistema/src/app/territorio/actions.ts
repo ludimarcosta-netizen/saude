@@ -5,7 +5,7 @@ import { db } from "@/db/client";
 import { cidadao } from "@/db/schema";
 import { limparDigitos } from "@/lib/domain/cpf";
 import { comoAtor, exigirSessao } from "@/server/auth";
-import { criarFamilia } from "@/server/territorio";
+import { atualizarDomicilio, criarFamilia } from "@/server/territorio";
 import type { Estado } from "../pacientes/actions";
 
 function msg(e: unknown): string {
@@ -31,5 +31,15 @@ export async function novaFamilia(_: Estado, fd: FormData): Promise<Estado> {
     await criarFamilia(db, comoAtor(s), { responsavelId, membrosIds, numero: campo("numero") || undefined, bolsaFamilia: fd.get("bolsaFamilia") === "on", endereco: { cep: campo("cep"), logradouro: campo("logradouro"), numero: campo("numeroEnd"), complemento: campo("complemento"), bairro: campo("bairro") }, microarea: campo("microarea"), tipoImovel: campo("tipoImovel"), localizacao: campo("localizacao"), situacaoMoradia: campo("situacaoMoradia") } as never);
     revalidatePath("/territorio");
     return { ok: "Família cadastrada." };
+  } catch (e) { return { erro: msg(e) }; }
+}
+
+export async function salvarDomicilio(_: Estado, fd: FormData): Promise<Estado> {
+  const s = await exigirSessao();
+  try {
+    const c = (n: string) => String(fd.get(n) ?? "");
+    await atualizarDomicilio(db, comoAtor(s), c("domicilioId"), { microarea: c("microarea"), tipoImovel: c("tipoImovel"), localizacao: c("localizacao"), situacaoMoradia: c("situacaoMoradia") } as never);
+    revalidatePath("/pacientes");
+    return { ok: "Dados do domicílio salvos." };
   } catch (e) { return { erro: msg(e) }; }
 }

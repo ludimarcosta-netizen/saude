@@ -1,7 +1,7 @@
 "use client";
 import { useActionState } from "react";
 import type { Estado } from "../pacientes/actions";
-import { novaFamilia } from "./actions";
+import { novaFamilia, salvarDomicilio } from "./actions";
 
 const campo = "mt-1 w-full rounded-xl bg-black/[.06] px-3 py-2 text-[15px] text-ink outline-none";
 const rot = "block text-[13px] text-muted";
@@ -28,6 +28,22 @@ export function FormFamilia() {
       <label className={rot}>Situação de moradia<select name="situacaoMoradia" defaultValue="" className={campo}><option value="">Não informada</option>{MORADIA.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select></label>
       <label className="flex items-center gap-2 pt-5 text-[15px]"><input type="checkbox" name="bolsaFamilia" />Beneficiária do Bolsa Família</label>
       <div className="sm:col-span-2 space-y-2">{e.erro && <p role="alert" className="text-[13px] text-bad">{e.erro}</p>}{e.ok && <p role="status" className="text-[13px] text-ok">{e.ok}</p>}<button disabled={p} className={btn}>Cadastrar família</button></div>
+    </form>
+  );
+}
+
+type Dom = { id: string; microarea: string | null; tipoImovel: number | null; localizacao: number | null; situacaoMoradia: number | null };
+
+export function FormDomicilio({ dom }: { dom: Dom }) {
+  const [e, a, p] = useActionState<Estado, FormData>(salvarDomicilio, {});
+  return (
+    <form action={a} className="grid gap-3 sm:grid-cols-4" aria-label="Dados do domicílio">
+      <input type="hidden" name="domicilioId" value={dom.id} />
+      <label className={rot}>Microárea<input name="microarea" inputMode="numeric" maxLength={2} defaultValue={dom.microarea ?? ""} className={campo} /></label>
+      <label className={rot}>Tipo de imóvel<select name="tipoImovel" defaultValue={dom.tipoImovel ?? ""} className={campo}><option value="">Não informado</option>{TIPOS_IMOVEL.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select></label>
+      <label className={rot}>Localização<select name="localizacao" defaultValue={dom.localizacao ?? ""} className={campo}><option value="">Não informada</option><option value="83">Urbana</option><option value="84">Rural</option><option value="205">Periurbana</option></select></label>
+      <label className={rot}>Situação de moradia<select name="situacaoMoradia" defaultValue={dom.situacaoMoradia ?? ""} className={campo}><option value="">Não informada</option>{MORADIA.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select></label>
+      <div className="sm:col-span-4 space-y-2">{e.erro && <p role="alert" className="text-[13px] text-bad">{e.erro}</p>}{e.ok && <p role="status" className="text-[13px] text-ok">{e.ok}</p>}<button disabled={p} className={btn}>Salvar domicílio</button></div>
     </form>
   );
 }

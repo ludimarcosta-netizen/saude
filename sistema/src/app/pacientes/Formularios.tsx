@@ -1,6 +1,6 @@
 "use client";
 import { useActionState } from "react";
-import { anexar, atender, cadastrar, receitar, salvarContato, registrarEnf, medicar, planejarOdonto, triar, visitar, vacinar, type Estado } from "./actions";
+import { anexar, atender, cadastrar, receitar, salvarContato, registrarEnf, medicar, planejarOdonto, marcarDente, triar, visitar, vacinar, type Estado } from "./actions";
 
 const campo = "mt-1 w-full rounded-xl bg-black/[.06] px-4 py-3 text-[17px] text-ink outline-none";
 const rotulo = "block text-[14px] text-muted";
@@ -161,6 +161,24 @@ export function FormPlanoOdonto({ cidadaoId }: { cidadaoId: string }) {
         </div>))}
       <Msg e={e} />
       <div><button disabled={p} className={botao}>Criar plano</button></div>
+    </form>
+  );
+}
+
+export function FormDente({ cidadaoId, planos }: { cidadaoId: string; planos: { id: string; rotulo: string }[] }) {
+  const [e, acao, p] = useActionState<Estado, FormData>(marcarDente, {});
+  return (
+    <form action={acao} className="grid gap-3" aria-label="Odontograma">
+      <input type="hidden" name="cidadaoId" value={cidadaoId} />
+      <div className="flex flex-wrap gap-3">
+        <label className={rotulo}>Plano<select name="planoId" className={campo}>{planos.map((x) => <option key={x.id} value={x.id}>{x.rotulo}</option>)}</select></label>
+        <label className={rotulo}>Dente (FDI)<input name="dente" inputMode="numeric" required className={campo} placeholder="16" /></label>
+      </div>
+      <fieldset className="grid gap-1 sm:grid-cols-2"><legend className="mb-1 text-[13px] text-black/60">Achados (sem nenhum marcado, o dente volta a presente e sem achado)</legend>
+        {([["ausente", "Ausente"], ["extraido", "Extraído"], ["extracaoPrevista", "Extração prevista"], ["raioX", "Com raio-X"], ["sulcoPigmentado", "Sulco pigmentado"]] as const).map(([k, r]) => <label key={k} className="flex items-center gap-2 text-[15px]"><input type="checkbox" name={k} />{r}</label>)}
+      </fieldset>
+      <Msg e={e} />
+      <div><button disabled={p} className={botao}>Salvar dente</button></div>
     </form>
   );
 }

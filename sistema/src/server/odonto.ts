@@ -55,3 +55,30 @@ export async function finalizarProcedimentoOdonto(db: Db, ator: Ator, procedimen
     return i;
   });
 }
+
+export const denteSchema = z.object({
+  planoId: z.uuid(),
+  dente: z.coerce.number().int().refine(denteValido, "Dente inválido (numeração FDI, ex.: 16, 46, 55)"),
+  ausente: z.boolean().default(false),
+  extraido: z.boolean().default(false),
+  extracaoPrevista: z.boolean().default(false),
+  raioX: z.boolean().default(false),
+  sulcoPigmentado: z.boolean().default(false),
+});
+
+/** Grava o estado do dente no odontograma do plano; sem nenhum achado marcado, o dente sai da lista (presente e sem achado). */
+export async function registrarDenteOdonto(db: Db, ator: Ator, entrada: z.input<typeof denteSchema>) {
+  exigir(ator.perfil, "prontuario:escrever");
+  const { planoId, dente, ...achados } = denteSchema.parse(entrada);
+  return db.transaction(async (tx) => {
+    const [pl] = await tx.select({ id: planoOdonto.id, estabelecimentoId: planoOdonto.estabelecimentoId }).from(planoOdonto).where(and(eq(planoOdonto.id, planoId), isNull(planoOdonto.excluidoEm)));
+    if (!pl) throw new Error("Plano não encontrado");
+    if (pl.estabelecimentoId !== ator.estabelecimentoId) throw new Error("Plano de outro estabelecimento");
+    const [antes] = await tx.select().from(planoOdontoDente).where(and(eq(planoOdontoDente.planoId, planoId), eq(planoOdontoDente.dente, dente)));
+    const algum = Object.values(achados).some(Boolean);
+    if (algum) await tx.insert(planoOdontoDente).values({ planoId, dente, ...achados }).onConflictDoUpdate({ target: [planoOdontoDente.planoId, planoOdontoDente.dente], set: achados });
+    else if (antes) await tx.delete(planoOdontoDente).where(eq(planoOdontoDente.id, antes.id));
+    await tx.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "plano_odonto_dente", entidadeId: planoId, acao: "ALTERACAO", antes: antes ?? null, depois: algum ? { dente, ...achados } : { dente, removido: true } });
+    return { dente, ...achados };
+  });
+}

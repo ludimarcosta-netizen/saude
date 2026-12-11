@@ -54,4 +54,17 @@ describe("plano de tratamento odontológico (PostgreSQL real)", () => {
     const [{ dentes: depois }] = await m.o.planosOdontoDoCidadao(m.db, ator, pac);
     expect(depois.map((d) => [d.dente, d.ausente, d.extraido])).toEqual([[18, true, false], [26, false, true]]);
   });
+  it("odontograma: grava, atualiza e remove dente; recusa FDI inválido e plano de outro estabelecimento", async () => {
+    const [{ p }] = await m.o.planosOdontoDoCidadao(m.db, ator, pac);
+    await m.o.registrarDenteOdonto(m.db, ator, { planoId: p.id, dente: 26, ausente: true } as never);
+    await m.o.registrarDenteOdonto(m.db, ator, { planoId: p.id, dente: 26, extraido: true, raioX: true } as never);
+    let d = (await m.o.planosOdontoDoCidadao(m.db, ator, pac))[0].dentes.filter((x) => x.dente === 26);
+    expect(d).toHaveLength(1);
+    expect([d[0].ausente, d[0].extraido, d[0].raioX]).toEqual([false, true, true]);
+    await m.o.registrarDenteOdonto(m.db, ator, { planoId: p.id, dente: 26 } as never);
+    d = (await m.o.planosOdontoDoCidadao(m.db, ator, pac))[0].dentes.filter((x) => x.dente === 26);
+    expect(d).toHaveLength(0);
+    await expect(m.o.registrarDenteOdonto(m.db, ator, { planoId: p.id, dente: 19, ausente: true } as never)).rejects.toThrow();
+    await expect(m.o.registrarDenteOdonto(m.db, { ...ator, estabelecimentoId: crypto.randomUUID() }, { planoId: p.id, dente: 16, ausente: true } as never)).rejects.toThrow(/outro estabelecimento/);
+  });
 });

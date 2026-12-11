@@ -85,6 +85,17 @@ export async function planejarOdonto(_: Estado, fd: FormData): Promise<Estado> {
   } catch (e) { return { erro: mensagem(e) }; }
 }
 
+export async function marcarDente(_: Estado, fd: FormData): Promise<Estado> {
+  const s = await exigirSessao();
+  const { registrarDenteOdonto } = await import("@/server/odonto");
+  try {
+    const on = (n: string) => fd.get(n) === "on";
+    await registrarDenteOdonto(db, comoAtor(s), { planoId: String(fd.get("planoId")), dente: String(fd.get("dente")), ausente: on("ausente"), extraido: on("extraido"), extracaoPrevista: on("extracaoPrevista"), raioX: on("raioX"), sulcoPigmentado: on("sulcoPigmentado") });
+    revalidatePath(`/pacientes/${String(fd.get("cidadaoId"))}`);
+    return { ok: "Dente registrado." };
+  } catch (e) { return { erro: mensagem(e) }; }
+}
+
 export async function concluirProcedimentoOdonto(fd: FormData): Promise<void> {
   const s = await exigirSessao();
   const { finalizarProcedimentoOdonto } = await import("@/server/odonto");

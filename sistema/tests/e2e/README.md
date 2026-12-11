@@ -13,4 +13,4 @@ E2E_BASE=http://localhost:3411 E2E_USUARIO=jornada E2E_SENHA_ARQUIVO=/caminho/se
 E2E_... python tests/e2e/hospitalar.py <pasta-de-capturas>
 E2E_... python tests/e2e/agenda-estoque.py <pasta-de-capturas>
 ```
-`paciente.py`: cadastro, medidas, atendimento, receita e vacina. `hospitalar.py`: leito, internação, UTI, transferência e alta. `agenda-estoque.py`: agenda e estoque. Cada passo imprime `MSG <formulário> -> [mensagem]`; falha de validação aparece ali (foi assim que foram achados os bugs de campo vazio e vírgula decimal).
+`paciente.py`: cadastro, medidas, atendimento, receita e vacina. `hospitalar.py`: leito, internação, UTI, transferência e alta. `agenda-estoque.py`: agenda e estoque. `laboratorio-regulacao.py`: laboratório, regulação, território, vigilância e faturamento. Cada passo imprime `MSG <formulário> -> [mensagem]`; falha de validação aparece ali (foi assim que foram achados os bugs de campo vazio e vírgula decimal).

@@ -90,3 +90,13 @@ export async function concluirProcedimentoOdonto(fd: FormData): Promise<void> {
   await finalizarProcedimentoOdonto(db, comoAtor(s), String(fd.get("id")));
   revalidatePath(`/pacientes/${String(fd.get("cidadaoId"))}`);
 }
+
+export async function visitar(_: Estado, fd: FormData): Promise<Estado> {
+  const s = await exigirSessao();
+  const { registrarVisita } = await import("@/server/visita");
+  try {
+    await registrarVisita(db, comoAtor(s), { ...Object.fromEntries(fd), dataVisita: String(fd.get("dataVisita") || "") || undefined, motivos: fd.getAll("motivos") } as never);
+    revalidatePath(`/pacientes/${String(fd.get("cidadaoId"))}`);
+    return { ok: "Visita registrada." };
+  } catch (e) { return { erro: mensagem(e) }; }
+}

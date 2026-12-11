@@ -1,6 +1,6 @@
 "use client";
 import { useActionState } from "react";
-import { atender, cadastrar, receitar, planejarOdonto, triar, vacinar, type Estado } from "./actions";
+import { atender, cadastrar, receitar, planejarOdonto, triar, visitar, vacinar, type Estado } from "./actions";
 
 const campo = "mt-1 w-full rounded-xl bg-black/[.06] px-4 py-3 text-[17px] text-ink outline-none";
 const rotulo = "block text-[14px] text-muted";
@@ -145,6 +145,26 @@ export function FormPlanoOdonto({ cidadaoId }: { cidadaoId: string }) {
         </div>))}
       <Msg e={e} />
       <div><button disabled={p} className={botao}>Criar plano</button></div>
+    </form>
+  );
+}
+
+export function FormVisita({ cidadaoId, motivos }: { cidadaoId: string; motivos: [string, string][] }) {
+  const [e, acao, p] = useActionState<Estado, FormData>(visitar, {});
+  return (
+    <form action={acao} className="grid gap-3" aria-label="Visita domiciliar">
+      <input type="hidden" name="cidadaoId" value={cidadaoId} />
+      <div className="flex flex-wrap gap-3">
+        <label className={rotulo}>Data<input name="dataVisita" type="date" className={campo} /></label>
+        <label className={rotulo}>Turno<select name="turno" className={campo}><option value="">—</option><option value="1">Manhã</option><option value="2">Tarde</option><option value="3">Noite</option></select></label>
+        <label className={rotulo}>Desfecho<select name="desfecho" className={campo} defaultValue="1"><option value="1">Visita realizada</option><option value="2">Visita recusada</option><option value="3">Ausente</option></select></label>
+      </div>
+      <fieldset className="grid gap-1 sm:grid-cols-2"><legend className="mb-1 text-[13px] text-black/60">Motivos</legend>
+        {motivos.map(([c, n]) => <label key={c} className="flex items-center gap-2 text-[15px]"><input type="checkbox" name="motivos" value={c} />{n}</label>)}
+      </fieldset>
+      <label className={rotulo}>Observação<input name="observacao" className={campo} /></label>
+      <Msg e={e} />
+      <div><button disabled={p} className={botao}>Registrar visita</button></div>
     </form>
   );
 }

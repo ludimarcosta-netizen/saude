@@ -8,11 +8,12 @@ import { exigir, pode } from "@/server/rbac";
 import { excluir } from "../actions";
 import { historico } from "@/server/prontuario";
 import { comoAtor } from "@/server/auth";
+import { MOTIVOS_VISITA, visitasDoCidadao } from "@/server/visita";
 import { planosOdontoDoCidadao } from "@/server/odonto";
 import { concluirProcedimentoOdonto } from "../actions";
 import { receitasDoCidadao } from "@/server/receita";
 import { imc, triagensDoCidadao } from "@/server/triagem";
-import { FormAtendimento, FormPlanoOdonto, FormReceita, FormTriagem, FormVacina } from "../Formularios";
+import { FormAtendimento, FormPlanoOdonto, FormReceita, FormTriagem, FormVisita, FormVacina } from "../Formularios";
 
 export default async function Paciente({ params }: { params: Promise<{ id: string }> }) {
   const s = await exigirSessao();
@@ -28,6 +29,7 @@ export default async function Paciente({ params }: { params: Promise<{ id: strin
     .where(and(eq(vacinacao.cidadaoId, id), isNull(vacinacao.excluidoEm)))
     .orderBy(desc(vacinacao.aplicadaEm));
   const medidas = pode(s.perfil, "prontuario:ler") ? await triagensDoCidadao(db, comoAtor(s), id) : null;
+  const visitas = pode(s.perfil, "prontuario:ler") ? await visitasDoCidadao(db, comoAtor(s), id) : null;
   const planos = pode(s.perfil, "prontuario:ler") ? await planosOdontoDoCidadao(db, comoAtor(s), id) : null;
   const receitas = pode(s.perfil, "prontuario:ler") ? await receitasDoCidadao(db, comoAtor(s), id) : null;
   const atend = pode(s.perfil, "prontuario:ler") ? await historico(db, comoAtor(s), id) : null;
@@ -64,6 +66,17 @@ export default async function Paciente({ params }: { params: Promise<{ id: strin
                 return <li key={t.id} className="py-2 text-[15px]"><span className="text-[13px] text-muted">{t.medidaEm.toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}</span><p>{itens.join(" · ")}</p></li>;
               })}
             </ul>)}
+        </Card>)}
+      {visitas && visitas.length > 0 && (
+        <Card className="mb-6">
+          <h2 className="mb-3 text-[21px] font-semibold">Visitas domiciliares</h2>
+          <ul className="divide-y divide-hairline">
+            {visitas.map((v) => (
+              <li key={v.id} className="py-2 text-[15px]">
+                <span className="text-[13px] text-muted">{v.dataVisita} · {["", "realizada", "recusada", "ausente"][v.desfecho]}</span>
+                <p>{v.motivos.map((m) => MOTIVOS_VISITA[m as keyof typeof MOTIVOS_VISITA] ?? m).join(" · ") || "—"}{v.observacao ? ` — ${v.observacao}` : ""}</p>
+              </li>))}
+          </ul>
         </Card>)}
       {planos && planos.length > 0 && (
         <Card className="mb-6">
@@ -108,6 +121,7 @@ export default async function Paciente({ params }: { params: Promise<{ id: strin
         </Card>)}
       {pode(s.perfil, "prontuario:escrever") && (<Card className="mb-6"><h2 className="mb-4 text-[21px] font-semibold">Novo atendimento</h2><FormAtendimento cidadaoId={p.id} /></Card>)}
       {pode(s.perfil, "prontuario:escrever") && (<Card className="mb-6"><h2 className="mb-4 text-[21px] font-semibold">Registrar medidas</h2><FormTriagem cidadaoId={p.id} /></Card>)}
+      {pode(s.perfil, "prontuario:escrever") && (<Card className="mb-6"><h2 className="mb-4 text-[21px] font-semibold">Registrar visita domiciliar</h2><FormVisita cidadaoId={p.id} motivos={Object.entries(MOTIVOS_VISITA)} /></Card>)}
       {pode(s.perfil, "prontuario:escrever") && (<Card className="mb-6"><h2 className="mb-4 text-[21px] font-semibold">Plano de tratamento odontológico</h2><FormPlanoOdonto cidadaoId={p.id} /></Card>)}
       {pode(s.perfil, "prontuario:escrever") && (<Card className="mb-6"><h2 className="mb-4 text-[21px] font-semibold">Nova receita</h2><FormReceita cidadaoId={p.id} /></Card>)}
       {pode(s.perfil, "vacina:registrar") && (<Card><h2 className="mb-4 text-[21px] font-semibold">Registrar dose</h2><FormVacina cidadaoId={p.id} /></Card>)}

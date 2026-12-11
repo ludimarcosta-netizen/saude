@@ -575,3 +575,21 @@ export const planoOdontoProcedimento = pgTable(
   },
   (t) => [index("plano_odonto_proc_plano").on(t.planoId)],
 );
+
+// Visita domiciliar (agente comunitário de saúde e equipes): motivos são chaves de MOTIVOS_VISITA (src/server/visita.ts).
+export const visitaDomiciliar = pgTable(
+  "visita_domiciliar",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    cidadaoId: uuid("cidadao_id").notNull().references(() => cidadao.id),
+    profissionalId: uuid("profissional_id").notNull().references(() => usuario.id),
+    estabelecimentoId: uuid("estabelecimento_id").notNull().references(() => estabelecimento.id),
+    dataVisita: date("data_visita").notNull(),
+    turno: integer("turno"), // 1 manhã, 2 tarde, 3 noite
+    desfecho: integer("desfecho").notNull().default(1), // 1 realizada, 2 recusada, 3 ausente
+    motivos: text("motivos").array().notNull().default([]),
+    observacao: text("observacao"),
+    ...auditoria,
+  },
+  (t) => [index("visita_cidadao").on(t.cidadaoId, t.dataVisita), index("visita_unidade").on(t.estabelecimentoId, t.dataVisita)],
+);

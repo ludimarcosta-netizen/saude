@@ -10,7 +10,7 @@ Volume = registros criados no último ano no sistema antigo (somente leitura). O
 | 4 | Plano odontológico (procedimentos por dente/face) | 149 mil | **feito**: `plano_odonto` + procedimentos (tela, FDI validado, 4,7 mil planos e 39 mil procedimentos migrados) | odontograma (estado de cada dente) ainda não |
 | 5 | Chamada de pacientes (painel) | 97 mil | `senha` + `/painel` | conferir equivalência |
 | 6 | Antropometria e triagem de enfermagem | 46 mil / 35 mil | **feito**: `triagem` (tela, migração de 33 mil, medições na ficha e-SUS) | antropometria avulsa (`tb_antropometria`) ainda não migrada; glicemia sem tipo |
-| 7 | Visita domiciliar / ACS | 33 mil | **não existe** | ficha de visita (e-SUS) |
+| 7 | Visita domiciliar / ACS | 33 mil | **feito**: `visita_domiciliar` (tela, 33 motivos, 29 mil migradas; 2,5 mil sem profissional identificável) | ficha de visita do e-SUS (envio) ainda não |
 | 8 | Evolução de enfermagem | 32 mil | `evolucao` (hospitalar) | conferir e migrar |
 | 9 | Prescrição médica hospitalar | 59 mil | `prescricao_item` | migrar |
 | 10 | Pedidos de distribuição entre unidades | 6 mil | **não existe** | pedido/remessa entre estoques |

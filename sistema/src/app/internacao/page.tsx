@@ -18,13 +18,6 @@ export default async function Internacao() {
   return (
     <Shell titulo="Internação · Mapa de leitos">
       <p className="mb-4 text-[14px] text-muted">{ocupados} de {mapa.length} leitos ocupados</p>
-      {gerir && (
-        <Card className="mb-6 space-y-6">
-          <section><h2 className="mb-3 text-[17px] font-semibold">Internar paciente</h2><FormAdmissao livres={livres} /></section>
-          <section><h2 className="mb-3 text-[17px] font-semibold">Transferir de leito</h2><FormTransferencia internados={internados} livres={livres} /></section>
-          <section><h2 className="mb-3 text-[17px] font-semibold">Alta</h2><FormAlta internados={internados} /></section>
-          <section><h2 className="mb-3 text-[17px] font-semibold">Novo leito</h2><FormLeito /></section>
-        </Card>)}
       {mapa.length === 0 && <Card><p className="text-muted">Nenhum leito cadastrado neste estabelecimento.</p></Card>}
       {[...setores].map(([setor, leitos]) => (
         <Card key={setor} className="mb-6">
@@ -41,6 +34,13 @@ export default async function Internacao() {
               </li>))}
           </ul>
         </Card>))}
+      {gerir && (
+        <Card className="mb-6 space-y-6">
+          <section><h2 className="mb-3 text-[17px] font-semibold">Internar paciente</h2><FormAdmissao livres={livres} /></section>
+          <section><h2 className="mb-3 text-[17px] font-semibold">Transferir de leito</h2><FormTransferencia internados={internados} livres={livres} /></section>
+          <section><h2 className="mb-3 text-[17px] font-semibold">Alta</h2><FormAlta internados={internados} /></section>
+          <section><h2 className="mb-3 text-[17px] font-semibold">Novo leito</h2><FormLeito /></section>
+        </Card>)}
     </Shell>
   );
 }

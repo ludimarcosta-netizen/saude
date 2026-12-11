@@ -13,7 +13,7 @@ function Msg({ e }: { e: Estado }) {
 }
 const botao = "rounded-full bg-accent px-5 py-2.5 text-[15px] text-white disabled:opacity-60";
 
-type Contato = { telefone: string | null; email: string | null; cep: string | null; logradouro: string | null; numero: string | null; complemento: string | null; bairro: string | null; municipioIbge: string | null; uf: string | null };
+type Contato = { telefone: string | null; email: string | null; cep: string | null; logradouro: string | null; numero: string | null; complemento: string | null; bairro: string | null; municipioIbge: string | null; uf: string | null; racaCor: number | null; nacionalidade: number | null; nomePai: string | null };
 export function FormCidadao() {
   const c = undefined as Contato | undefined;
   const [e, acao, p] = useActionState<Estado, FormData>(cadastrar, {});
@@ -36,6 +36,9 @@ export function FormCidadao() {
       <label className={rotulo}>Bairro<input name="bairro" defaultValue={c?.bairro ?? ""} className={campo} /></label>
       <label className={rotulo}>Município (código IBGE)<input name="municipioIbge" inputMode="numeric" defaultValue={c?.municipioIbge ?? ""} className={campo} /></label>
       <label className={rotulo}>UF<input name="uf" maxLength={2} defaultValue={c?.uf ?? ""} className={campo} /></label>
+      <label className={rotulo}>Raça/cor<select name="racaCor" defaultValue={c?.racaCor ?? ""} className={campo}><option value="">Não informada</option><option value="1">Branca</option><option value="2">Preta</option><option value="3">Parda</option><option value="4">Amarela</option><option value="5">Indígena</option></select></label>
+      <label className={rotulo}>Nacionalidade<select name="nacionalidade" defaultValue={c?.nacionalidade ?? ""} className={campo}><option value="">Não informada</option><option value="1">Brasileira</option><option value="2">Naturalizada</option><option value="3">Estrangeira</option></select></label>
+      <label className={rotulo}>Nome do pai<input name="nomePai" defaultValue={c?.nomePai ?? ""} className={campo} /></label>
       <div className="sm:col-span-2 space-y-2"><Msg e={e} /><button disabled={p} className={botao}>{p ? "Salvando…" : "Cadastrar"}</button></div>
     </form>
   );
@@ -222,6 +225,9 @@ export function FormContato({ id, c }: { id: string; c: Contato }) {
       <label className={rotulo}>Bairro<input name="bairro" defaultValue={c?.bairro ?? ""} className={campo} /></label>
       <label className={rotulo}>Município (código IBGE)<input name="municipioIbge" inputMode="numeric" defaultValue={c?.municipioIbge ?? ""} className={campo} /></label>
       <label className={rotulo}>UF<input name="uf" maxLength={2} defaultValue={c?.uf ?? ""} className={campo} /></label>
+      <label className={rotulo}>Raça/cor<select name="racaCor" defaultValue={c?.racaCor ?? ""} className={campo}><option value="">Não informada</option><option value="1">Branca</option><option value="2">Preta</option><option value="3">Parda</option><option value="4">Amarela</option><option value="5">Indígena</option></select></label>
+      <label className={rotulo}>Nacionalidade<select name="nacionalidade" defaultValue={c?.nacionalidade ?? ""} className={campo}><option value="">Não informada</option><option value="1">Brasileira</option><option value="2">Naturalizada</option><option value="3">Estrangeira</option></select></label>
+      <label className={rotulo}>Nome do pai<input name="nomePai" defaultValue={c?.nomePai ?? ""} className={campo} /></label>
       <div className="sm:col-span-2 space-y-2"><Msg e={e} /><button disabled={p} className={botao}>Salvar contato</button></div>
     </form>
   );

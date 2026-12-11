@@ -2,10 +2,11 @@ import { randomUUID } from "node:crypto";
 import { and, between, eq, isNull } from "drizzle-orm";
 import { zipSync } from "fflate";
 import type { Db } from "@/db/client";
-import { atendimento, atendimentoDiagnostico, cidadao, estabelecimento, triagem, usuario } from "@/db/schema";
+import { atendimento, atendimentoDiagnostico, cidadao, domicilio, estabelecimento, familia, familiaMembro, triagem, usuario } from "@/db/schema";
 import { cnsValido } from "@/lib/domain/cns";
 import { cpfValido } from "@/lib/domain/cpf";
 import { dadoTransporteAtendimentoIndividual, validarFichaAtendimentoIndividual, type AtendimentoIndividualChild, type Medicoes, type FichaAtendimentoIndividual } from "@/lib/integracoes/esus/atendimento-individual";
+import { dadoTransporteCadastroIndividual, validarFichaCadastroIndividual, type FichaCadastroIndividual } from "@/lib/integracoes/esus/cadastro-individual";
 import { dadoTransporteAtendimentoOdonto, validarFichaAtendimentoOdonto, type AtendimentoOdontoChild, type FichaAtendimentoOdonto } from "@/lib/integracoes/esus/atendimento-odonto";
 import { nomeArquivoEsus, type InstalacaoLedi } from "@/lib/integracoes/esus/ledi";
 import type { Ator } from "./cidadao";
@@ -136,5 +137,50 @@ export async function gerarLoteAtendimentoIndividual(db: Db, ator: Ator, p: { de
       fichas++;
     }
   }
+  return { arquivo: fichas ? zipSync(arquivos) : null, fichas, pendencias };
+}
+
+/** Lote .zip de fichas de Cadastro Individual dos cidadãos com família ativa na unidade, assinadas pelo profissional (login) informado. Falta de dado obrigatório vira pendência; nada é inventado. */
+export async function gerarLoteCadastroIndividual(db: Db, ator: Ator, p: { profissionalLogin: string; ibge: string; instalacao: InstalacaoLedi; numLote?: number; agora?: Date }) {
+  exigir(ator.perfil, "faturamento:gerar");
+  const agora = p.agora ?? new Date();
+  const [estab] = await db.select().from(estabelecimento).where(eq(estabelecimento.id, ator.estabelecimentoId));
+  const [u] = await db.select().from(usuario).where(eq(usuario.login, p.profissionalLogin.toLowerCase()));
+  if (!u?.cns || !cnsValido(u.cns) || !u.cbo || !/^\d{6}$/.test(u.cbo)) throw new Error("Profissional sem CNS válido ou CBO");
+  const linhas = await db
+    .select({ c: cidadao, responsavel: familiaMembro.responsavel, familiaId: familiaMembro.familiaId })
+    .from(familiaMembro)
+    .innerJoin(familia, eq(familia.id, familiaMembro.familiaId))
+    .innerJoin(domicilio, eq(domicilio.id, familia.domicilioId))
+    .innerJoin(cidadao, eq(cidadao.id, familiaMembro.cidadaoId))
+    .where(and(eq(domicilio.estabelecimentoId, ator.estabelecimentoId), eq(familia.ativa, true), isNull(familia.excluidoEm), isNull(cidadao.excluidoEm), eq(cidadao.ativo, true)));
+  const resp = new Map<string, { cpf: string | null; cns: string | null }>();
+  for (const l of linhas) if (l.responsavel) resp.set(l.familiaId, { cpf: l.c.cpf, cns: l.c.cns });
+  const pendencias: string[] = [];
+  const arquivos: Record<string, Uint8Array> = {};
+  for (const { c, responsavel, familiaId } of linhas) {
+    const rot = `Cidadão ${c.id.slice(0, 8)}`;
+    if (!c.racaCor || !c.nacionalidade) { pendencias.push(`${rot}: sem raça/cor ou nacionalidade`); continue; }
+    if (!c.nomeMae) { pendencias.push(`${rot}: sem nome da mãe`); continue; }
+    const usaCpf = !!c.cpf && cpfValido(c.cpf);
+    if (!usaCpf && !(c.cns && cnsValido(c.cns))) { pendencias.push(`${rot}: sem CNS/CPF válido`); continue; }
+    if (!usaCpf && !JUSTIFICATIVA_SEM_CPF) { pendencias.push(`${rot}: sem CPF; defina ESUS_JUSTIFICATIVA_SEM_CPF`); continue; }
+    const r = resp.get(familiaId);
+    const ficha: FichaCadastroIndividual = {
+      uuid: `${randomUUID()}-${String(estab.cnes).slice(-4)}`, tpCdsOrigem: 3, fichaAtualizada: false, statusTermoRecusaCadastroIndividualAtencaoBasica: false,
+      headerTransport: { profissionalCNS: u.cns, cboCodigo_2002: u.cbo, cnes: estab.cnes, dataAtendimento: agora.getTime(), codigoIbgeMunicipio: p.ibge },
+      identificacaoUsuarioCidadao: {
+        nomeCidadao: c.nome, dataNascimentoCidadao: Date.parse(`${c.nascimento}T12:00:00Z`), sexoCidadao: SEXO[c.sexo] ?? 4, racaCorCidadao: c.racaCor, nacionalidadeCidadao: c.nacionalidade,
+        nomeMaeCidadao: c.nomeMae, ...(c.nomePai ? { nomePaiCidadao: c.nomePai } : {}),
+        ...(usaCpf ? { cpfCidadao: c.cpf!, stNaoPossuiCpf: false } : { cnsCidadao: c.cns!, stNaoPossuiCpf: true, justificativaNaoPossuiCpf: JUSTIFICATIVA_SEM_CPF }),
+        ...(c.telefone ? { telefoneCelular: c.telefone } : {}), ...(c.email ? { emailCidadao: c.email } : {}), statusEhResponsavel: responsavel,
+        ...(!responsavel && r?.cns && cnsValido(r.cns) ? { cnsResponsavelFamiliar: r.cns } : {}), ...(!responsavel && r?.cpf && cpfValido(r.cpf) ? { cpfResponsavelFamiliar: r.cpf } : {}),
+      },
+    };
+    const erros = validarFichaCadastroIndividual(ficha, agora.getTime());
+    if (erros.length) { pendencias.push(`${rot}: ${erros.join("; ")}`); continue; }
+    arquivos[nomeArquivoEsus(ficha.uuid)] = dadoTransporteCadastroIndividual(ficha, p.instalacao, p.numLote ?? 0, agora.getTime());
+  }
+  const fichas = Object.keys(arquivos).length;
   return { arquivo: fichas ? zipSync(arquivos) : null, fichas, pendencias };
 }

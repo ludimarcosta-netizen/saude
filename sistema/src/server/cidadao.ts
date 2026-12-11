@@ -27,6 +27,9 @@ function contatoShape() {
     complemento: z.preprocess(vazioParaUndef, z.string().trim().max(100).optional()),
     bairro: z.preprocess(vazioParaUndef, z.string().trim().max(100).optional()),
     municipioIbge: z.preprocess(digitos, z.string().regex(/^\d{7}$/, "Código IBGE do município com 7 dígitos").optional()),
+    racaCor: z.preprocess(vazioParaUndef, z.coerce.number().int().min(1, "Raça/cor inválida").max(5, "Raça/cor inválida").optional()),
+    nacionalidade: z.preprocess(vazioParaUndef, z.coerce.number().int().min(1, "Nacionalidade inválida").max(3, "Nacionalidade inválida").optional()),
+    nomePai: z.preprocess(vazioParaUndef, z.string().trim().max(200).optional()),
     uf: z.preprocess(vazioParaUndef, z.string().trim().toUpperCase().regex(/^[A-Z]{2}$/, "UF com 2 letras").optional()),
   };
 }
@@ -98,7 +101,7 @@ export async function atualizarContato(db: Db, ator: Ator, id: string, entrada: 
   return db.transaction(async (tx) => {
     const [antes] = await tx.select().from(cidadao).where(and(eq(cidadao.id, id), isNull(cidadao.excluidoEm)));
     if (!antes) throw new Error("Cidadão não encontrado");
-    const valores = { telefone: d.telefone ?? null, email: d.email ?? null, cep: d.cep ?? null, logradouro: d.logradouro ?? null, numero: d.numero ?? null, complemento: d.complemento ?? null, bairro: d.bairro ?? null, municipioIbge: d.municipioIbge ?? null, uf: d.uf ?? null };
+    const valores = { telefone: d.telefone ?? null, email: d.email ?? null, cep: d.cep ?? null, logradouro: d.logradouro ?? null, numero: d.numero ?? null, complemento: d.complemento ?? null, bairro: d.bairro ?? null, municipioIbge: d.municipioIbge ?? null, uf: d.uf ?? null, racaCor: d.racaCor ?? null, nacionalidade: d.nacionalidade ?? null, nomePai: d.nomePai ?? null };
     const [depois] = await tx.update(cidadao).set({ ...valores, atualizadoEm: new Date() }).where(eq(cidadao.id, id)).returning();
     await tx.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "cidadao", entidadeId: id, acao: "ALTERACAO", antes: Object.fromEntries(Object.keys(valores).map((k) => [k, (antes as Record<string, unknown>)[k]])), depois: valores });
     return depois;

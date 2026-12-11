@@ -61,6 +61,10 @@ export const cidadao = pgTable(
     bairro: text("bairro"),
     municipioIbge: text("municipio_ibge"), // 7 dígitos
     uf: text("uf"),
+    // Identificação complementar (cadastro individual do e-SUS): domínios LEDI.
+    racaCor: integer("raca_cor"), // 1 branca, 2 preta, 3 parda, 4 amarela, 5 indígena
+    nacionalidade: integer("nacionalidade"), // 1 brasileira, 2 naturalizada, 3 estrangeira
+    nomePai: text("nome_pai"),
     ativo: boolean("ativo").notNull().default(true),
     ...auditoria,
   },

@@ -12,6 +12,8 @@ import { exigir } from "./rbac";
 
 // PROVISÓRIO: o atendimento ainda não registra a conduta; o PEC exige ao menos uma. 5 = "Alta do episódio" (confirmar na tabela de domínio do PEC).
 const CONDUTA_PADRAO = 5;
+// Sem CPF o PEC exige um código de justificativa (domínio LEDI). Só é enviado se o gestor configurar explicitamente o código.
+const JUSTIFICATIVA_SEM_CPF = Number(process.env.ESUS_JUSTIFICATIVA_SEM_CPF) || 0;
 
 const SEXO: Record<string, number> = { M: 0, F: 1, I: 4 }; // codificação do LEDI; conferir no PEC real
 const turno = (d: Date) => { const h = (d.getUTCHours() + 21) % 24; return h < 12 ? 1 : h < 18 ? 2 : 3; }; // hora de Brasília
@@ -37,12 +39,13 @@ export async function gerarLoteAtendimentoIndividual(db: Db, ator: Ator, p: { de
     // Regra do PEC: com CPF válido identifica-se pelo CPF; o CNS só vale para quem não tem CPF.
     const usaCpf = !!c.cpf && cpfValido(c.cpf);
     if (!usaCpf && !(c.cns && cnsValido(c.cns))) { pendencias.push(`${rot}: paciente sem CNS/CPF válido`); continue; }
+    if (!usaCpf && !JUSTIFICATIVA_SEM_CPF) { pendencias.push(`${rot}: paciente sem CPF; defina ESUS_JUSTIFICATIVA_SEM_CPF (código LEDI)`); continue; }
     const ini = a.criadoEm.getTime(), fim = Math.max(a.finalizadoEm?.getTime() ?? ini, ini);
     const dia = new Date(ini - 3 * 3600000).toISOString().slice(0, 10);
     const g = grupos.get(`${u.id}|${dia}`) ?? { u, itens: [], inicio: ini };
     g.inicio = Math.min(g.inicio, ini);
     g.itens.push({
-      ...(usaCpf ? { cpfCidadao: c.cpf!, stCidadaoNaoPossuiCpf: false } : { cns: c.cns!, stCidadaoNaoPossuiCpf: true }), condutas: [CONDUTA_PADRAO], numeroProntuario: c.id.slice(0, 8),
+      ...(usaCpf ? { cpfCidadao: c.cpf!, stCidadaoNaoPossuiCpf: false } : { cns: c.cns!, stCidadaoNaoPossuiCpf: true, justificativaCidadaoNaoPossuiCpf: JUSTIFICATIVA_SEM_CPF }), condutas: [CONDUTA_PADRAO], numeroProntuario: c.id.slice(0, 8),
       dataNascimento: Date.parse(`${c.nascimento}T12:00:00Z`), localDeAtendimento: 1, sexo: SEXO[c.sexo] ?? 4, turno: turno(a.criadoEm), tipoAtendimento: a.agendamentoId ? 2 : 5,
       dataHoraInicialAtendimento: ini, dataHoraFinalAtendimento: fim, problemasCondicoes: [{ uuidProblema: randomUUID(), uuidEvolucaoProblema: randomUUID(), coSequencialEvolucao: 1, situacao: 0, cid10: a.cid10.replace(".", "").toUpperCase(), isAvaliado: true }],
     });

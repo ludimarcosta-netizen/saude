@@ -26,12 +26,14 @@ describe("lote e-SUS de atendimento individual (PostgreSQL real)", () => {
   it("gera ficha para profissional completo e lista pendências dos incompletos", async () => {
     const [ok] = await db.insert(s.usuario).values({ login: `esus-ok-${suf}`, senhaHash: "x", nome: "Prof OK", cns: cns("70860" + "55" + suf), cbo: "225125" }).returning();
     const [sem] = await db.insert(s.usuario).values({ login: `esus-sem-${suf}`, senhaHash: "x", nome: "Prof Sem" }).returning();
-    const [pac] = await db.insert(s.cidadao).values({ nome: `Pac Esus ${suf}`, chaveFonetica: "PAC", nascimento: "1980-05-05", sexo: "F", cns: cns("89807" + "66" + suf) }).returning();
+    const [pac] = await db.insert(s.cidadao).values({ nome: `Pac Esus ${suf}`, chaveFonetica: "PAC", nascimento: "1980-05-05", sexo: "F", cpf: "52998224725", cns: cns("89807" + "66" + suf) }).returning();
+    const [pacSemCpf] = await db.insert(s.cidadao).values({ nome: `Pac SemCpf ${suf}`, chaveFonetica: "PAC", nascimento: "1981-05-05", sexo: "M", cns: cns("89807" + "67" + suf) }).returning();
     const mk = (p: string) => ({ cidadaoId: pac.id, profissionalId: p, estabelecimentoId: ator.estabelecimentoId, status: "FINALIZADO", finalizadoEm: new Date(t0.getTime() + 600_000), criadoEm: t0, cid10: "J06.9" });
-    await db.insert(s.atendimento).values([mk(ok.id), mk(sem.id)]);
+    await db.insert(s.atendimento).values([mk(ok.id), mk(sem.id), { ...mk(ok.id), cidadaoId: pacSemCpf.id }]);
     const r = await esus.gerarLoteAtendimentoIndividual(db, ator, { de: new Date(t0.getTime() - 1000), ate: new Date(t0.getTime() + 1000), ibge: "5205471", instalacao: inst });
     expect(r.fichas).toBeGreaterThanOrEqual(1);
     expect(r.pendencias.join()).toContain(`esus-sem-${suf}`);
+    expect(r.pendencias.join()).toContain("ESUS_JUSTIFICATIVA_SEM_CPF"); // paciente só com CNS não é enviado sem justificativa configurada
     const arq = unzipSync(r.arquivo!);
     expect(Object.keys(arq).every((n) => n.endsWith(".esus"))).toBe(true);
   });

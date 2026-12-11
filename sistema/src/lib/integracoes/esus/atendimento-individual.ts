@@ -39,7 +39,7 @@ export interface AtendimentoIndividualChild {
   dataHoraInicialAtendimento: number; dataHoraFinalAtendimento: number;
   condutas?: number[];
   problemasCondicoes?: { uuidProblema?: string; uuidEvolucaoProblema?: string; coSequencialEvolucao?: number; cid10?: string; ciap?: string; situacao?: number; isAvaliado?: boolean }[];
-  stCidadaoNaoPossuiCpf?: boolean;
+  stCidadaoNaoPossuiCpf?: boolean; justificativaCidadaoNaoPossuiCpf?: number;
 }
 export interface FichaAtendimentoIndividual {
   uuidFicha: string; tpCdsOrigem: number;

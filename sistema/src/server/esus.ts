@@ -6,6 +6,7 @@ import { atendimento, atendimentoDiagnostico, cidadao, domicilio, estabeleciment
 import { cnsValido } from "@/lib/domain/cns";
 import { cpfValido } from "@/lib/domain/cpf";
 import { dadoTransporteAtendimentoIndividual, validarFichaAtendimentoIndividual, type AtendimentoIndividualChild, type Medicoes, type FichaAtendimentoIndividual } from "@/lib/integracoes/esus/atendimento-individual";
+import { dadoTransporteCadastroDomiciliar, validarFichaCadastroDomiciliar, type FichaCadastroDomiciliar } from "@/lib/integracoes/esus/cadastro-domiciliar";
 import { dadoTransporteCadastroIndividual, validarFichaCadastroIndividual, type FichaCadastroIndividual } from "@/lib/integracoes/esus/cadastro-individual";
 import { dadoTransporteAtendimentoOdonto, validarFichaAtendimentoOdonto, type AtendimentoOdontoChild, type FichaAtendimentoOdonto } from "@/lib/integracoes/esus/atendimento-odonto";
 import { nomeArquivoEsus, type InstalacaoLedi } from "@/lib/integracoes/esus/ledi";
@@ -180,6 +181,56 @@ export async function gerarLoteCadastroIndividual(db: Db, ator: Ator, p: { profi
     const erros = validarFichaCadastroIndividual(ficha, agora.getTime());
     if (erros.length) { pendencias.push(`${rot}: ${erros.join("; ")}`); continue; }
     arquivos[nomeArquivoEsus(ficha.uuid)] = dadoTransporteCadastroIndividual(ficha, p.instalacao, p.numLote ?? 0, agora.getTime());
+  }
+  const fichas = Object.keys(arquivos).length;
+  return { arquivo: fichas ? zipSync(arquivos) : null, fichas, pendencias };
+}
+
+// Tipo de logradouro (código DNE, ex.: 81 = Rua) e tipo de imóvel (LEDI; 1 = domicílio) não são coletados: só saem se o gestor configurar (uso de teste).
+const TIPO_LOGRADOURO_DNE = process.env.ESUS_TIPO_LOGRADOURO_DNE ?? "";
+const TIPO_IMOVEL = Number(process.env.ESUS_TIPO_IMOVEL) || 0;
+
+/** Lote .zip de fichas de Cadastro Domiciliar (um domicílio por ficha, com suas famílias ativas) da unidade. Dado ausente vira pendência. */
+export async function gerarLoteCadastroDomiciliar(db: Db, ator: Ator, p: { profissionalLogin: string; ibge: string; instalacao: InstalacaoLedi; numLote?: number; agora?: Date }) {
+  exigir(ator.perfil, "faturamento:gerar");
+  const agora = p.agora ?? new Date();
+  const [estab] = await db.select().from(estabelecimento).where(eq(estabelecimento.id, ator.estabelecimentoId));
+  const [u] = await db.select().from(usuario).where(eq(usuario.login, p.profissionalLogin.toLowerCase()));
+  if (!u?.cns || !cnsValido(u.cns) || !u.cbo || !/^\d{6}$/.test(u.cbo)) throw new Error("Profissional sem CNS válido ou CBO");
+  const linhas = await db
+    .select({ dom: domicilio, fam: familia, c: cidadao, responsavel: familiaMembro.responsavel })
+    .from(familiaMembro)
+    .innerJoin(familia, eq(familia.id, familiaMembro.familiaId))
+    .innerJoin(domicilio, eq(domicilio.id, familia.domicilioId))
+    .innerJoin(cidadao, eq(cidadao.id, familiaMembro.cidadaoId))
+    .where(and(eq(domicilio.estabelecimentoId, ator.estabelecimentoId), eq(familia.ativa, true), isNull(familia.excluidoEm), isNull(cidadao.excluidoEm)));
+  const porDom = new Map<string, { dom: typeof domicilio.$inferSelect; fams: Map<string, { fam: typeof familia.$inferSelect; resp?: typeof cidadao.$inferSelect; n: number }> }>();
+  for (const l of linhas) {
+    const d = porDom.get(l.dom.id) ?? { dom: l.dom, fams: new Map() };
+    const f = d.fams.get(l.fam.id) ?? { fam: l.fam, n: 0 };
+    f.n++; if (l.responsavel) f.resp = l.c;
+    d.fams.set(l.fam.id, f); porDom.set(l.dom.id, d);
+  }
+  const pendencias: string[] = [];
+  const arquivos: Record<string, Uint8Array> = {};
+  for (const { dom, fams } of porDom.values()) {
+    const rot = `Domicílio ${dom.id.slice(0, 8)}`;
+    if (!TIPO_LOGRADOURO_DNE || !TIPO_IMOVEL) { pendencias.push(`${rot}: defina ESUS_TIPO_LOGRADOURO_DNE e ESUS_TIPO_IMOVEL (o sistema ainda não coleta)`); continue; }
+    if (!dom.logradouro || !dom.bairro) { pendencias.push(`${rot}: sem logradouro ou bairro`); continue; }
+    const familias = [...fams.values()].filter((x) => x.resp && ((x.resp.cns && cnsValido(x.resp.cns)) || (x.resp.cpf && cpfValido(x.resp.cpf)))).slice(0, 10).map((x) => ({
+      dataNascimentoResponsavel: Date.parse(`${x.resp!.nascimento}T12:00:00Z`), numeroMembrosFamilia: x.n, ...(x.fam.numero ? { numeroProntuario: x.fam.numero } : {}),
+      ...(x.resp!.cpf && cpfValido(x.resp!.cpf) ? { cpfResponsavel: x.resp!.cpf } : { numeroCnsResponsavel: x.resp!.cns! }),
+    }));
+    if (!familias.length) { pendencias.push(`${rot}: nenhuma família com responsável identificado por CNS/CPF`); continue; }
+    const ficha: FichaCadastroDomiciliar = {
+      uuid: `${randomUUID()}-${String(estab.cnes).slice(-4)}`, tpCdsOrigem: 3, fichaAtualizada: false, statusTermoRecusa: false, tipoDeImovel: TIPO_IMOVEL,
+      headerTransport: { profissionalCNS: u.cns, cboCodigo_2002: u.cbo, cnes: estab.cnes, dataAtendimento: agora.getTime(), codigoIbgeMunicipio: p.ibge },
+      enderecoLocalPermanencia: { nomeLogradouro: dom.logradouro, ...(dom.numero ? { numero: dom.numero } : { stSemNumero: true }), ...(dom.complemento ? { complemento: dom.complemento } : {}), bairro: dom.bairro, ...(dom.cep ? { cep: dom.cep } : {}), codigoIbgeMunicipio: p.ibge, numeroDneUf: p.ibge.slice(0, 2), tipoLogradouroNumeroDne: TIPO_LOGRADOURO_DNE },
+      familias,
+    };
+    const erros = validarFichaCadastroDomiciliar(ficha, agora.getTime());
+    if (erros.length) { pendencias.push(`${rot}: ${erros.join("; ")}`); continue; }
+    arquivos[nomeArquivoEsus(ficha.uuid)] = dadoTransporteCadastroDomiciliar(ficha, p.instalacao, p.numLote ?? 0, agora.getTime());
   }
   const fichas = Object.keys(arquivos).length;
   return { arquivo: fichas ? zipSync(arquivos) : null, fichas, pendencias };

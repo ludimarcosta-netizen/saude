@@ -12,7 +12,7 @@ const suf = String(Date.now()).slice(-6);
 
 describe("território: equipe, domicílio e família (PostgreSQL real)", () => {
   let m: { db: typeof import("@/db/client")["db"]; t: typeof import("@/server/territorio"); cid: typeof import("@/server/cidadao") };
-  let pessoas: string[] = [];
+  const pessoas: string[] = [];
   beforeAll(async () => {
     const { db } = await import("@/db/client");
     const schema = await import("@/db/schema");

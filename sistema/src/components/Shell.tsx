@@ -16,7 +16,7 @@ const itens = [
   { href: "/laboratorio", rotulo: "Laboratório" },
   { href: "/vigilancia", rotulo: "Vigilância" },
   { href: "/faturamento", rotulo: "Faturamento" },
-  { href: "/integracoes", rotulo: "Integrações MS" },
+  { href: "/integracoes", rotulo: "Integrações" },
 ];
 
 export async function Shell({ titulo, children }: { titulo: string; children: ReactNode }) {
@@ -24,7 +24,7 @@ export async function Shell({ titulo, children }: { titulo: string; children: Re
   return (
     <div className="min-h-dvh">
       <header className="sticky top-0 z-10 border-b border-hairline bg-white/70 backdrop-blur-xl">
-        <nav aria-label="Principal" className="mx-auto flex max-w-6xl items-center gap-1 overflow-x-auto px-4 py-2 [&>*]:shrink-0 [&>*]:whitespace-nowrap">
+        <nav aria-label="Principal" className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-1 gap-y-0.5 px-4 py-2 [&>*]:whitespace-nowrap">
           <span className="mr-3 text-[15px] font-semibold">Saúde Chapadão</span>
           {itens.map((i) => (
             <Link key={i.href} href={i.href} className="rounded-full px-3 py-1.5 text-[14px] text-muted transition-colors hover:bg-black/5 hover:text-ink">

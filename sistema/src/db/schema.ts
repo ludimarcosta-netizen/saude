@@ -679,3 +679,56 @@ export const pedidoDistribuicaoItem = pgTable(
   },
   (t) => [index("pedido_dist_item_pedido").on(t.pedidoId)],
 );
+
+// Território da atenção básica: equipes (INE), domicílios e famílias. Um cidadão pertence a no máximo uma família ativa.
+export const equipe = pgTable(
+  "equipe",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    estabelecimentoId: uuid("estabelecimento_id").notNull().references(() => estabelecimento.id),
+    ine: text("ine").notNull().unique(), // 10 dígitos
+    nome: text("nome").notNull(),
+    ativa: boolean("ativa").notNull().default(true),
+    ...auditoria,
+  },
+);
+
+export const domicilio = pgTable(
+  "domicilio",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    estabelecimentoId: uuid("estabelecimento_id").notNull().references(() => estabelecimento.id),
+    equipeId: uuid("equipe_id").references(() => equipe.id),
+    cep: text("cep"),
+    logradouro: text("logradouro"),
+    numero: text("numero"),
+    complemento: text("complemento"),
+    bairro: text("bairro"),
+    ...auditoria,
+  },
+  (t) => [index("domicilio_estab").on(t.estabelecimentoId)],
+);
+
+export const familia = pgTable(
+  "familia",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    domicilioId: uuid("domicilio_id").notNull().references(() => domicilio.id),
+    numero: text("numero"), // prontuário familiar
+    bolsaFamilia: boolean("bolsa_familia").notNull().default(false),
+    ativa: boolean("ativa").notNull().default(true),
+    ...auditoria,
+  },
+  (t) => [index("familia_domicilio").on(t.domicilioId)],
+);
+
+export const familiaMembro = pgTable(
+  "familia_membro",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    familiaId: uuid("familia_id").notNull().references(() => familia.id),
+    cidadaoId: uuid("cidadao_id").notNull().references(() => cidadao.id),
+    responsavel: boolean("responsavel").notNull().default(false),
+  },
+  (t) => [uniqueIndex("familia_membro_unico").on(t.familiaId, t.cidadaoId), uniqueIndex("familia_um_responsavel").on(t.familiaId).where(sql`responsavel`), index("familia_membro_cidadao").on(t.cidadaoId)],
+);

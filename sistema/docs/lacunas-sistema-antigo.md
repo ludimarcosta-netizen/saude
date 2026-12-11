@@ -22,4 +22,5 @@ Decisão de modelagem: cada rotina entra com tabela própria ligada a `atendimen
 
 ## Atualização: contato e endereço do cidadão
 - O cadastro novo não tinha telefone, e-mail nem endereço (exigidos no cadastro individual do e-SUS). Agora `cidadao` guarda telefone, e-mail, CEP, logradouro, número, complemento, bairro, município (IBGE) e UF; há tela de edição e validação de formato. 15,4 mil cidadãos com atendimento no último ano receberam esses dados do sistema antigo (`scripts/migrar-contatos.ts`, só campos vazios). Município (IBGE) e UF ficaram sem migrar: o antigo não os liga ao cidadão de forma direta.
-- Continua pendente: domicílio, família, equipe e microárea (8,3 mil domicílios, 8,3 mil famílias, 30 mil vínculos, 14 equipes, 29 microáreas).
+- Território: `equipe` (INE), `domicilio`, `familia` e `familia_membro` (tela `/territorio`, família na página do paciente). Migrados 12 equipes, 4,1 mil famílias e 12,3 mil membros; 245 famílias sem atendimento migrado ficaram de fora (o antigo não liga domicílio a unidade). Microárea não modelada (sem ligação clara no antigo).
+- Cadastros e fichas e-SUS de cadastro individual/domiciliar (envio) ainda não geradas.

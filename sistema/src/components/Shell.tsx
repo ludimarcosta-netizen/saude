@@ -17,6 +17,7 @@ const itens = [
   { href: "/cirurgia", rotulo: "Cirurgia" },
   { href: "/uti", rotulo: "UTI" },
   { href: "/laboratorio", rotulo: "Laboratório" },
+  { href: "/territorio", rotulo: "Território" },
   { href: "/vigilancia", rotulo: "Vigilância" },
   { href: "/faturamento", rotulo: "Faturamento" },
   { href: "/integracoes", rotulo: "Integrações" },

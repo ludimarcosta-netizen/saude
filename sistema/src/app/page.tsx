@@ -4,7 +4,7 @@ import { exigirSessao } from "@/server/auth";
 import { resumoInicio } from "@/server/painel-inicio";
 
 const grupos: { titulo: string; itens: [string, string, string][] }[] = [
-  { titulo: "Atenção básica", itens: [["Pacientes", "/pacientes", "Cadastro e busca fonética"], ["Agenda", "/agenda", "Horários e marcação de consultas"], ["Fila", "/fila", "Senhas e chamada de pacientes"], ["Vigilância", "/vigilancia", "Notificações e agravos"]] },
+  { titulo: "Atenção básica", itens: [["Pacientes", "/pacientes", "Cadastro e busca fonética"], ["Agenda", "/agenda", "Horários e marcação de consultas"], ["Fila", "/fila", "Senhas e chamada de pacientes"], ["Território", "/territorio", "Equipes, domicílios e famílias"], ["Vigilância", "/vigilancia", "Notificações e agravos"]] },
   { titulo: "Hospitalar", itens: [["Internação", "/internacao", "Leitos, internações e altas"], ["UTI", "/uti", "Leitos e acompanhamento intensivo"], ["Cirurgia", "/cirurgia", "Centro cirúrgico e agendamento"], ["Regulação", "/regulacao", "Solicitações e encaminhamentos"]] },
   { titulo: "Apoio e gestão", itens: [["Laboratório", "/laboratorio", "Exames e resultados"], ["Estoque", "/estoque", "Medicamentos, lotes e dispensação"], ["Faturamento", "/faturamento", "BPA, AIH e produção"], ["Integrações MS", "/integracoes", "RNDS, e-SUS, BNAFAR, SIGTAP"]] },
 ];

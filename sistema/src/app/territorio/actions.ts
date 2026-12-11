@@ -1,0 +1,35 @@
+"use server";
+import { and, inArray, isNull, or } from "drizzle-orm";
+import { revalidatePath } from "next/cache";
+import { db } from "@/db/client";
+import { cidadao } from "@/db/schema";
+import { limparDigitos } from "@/lib/domain/cpf";
+import { comoAtor, exigirSessao } from "@/server/auth";
+import { criarFamilia } from "@/server/territorio";
+import type { Estado } from "../pacientes/actions";
+
+function msg(e: unknown): string {
+  if (e && typeof e === "object" && "issues" in e) return (e as { issues: { message: string }[] }).issues.map((i) => i.message).join("; ");
+  return e instanceof Error ? e.message : "Erro inesperado";
+}
+
+/** Resolve uma lista de CPF/CNS (separados por vírgula, espaço ou quebra de linha) em ids de cidadão; exige um achado por documento. */
+async function resolver(docs: string[]): Promise<string[]> {
+  if (!docs.length) return [];
+  const rs = await db.select({ id: cidadao.id, cpf: cidadao.cpf, cns: cidadao.cns }).from(cidadao).where(and(isNull(cidadao.excluidoEm), or(inArray(cidadao.cpf, docs), inArray(cidadao.cns, docs))));
+  return docs.map((d) => { const c = rs.find((x) => x.cpf === d || x.cns === d); if (!c) throw new Error(`Cidadão não encontrado: ${d}`); return c.id; });
+}
+
+export async function novaFamilia(_: Estado, fd: FormData): Promise<Estado> {
+  const s = await exigirSessao();
+  try {
+    const docs = (v: FormDataEntryValue | null) => String(v ?? "").split(/[\s,;]+/).map(limparDigitos).filter(Boolean);
+    const [responsavelId] = await resolver(docs(fd.get("responsavel")).slice(0, 1));
+    if (!responsavelId) throw new Error("Informe o CPF ou CNS do responsável");
+    const membrosIds = await resolver(docs(fd.get("membros")));
+    const campo = (n: string) => String(fd.get(n) ?? "");
+    await criarFamilia(db, comoAtor(s), { responsavelId, membrosIds, numero: campo("numero") || undefined, bolsaFamilia: fd.get("bolsaFamilia") === "on", endereco: { cep: campo("cep"), logradouro: campo("logradouro"), numero: campo("numeroEnd"), complemento: campo("complemento"), bairro: campo("bairro") } } as never);
+    revalidatePath("/territorio");
+    return { ok: "Família cadastrada." };
+  } catch (e) { return { erro: msg(e) }; }
+}

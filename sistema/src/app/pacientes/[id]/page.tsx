@@ -8,6 +8,7 @@ import { exigir, pode } from "@/server/rbac";
 import { excluir } from "../actions";
 import { historico } from "@/server/prontuario";
 import { comoAtor } from "@/server/auth";
+import { familiaDoCidadao } from "@/server/territorio";
 import { prontoAtendimentoDoCidadao } from "@/server/pronto-atendimento";
 import { MOTIVOS_VISITA, visitasDoCidadao } from "@/server/visita";
 import { planosOdontoDoCidadao } from "@/server/odonto";
@@ -30,6 +31,7 @@ export default async function Paciente({ params }: { params: Promise<{ id: strin
     .where(and(eq(vacinacao.cidadaoId, id), isNull(vacinacao.excluidoEm)))
     .orderBy(desc(vacinacao.aplicadaEm));
   const medidas = pode(s.perfil, "prontuario:ler") ? await triagensDoCidadao(db, comoAtor(s), id) : null;
+  const familiaP = pode(s.perfil, "cidadao:ler") ? await familiaDoCidadao(db, comoAtor(s), id) : null;
   const pa = pode(s.perfil, "prontuario:ler") ? await prontoAtendimentoDoCidadao(db, comoAtor(s), id) : null;
   const visitas = pode(s.perfil, "prontuario:ler") ? await visitasDoCidadao(db, comoAtor(s), id) : null;
   const planos = pode(s.perfil, "prontuario:ler") ? await planosOdontoDoCidadao(db, comoAtor(s), id) : null;
@@ -44,6 +46,7 @@ export default async function Paciente({ params }: { params: Promise<{ id: strin
           <div><dt className="text-muted">CNS</dt><dd>{p.cns ?? "—"}</dd></div>
           <div><dt className="text-muted">CPF</dt><dd>{p.cpf ?? "—"}</dd></div>
           <div><dt className="text-muted">Telefone</dt><dd>{p.telefone ?? "—"}</dd></div>
+          {familiaP && <div className="sm:col-span-2"><dt className="text-muted">Família{familiaP.f.numero ? ` (prontuário ${familiaP.f.numero})` : ""}</dt><dd>{familiaP.membros.map((m) => m.id === p.id ? <b key={m.id}>{m.nome}</b> : <a key={m.id} href={`/pacientes/${m.id}`} className="text-accent">{m.nome}</a>).flatMap((x, i) => (i ? [", ", x] : [x]))}</dd></div>}
           <div><dt className="text-muted">Endereço</dt><dd>{[p.logradouro && `${p.logradouro}${p.numero ? `, ${p.numero}` : ""}`, p.complemento, p.bairro, p.cep].filter(Boolean).join(" · ") || "—"}</dd></div>
         </dl>
         {pode(s.perfil, "cidadao:escrever") && (

@@ -36,7 +36,7 @@ export default async function Esus({ searchParams }: { searchParams: Promise<{ d
       {resumo && resumo.pendencias.length > 0 && (
         <Card><h2 className="mb-3 text-[17px] font-semibold">Pendências ({resumo.pendencias.length})</h2>
           <ul className="divide-y divide-hairline text-[14px]">{resumo.pendencias.slice(0, 100).map((p) => <li key={p} className="py-2">{p}</li>)}</ul></Card>)}
-      <p className="mt-6 text-[13px] text-muted">Importe o arquivo no PEC e-SUS APS (5.6.2 ou superior). Ainda não validado por um PEC real.</p>
+      <p className="mt-6 text-[13px] text-muted">Importe o arquivo no PEC e-SUS APS (5.6.2 ou superior). Fichas aceitas no PEC 5.6.8 de treinamento; ainda não enviadas ao PEC oficial do município.</p>
     </Shell>
   );
 }

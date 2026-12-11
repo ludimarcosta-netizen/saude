@@ -35,7 +35,7 @@ export default async function Faturamento({ searchParams }: { searchParams: Prom
           <h2 className="mb-3 text-[17px] font-semibold">Atendimentos fora do arquivo ({r.problemas.length})</h2>
           <ul className="divide-y divide-hairline text-[14px]">{r.problemas.map((p) => <li key={p.atendimentoId} className="py-2"><span className="text-muted">{p.atendimentoId.slice(0, 8)}</span> · {p.motivo}</li>)}</ul>
         </Card>)}
-      <p className="mt-6 text-[13px] text-muted">Formato conforme o layout oficial do BPA (DATASUS). Ainda não validado por importação no BPA Magnético.</p>
+      <p className="mt-6 text-[13px] text-muted">Formato conforme o layout oficial do BPA (DATASUS). BPA-C e BPA-I foram aceitos na importação do BPA Magnético 05.01 (arquivos de teste).</p>
     </Shell>
   );
 }

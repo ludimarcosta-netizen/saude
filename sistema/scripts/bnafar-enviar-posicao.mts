@@ -1,5 +1,5 @@
 // Envia a posição de estoque de uma unidade ao SI-BNAFAR. Uso:
-//   npx tsx scripts/bnafar-enviar-posicao.mts <cnes> [homologacao|producao] [--max N] [--enviar]
+//   npx tsx scripts/bnafar-enviar-posicao.mts <cnes> [homologacao|producao] [--pular N] [--max N] [--enviar]
 // Sem --enviar só valida e mostra o resumo. Credencial: ~/.bnafar-token (homologação) ou
 // ~/.bnafar-prd-token (produção), 2 linhas: usuário e senha. Nunca imprime a senha.
 
@@ -16,8 +16,9 @@ import { montarPosicao, type ItemPosicao } from "../src/lib/integracoes/bnafar/p
 const [cnes, ambArg = "homologacao"] = process.argv.slice(2).filter((a) => !a.startsWith("--"));
 const amb = ambArg as Ambiente;
 const max = Number(process.argv[process.argv.indexOf("--max") + 1]) || Infinity;
+const pular = process.argv.includes("--pular") ? Number(process.argv[process.argv.indexOf("--pular") + 1]) || 0 : 0; // pula os N primeiros já enviados (evita duplicar)
 const ibge = process.env.ESUS_IBGE ?? "520547";
-if (!cnes || !["homologacao", "producao"].includes(amb)) throw new Error("uso: <cnes> [homologacao|producao] [--max N] [--enviar]");
+if (!cnes || !["homologacao", "producao"].includes(amb)) throw new Error("uso: <cnes> [homologacao|producao] [--pular N] [--max N] [--enviar]");
 
 const [est] = await db.select().from(estabelecimento).where(eq(estabelecimento.cnes, cnes));
 if (!est) throw new Error(`CNES ${cnes} não cadastrado`);
@@ -35,7 +36,7 @@ for (const l of linhas) {
   if (!l.cnpj || !/^\d{14}$/.test(l.cnpj)) { semCnpj++; continue; }
   validos.push({ catmat: l.catmat, tipoProduto: l.tipo, lote: l.lote, validade: String(l.validade), cnpjFabricante: l.cnpj, quantidade: l.qtd });
 }
-const itens = validos.slice(0, max);
+const itens = validos.slice(pular, pular + max);
 const ontem = new Date(Date.now() - 864e5).toISOString().slice(0, 10);
 // O BNAFAR aceita de 1 a 100 itens por envio (MSG45): envia em lotes de 100.
 const LOTE = 100;

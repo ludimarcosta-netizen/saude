@@ -1,6 +1,6 @@
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { notFound } from "next/navigation";
-import { Card, Shell } from "@/components/Shell";
+import { Acao, Card, Shell } from "@/components/Shell";
 import { db } from "@/db/client";
 import { cidadao, envioIntegracao, vacinacao } from "@/db/schema";
 import { exigirSessao } from "@/server/auth";
@@ -156,7 +156,7 @@ export default async function Paciente({ params }: { params: Promise<{ id: strin
                 </li>))}
             </ul>)}
         </Card>)}
-      {pode(s.perfil, "prontuario:escrever") && (<Card className="mb-6"><h2 className="mb-4 text-[21px] font-semibold">Novo atendimento</h2><FormAtendimento cidadaoId={p.id} /></Card>)}
+      {pode(s.perfil, "prontuario:escrever") && (<Acao titulo="Novo atendimento" aberto><FormAtendimento cidadaoId={p.id} /></Acao>)}
       {anexos && (
         <Card className="mb-6">
           <h2 className="mb-3 text-[21px] font-semibold">Documentos anexados</h2>
@@ -170,13 +170,13 @@ export default async function Paciente({ params }: { params: Promise<{ id: strin
             </ul>)}
           {pode(s.perfil, "prontuario:escrever") && <div className="mt-4"><FormAnexo cidadaoId={p.id} /></div>}
         </Card>)}
-      {pode(s.perfil, "prontuario:escrever") && (<Card className="mb-6"><h2 className="mb-4 text-[21px] font-semibold">Registrar medidas</h2><FormTriagem cidadaoId={p.id} /></Card>)}
-      {pode(s.perfil, "evolucao:escrever") && (<Card className="mb-6"><h2 className="mb-4 text-[21px] font-semibold">Registro de enfermagem</h2><FormRegistroEnfermagem cidadaoId={p.id} /></Card>)}
-      {pode(s.perfil, "prontuario:escrever") && (<Card className="mb-6"><h2 className="mb-4 text-[21px] font-semibold">Prescrever medicação (pronto-atendimento)</h2><FormMedicacao cidadaoId={p.id} /></Card>)}
-      {pode(s.perfil, "prontuario:escrever") && (<Card className="mb-6"><h2 className="mb-4 text-[21px] font-semibold">Registrar visita domiciliar</h2><FormVisita cidadaoId={p.id} motivos={Object.entries(MOTIVOS_VISITA)} /></Card>)}
-      {pode(s.perfil, "prontuario:escrever") && (<Card className="mb-6"><h2 className="mb-4 text-[21px] font-semibold">Plano de tratamento odontológico</h2><FormPlanoOdonto cidadaoId={p.id} /></Card>)}
-      {pode(s.perfil, "prontuario:escrever") && (<Card className="mb-6"><h2 className="mb-4 text-[21px] font-semibold">Nova receita</h2><FormReceita cidadaoId={p.id} /></Card>)}
-      {pode(s.perfil, "vacina:registrar") && (<Card><h2 className="mb-4 text-[21px] font-semibold">Registrar dose</h2><FormVacina cidadaoId={p.id} /></Card>)}
+      {pode(s.perfil, "prontuario:escrever") && (<Acao titulo="Registrar medidas"><FormTriagem cidadaoId={p.id} /></Acao>)}
+      {pode(s.perfil, "evolucao:escrever") && (<Acao titulo="Registro de enfermagem"><FormRegistroEnfermagem cidadaoId={p.id} /></Acao>)}
+      {pode(s.perfil, "prontuario:escrever") && (<Acao titulo="Prescrever medicação (pronto-atendimento)"><FormMedicacao cidadaoId={p.id} /></Acao>)}
+      {pode(s.perfil, "prontuario:escrever") && (<Acao titulo="Registrar visita domiciliar"><FormVisita cidadaoId={p.id} motivos={Object.entries(MOTIVOS_VISITA)} /></Acao>)}
+      {pode(s.perfil, "prontuario:escrever") && (<Acao titulo="Plano de tratamento odontológico"><FormPlanoOdonto cidadaoId={p.id} /></Acao>)}
+      {pode(s.perfil, "prontuario:escrever") && (<Acao titulo="Nova receita"><FormReceita cidadaoId={p.id} /></Acao>)}
+      {pode(s.perfil, "vacina:registrar") && (<Acao titulo="Registrar dose" className=""><FormVacina cidadaoId={p.id} /></Acao>)}
     </Shell>
   );
 }

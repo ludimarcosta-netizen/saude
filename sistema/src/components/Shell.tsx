@@ -56,3 +56,16 @@ export async function Shell({ titulo, children }: { titulo: string; children: Re
 export function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
   return <section className={`rounded-card bg-card p-5 shadow-[0_1px_2px_rgba(0,0,0,.04)] ${className}`}>{children}</section>;
 }
+
+/** Cartão recolhível para formulários de lançamento: a página fica curta e cada ação abre quando é preciso. */
+export function Acao({ titulo, children, aberto = false, className = "mb-6" }: { titulo: string; children: ReactNode; aberto?: boolean; className?: string }) {
+  return (
+    <details open={aberto} className={`group rounded-card bg-card p-5 shadow-[0_1px_2px_rgba(0,0,0,.04)] ${className}`}>
+      <summary className="flex cursor-pointer list-none items-center justify-between text-[21px] font-semibold [&::-webkit-details-marker]:hidden">
+        {titulo}<span aria-hidden className="text-[15px] font-normal text-muted transition group-open:rotate-90">›</span>
+      </summary>
+      <div className="mt-4">{children}</div>
+    </details>
+  );
+}
+

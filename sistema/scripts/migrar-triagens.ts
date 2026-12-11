@@ -1,5 +1,6 @@
 // Importa triagens/sinais vitais do último ano (JSONL extraído do sistema antigo fora do repositório: tb_triagem_enfermagem).
 // Valores fora da faixa plausível (a mesma da tela) são descartados campo a campo; a triagem sem nenhuma medida válida é ignorada.
+// Serve também para a antropometria avulsa (tb_antropometria: só peso e altura): medida com o mesmo peso, no mesmo dia e do mesmo cidadão de uma triagem já existente é tratada como duplicata.
 // Altura < 3 é tratada como metros. Idempotente por (cidadão, unidade, instante da medida). Uso: DATABASE_URL=<banco> npx tsx scripts/migrar-triagens.ts <arquivo.jsonl>
 import { readFileSync } from "node:fs";
 import { db, pool } from "../src/db/client";
@@ -19,6 +20,7 @@ async function main() {
   for (const e of await db.select({ id: estabelecimento.id, cnes: estabelecimento.cnes }).from(estabelecimento)) porCnes.set(e.cnes, e.id);
   const existentes = new Set((await db.select({ c: triagem.cidadaoId, e: triagem.estabelecimentoId, t: triagem.medidaEm }).from(triagem)).map((x) => `${x.c}|${x.e}|${x.t.getTime()}`));
 
+  const diaPeso = new Set((await db.select({ c: triagem.cidadaoId, t: triagem.medidaEm, p: triagem.pesoKg }).from(triagem)).filter((x) => x.p).map((x) => `${x.c}|${new Date(x.t.getTime() - 3 * 3600000).toISOString().slice(0, 10)}|${Number(x.p).toFixed(1)}`));
   const r = { lidos: linhas.length, importados: 0, jaExistiam: 0, semPaciente: 0, semProfissional: 0, semUnidade: 0, semMedida: 0 };
   const lote: (typeof triagem.$inferInsert)[] = [];
   for (const l of linhas) {
@@ -36,7 +38,9 @@ async function main() {
     const medidaEm = new Date(`${l.data}T${(l.hora ?? "00:00:00").slice(0, 8)}-03:00`);
     const chave = `${cid}|${eid}|${medidaEm.getTime()}`;
     if (existentes.has(chave)) { r.jaExistiam++; continue; }
+    if (m.pesoKg && diaPeso.has(`${cid}|${l.data}|${Number(m.pesoKg).toFixed(1)}`)) { r.jaExistiam++; continue; }
     existentes.add(chave);
+    if (m.pesoKg) diaPeso.add(`${cid}|${l.data}|${Number(m.pesoKg).toFixed(1)}`);
     lote.push({ cidadaoId: cid, profissionalId: pid, estabelecimentoId: eid, medidaEm, ...m, observacao: l.obs?.trim().slice(0, 1000) || null });
     r.importados++;
   }

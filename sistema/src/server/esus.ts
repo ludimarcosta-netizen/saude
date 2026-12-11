@@ -35,6 +35,8 @@ export async function gerarLoteAtendimentoIndividual(db: Db, ator: Ator, p: { de
     const rot = `Atendimento ${a.id.slice(0, 8)}`;
     if (!u.cns || !cnsValido(u.cns)) { pendencias.push(`${rot}: profissional ${u.login} sem CNS válido`); continue; }
     if (!u.cbo || !/^\d{6}$/.test(u.cbo)) { pendencias.push(`${rot}: profissional ${u.login} sem CBO`); continue; }
+    // O PEC recusa CBO de cirurgião-dentista (2232xx) na ficha de Atendimento Individual: odontologia usa a ficha própria.
+    if (u.cbo.startsWith("2232")) { pendencias.push(`${rot}: atendimento odontológico (CBO ${u.cbo}) exige a ficha de Atendimento Odontológico, ainda não gerada`); continue; }
     if (!a.cid10) { pendencias.push(`${rot}: sem CID-10 (o PEC exige ao menos um problema/condição)`); continue; }
     // Regra do PEC: com CPF válido identifica-se pelo CPF; o CNS só vale para quem não tem CPF.
     const usaCpf = !!c.cpf && cpfValido(c.cpf);

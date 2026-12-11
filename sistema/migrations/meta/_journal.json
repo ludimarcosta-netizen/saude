@@ -218,6 +218,13 @@
       "when": 1797021433787,
       "tag": "0030_careful_thing",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1797024041862,
+      "tag": "0031_domicilio_cadastro",
+      "breakpoints": true
     }
   ]
 }

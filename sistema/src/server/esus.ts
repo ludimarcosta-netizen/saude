@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, between, eq, isNull } from "drizzle-orm";
+import { and, between, eq, inArray, isNull } from "drizzle-orm";
 import { zipSync } from "fflate";
 import type { Db } from "@/db/client";
 import { atendimento, atendimentoDiagnostico, cidadao, domicilio, visitaDomiciliar, estabelecimento, familia, familiaMembro, triagem, usuario } from "@/db/schema";
@@ -225,7 +225,8 @@ export async function gerarLoteCadastroDomiciliar(db: Db, ator: Ator, p: { profi
   const arquivos: Record<string, Uint8Array> = {};
   for (const { dom, fams } of porDom.values()) {
     const rot = `Domicílio ${dom.id.slice(0, 8)}`;
-    if (!TIPO_IMOVEL || !LOCALIZACAO_PADRAO || !SITUACAO_MORADIA_PADRAO) { pendencias.push(`${rot}: tipo de imóvel, localização e situação de moradia não coletados (defina ESUS_TIPO_IMOVEL, ESUS_LOCALIZACAO_PADRAO e ESUS_SITUACAO_MORADIA_PADRAO para teste)`); continue; }
+    const tipoImovel = dom.tipoImovel ?? TIPO_IMOVEL, localizacao = dom.localizacao ?? LOCALIZACAO_PADRAO, situacaoMoradia = dom.situacaoMoradia ?? SITUACAO_MORADIA_PADRAO;
+    if (!tipoImovel || !localizacao || !situacaoMoradia) { pendencias.push(`${rot}: tipo de imóvel, localização e situação de moradia não coletados (defina ESUS_TIPO_IMOVEL, ESUS_LOCALIZACAO_PADRAO e ESUS_SITUACAO_MORADIA_PADRAO para teste)`); continue; }
     const ufDne = UF_DNE[p.ibge.slice(0, 2)];
     if (!ufDne) { pendencias.push(`${rot}: UF do município sem código DNE`); continue; }
     // Endereço do domicílio; se faltar, usa o do responsável familiar (cadastro do cidadão), que é onde a família reside.
@@ -242,7 +243,7 @@ export async function gerarLoteCadastroDomiciliar(db: Db, ator: Ator, p: { profi
     if (!familias.length) { pendencias.push(`${rot}: nenhuma família com responsável identificado por CNS/CPF`); continue; }
     const uuidFicha = `${randomUUID()}-${String(estab.cnes).slice(-4)}`;
     const ficha: FichaCadastroDomiciliar = {
-      uuid: uuidFicha, uuidFichaOriginadora: uuidFicha, tpCdsOrigem: 3, fichaAtualizada: false, statusTermoRecusa: false, tipoDeImovel: TIPO_IMOVEL, tipoEndereco: TIPO_ENDERECO_LOGRADOURO, condicaoMoradia: { localizacao: LOCALIZACAO_PADRAO, situacaoMoradiaPosseTerra: SITUACAO_MORADIA_PADRAO },
+      uuid: uuidFicha, uuidFichaOriginadora: uuidFicha, tpCdsOrigem: 3, fichaAtualizada: false, statusTermoRecusa: false, tipoDeImovel: tipoImovel, tipoEndereco: TIPO_ENDERECO_LOGRADOURO, condicaoMoradia: { localizacao, situacaoMoradiaPosseTerra: situacaoMoradia },
       headerTransport: { profissionalCNS: u.cns, cboCodigo_2002: u.cbo, cnes: estab.cnes, dataAtendimento: agora.getTime(), codigoIbgeMunicipio: p.ibge },
       enderecoLocalPermanencia: { nomeLogradouro: tipoLog.nome, ...(numero ? { numero } : { stSemNumero: true }), ...(complemento ? { complemento } : {}), bairro, ...(cep ? { cep } : {}), codigoIbgeMunicipio: p.ibge, numeroDneUf: ufDne, tipoLogradouroNumeroDne: tipoLog.dne },
       familias,
@@ -268,20 +269,26 @@ export async function gerarLoteVisitaDomiciliar(db: Db, ator: Ator, p: { de: str
     .where(and(eq(visitaDomiciliar.estabelecimentoId, ator.estabelecimentoId), isNull(visitaDomiciliar.excluidoEm), between(visitaDomiciliar.dataVisita, p.de, p.ate)));
   const pendencias: string[] = [];
   const grupos = new Map<string, { u: typeof usuario.$inferSelect; dia: string; itens: VisitaChild[] }>();
+  // Microárea e tipo de imóvel reais do domicílio da família do cidadão (o valor padrão de teste só cobre quem não tem).
+  const doms = linhas.length ? await db.select({ cid: familiaMembro.cidadaoId, microarea: domicilio.microarea, tipoImovel: domicilio.tipoImovel }).from(familiaMembro)
+    .innerJoin(familia, eq(familia.id, familiaMembro.familiaId)).innerJoin(domicilio, eq(domicilio.id, familia.domicilioId))
+    .where(and(inArray(familiaMembro.cidadaoId, [...new Set(linhas.map((l) => l.c.id))]), eq(familia.ativa, true), isNull(familia.excluidoEm))) : [];
+  const domDe = new Map(doms.map((d) => [d.cid, d]));
   for (const { v, c, u } of linhas) {
     const rot = `Visita ${v.id.slice(0, 8)}`;
     if (!u.cns || !cnsValido(u.cns) || !u.cbo || !/^\d{6}$/.test(u.cbo)) { pendencias.push(`${rot}: profissional ${u.login} sem CNS válido ou CBO`); continue; }
     // O PEC de treinamento recusou CBOs de técnico de enfermagem (3222xx) e médicos específicos na ficha de visita; aceitou agentes comunitários/de endemias (5151xx).
     if (!u.cbo.startsWith("5151")) { pendencias.push(`${rot}: CBO ${u.cbo} não aceito na visita domiciliar (aceitos nos testes: 5151xx)`); continue; }
     if (!v.turno) { pendencias.push(`${rot}: sem turno`); continue; }
-    if (!MICROAREA_PADRAO || !TIPO_IMOVEL) { pendencias.push(`${rot}: microárea e tipo de imóvel não coletados (defina ESUS_MICROAREA_PADRAO e ESUS_TIPO_IMOVEL para teste)`); continue; }
+    const microArea = domDe.get(c.id)?.microarea || MICROAREA_PADRAO, tipoImovelVisita = domDe.get(c.id)?.tipoImovel || TIPO_IMOVEL;
+    if (!microArea || !tipoImovelVisita) { pendencias.push(`${rot}: microárea e tipo de imóvel não coletados (defina ESUS_MICROAREA_PADRAO e ESUS_TIPO_IMOVEL para teste)`); continue; }
     const motivos = [...new Set(v.motivos.map((m) => MOTIVO_VISITA_LEDI[m]).filter((x): x is number => !!x))];
     if (v.desfecho === 1 && !motivos.length) { pendencias.push(`${rot}: motivos sem código LEDI`); continue; }
     const usaCpf = !!c.cpf && cpfValido(c.cpf);
     if (!usaCpf && !(c.cns && cnsValido(c.cns))) { pendencias.push(`${rot}: paciente sem CNS/CPF válido`); continue; }
     if (!usaCpf && !JUSTIFICATIVA_SEM_CPF) { pendencias.push(`${rot}: paciente sem CPF; defina ESUS_JUSTIFICATIVA_SEM_CPF`); continue; }
     const g = grupos.get(`${u.id}|${v.dataVisita}`) ?? { u, dia: v.dataVisita, itens: [] };
-    g.itens.push({ turno: v.turno, numProntuario: c.id.slice(0, 8), dtNascimento: Date.parse(`${c.nascimento}T12:00:00Z`), sexo: SEXO[c.sexo] ?? 4, motivosVisita: v.desfecho === 1 ? motivos : [], desfecho: v.desfecho, microArea: MICROAREA_PADRAO, stForaArea: false, tipoDeImovel: TIPO_IMOVEL,
+    g.itens.push({ turno: v.turno, numProntuario: c.id.slice(0, 8), dtNascimento: Date.parse(`${c.nascimento}T12:00:00Z`), sexo: SEXO[c.sexo] ?? 4, motivosVisita: v.desfecho === 1 ? motivos : [], desfecho: v.desfecho, microArea, stForaArea: false, tipoDeImovel: tipoImovelVisita,
       ...(usaCpf ? { cpfCidadao: c.cpf!, stCidadaoNaoPossuiCpf: false } : { cnsCidadao: c.cns!, stCidadaoNaoPossuiCpf: true, justificativaCidadaoNaoPossuiCpf: JUSTIFICATIVA_SEM_CPF }) });
     grupos.set(`${u.id}|${v.dataVisita}`, g);
   }

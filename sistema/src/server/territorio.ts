@@ -22,6 +22,10 @@ const novaFamiliaSchema = z.object({
   bolsaFamilia: z.coerce.boolean().default(false),
   equipeId: z.uuid().optional(),
   endereco: contatoSchema.pick({ cep: true, logradouro: true, numero: true, complemento: true, bairro: true }),
+  microarea: z.preprocess((v) => (v === "" ? undefined : v), z.string().regex(/^\d{2}$/, "Microárea com 2 dígitos").optional()),
+  tipoImovel: z.preprocess((v) => (v === "" ? undefined : v), z.coerce.number().int().min(1).max(99).optional()),
+  localizacao: z.preprocess((v) => (v === "" ? undefined : v), z.coerce.number().int().refine((n) => [83, 84, 205].includes(n), "Localização inválida").optional()),
+  situacaoMoradia: z.preprocess((v) => (v === "" ? undefined : v), z.coerce.number().int().refine((n) => (n >= 75 && n <= 82) || n === 204, "Situação de moradia inválida").optional()),
 });
 
 /** Cria domicílio + família com o responsável e os demais membros. Cidadão já em outra família ativa é recusado. */
@@ -34,7 +38,7 @@ export async function criarFamilia(db: Db, ator: Ator, entrada: z.input<typeof n
     if (cs.length !== ids.length || cs.some((c) => !c.ativo)) throw new Error("Cidadão inativo ou inexistente");
     const ja = await tx.select({ id: familiaMembro.cidadaoId }).from(familiaMembro).innerJoin(familia, eq(familia.id, familiaMembro.familiaId)).where(and(inArray(familiaMembro.cidadaoId, ids), eq(familia.ativa, true), isNull(familia.excluidoEm)));
     if (ja.length) throw new Error("Há cidadão que já pertence a uma família ativa");
-    const [dom] = await tx.insert(domicilio).values({ estabelecimentoId: ator.estabelecimentoId, equipeId: d.equipeId, ...d.endereco }).returning();
+    const [dom] = await tx.insert(domicilio).values({ estabelecimentoId: ator.estabelecimentoId, equipeId: d.equipeId, ...d.endereco, microarea: d.microarea, tipoImovel: d.tipoImovel, localizacao: d.localizacao, situacaoMoradia: d.situacaoMoradia }).returning();
     const [f] = await tx.insert(familia).values({ domicilioId: dom.id, numero: d.numero || null, bolsaFamilia: d.bolsaFamilia }).returning();
     await tx.insert(familiaMembro).values(ids.map((cidadaoId) => ({ familiaId: f.id, cidadaoId, responsavel: cidadaoId === d.responsavelId })));
     await tx.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "familia", entidadeId: f.id, acao: "INCLUSAO", depois: { id: f.id, domicilioId: dom.id, membros: ids.length } });

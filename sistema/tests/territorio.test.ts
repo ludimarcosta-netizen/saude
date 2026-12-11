@@ -24,6 +24,14 @@ describe("território: equipe, domicílio e família (PostgreSQL real)", () => {
   });
   afterAll(async () => { (await import("@/db/client")).pool.end(); });
 
+  it("guarda microárea, tipo de imóvel, localização e situação de moradia do domicílio", async () => {
+    const f = await m.t.criarFamilia(m.db, ator, { responsavelId: pessoas[3], endereco: { logradouro: "Rua Y" }, microarea: "03", tipoImovel: "1", localizacao: "84", situacaoMoradia: "77" } as never);
+    const v = await m.t.familiaDoCidadao(m.db, ator, pessoas[3]);
+    expect(v?.f.id).toBe(f.id);
+    expect(v?.dom).toMatchObject({ microarea: "03", tipoImovel: 1, localizacao: 84, situacaoMoradia: 77 });
+    await m.db.update((await import("@/db/schema")).familia).set({ ativa: false }).where(eq((await import("@/db/schema")).familia.id, f.id));
+  });
+
   it("cria família com responsável e membros e consulta pelo cidadão", async () => {
     const f = await m.t.criarFamilia(m.db, ator, { responsavelId: pessoas[0], membrosIds: [pessoas[1], pessoas[2]], bolsaFamilia: true, endereco: { logradouro: "Rua X", numero: "5", cep: "75.828-000" } } as never);
     const v = await m.t.familiaDoCidadao(m.db, ator, pessoas[1]);
@@ -34,6 +42,8 @@ describe("território: equipe, domicílio e família (PostgreSQL real)", () => {
     expect((await m.t.familiasDaUnidade(m.db, ator)).some((x) => x.id === f.id && x.membros === 3)).toBe(true);
   });
   it("recusa cidadão já em outra família ativa, cidadão inexistente e perfil sem permissão", async () => {
+    await expect(m.t.criarFamilia(m.db, ator, { responsavelId: pessoas[3], endereco: {}, microarea: "1" } as never)).rejects.toThrow(/Microárea/);
+    await expect(m.t.criarFamilia(m.db, ator, { responsavelId: pessoas[3], endereco: {}, localizacao: "99" } as never)).rejects.toThrow(/Localização/);
     await expect(m.t.criarFamilia(m.db, ator, { responsavelId: pessoas[3], membrosIds: [pessoas[0]], endereco: {} } as never)).rejects.toThrow(/já pertence/);
     await expect(m.t.criarFamilia(m.db, ator, { responsavelId: "00000000-0000-4000-8000-000000000000", endereco: {} } as never)).rejects.toThrow(/inexistente/);
     await expect(m.t.criarFamilia(m.db, { ...ator, perfil: "RECEPCAO" as never }, { responsavelId: pessoas[3], endereco: {} } as never)).resolves.toBeTruthy(); // recepção cadastra cidadão: pode formar família

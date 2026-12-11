@@ -726,6 +726,10 @@ export const domicilio = pgTable(
     numero: text("numero"),
     complemento: text("complemento"),
     bairro: text("bairro"),
+    microarea: text("microarea"), // 2 dígitos (00 = fora de área)
+    tipoImovel: integer("tipo_imovel"), // código LEDI (tb_tipo_imovel)
+    localizacao: integer("localizacao"), // id tb_tipo_localizacao do PEC: 83 urbana, 84 rural, 205 periurbana
+    situacaoMoradia: integer("situacao_moradia"), // id tb_tipo_situacao_moradia do PEC (75–82, 204)
     ...auditoria,
   },
   (t) => [index("domicilio_estab").on(t.estabelecimentoId)],

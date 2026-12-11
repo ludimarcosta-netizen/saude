@@ -28,7 +28,7 @@ export async function novaFamilia(_: Estado, fd: FormData): Promise<Estado> {
     if (!responsavelId) throw new Error("Informe o CPF ou CNS do responsável");
     const membrosIds = await resolver(docs(fd.get("membros")));
     const campo = (n: string) => String(fd.get(n) ?? "");
-    await criarFamilia(db, comoAtor(s), { responsavelId, membrosIds, numero: campo("numero") || undefined, bolsaFamilia: fd.get("bolsaFamilia") === "on", endereco: { cep: campo("cep"), logradouro: campo("logradouro"), numero: campo("numeroEnd"), complemento: campo("complemento"), bairro: campo("bairro") } } as never);
+    await criarFamilia(db, comoAtor(s), { responsavelId, membrosIds, numero: campo("numero") || undefined, bolsaFamilia: fd.get("bolsaFamilia") === "on", endereco: { cep: campo("cep"), logradouro: campo("logradouro"), numero: campo("numeroEnd"), complemento: campo("complemento"), bairro: campo("bairro") }, microarea: campo("microarea"), tipoImovel: campo("tipoImovel"), localizacao: campo("localizacao"), situacaoMoradia: campo("situacaoMoradia") } as never);
     revalidatePath("/territorio");
     return { ok: "Família cadastrada." };
   } catch (e) { return { erro: msg(e) }; }

@@ -7,6 +7,9 @@ const campo = "mt-1 w-full rounded-xl bg-black/[.06] px-3 py-2 text-[15px] text-
 const rot = "block text-[13px] text-muted";
 const btn = "rounded-full bg-accent px-5 py-2.5 text-[14px] text-white disabled:opacity-60";
 
+const TIPOS_IMOVEL: [number, string][] = [[1, "Domicílio"], [2, "Comércio"], [3, "Terreno baldio"], [4, "Ponto estratégico"], [5, "Escola"], [6, "Creche"], [7, "Abrigo"], [8, "Instituição de longa permanência"], [9, "Unidade prisional"], [10, "Unidade de medida socioeducativa"], [11, "Delegacia"], [12, "Estabelecimento religioso"], [99, "Outros"]];
+const MORADIA: [number, string][] = [[75, "Próprio"], [76, "Financiado"], [77, "Alugado"], [78, "Arrendado"], [79, "Cedido"], [80, "Ocupação"], [81, "Situação de rua"], [82, "Outra"], [204, "Temporária"]];
+
 export function FormFamilia() {
   const [e, a, p] = useActionState<Estado, FormData>(novaFamilia, {});
   return (
@@ -19,6 +22,10 @@ export function FormFamilia() {
       <label className={rot}>Complemento<input name="complemento" className={campo} /></label>
       <label className={rot}>Bairro<input name="bairro" className={campo} /></label>
       <label className={rot}>CEP<input name="cep" inputMode="numeric" className={campo} /></label>
+      <label className={rot}>Microárea<input name="microarea" inputMode="numeric" maxLength={2} placeholder="01" className={campo} /></label>
+      <label className={rot}>Tipo de imóvel<select name="tipoImovel" defaultValue="1" className={campo}>{TIPOS_IMOVEL.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select></label>
+      <label className={rot}>Localização<select name="localizacao" defaultValue="83" className={campo}><option value="83">Urbana</option><option value="84">Rural</option><option value="205">Periurbana</option></select></label>
+      <label className={rot}>Situação de moradia<select name="situacaoMoradia" defaultValue="" className={campo}><option value="">Não informada</option>{MORADIA.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select></label>
       <label className="flex items-center gap-2 pt-5 text-[15px]"><input type="checkbox" name="bolsaFamilia" />Beneficiária do Bolsa Família</label>
       <div className="sm:col-span-2 space-y-2">{e.erro && <p role="alert" className="text-[13px] text-bad">{e.erro}</p>}{e.ok && <p role="status" className="text-[13px] text-ok">{e.ok}</p>}<button disabled={p} className={btn}>Cadastrar família</button></div>
     </form>

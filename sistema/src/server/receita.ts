@@ -1,7 +1,7 @@
-import { and, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
-import { atendimento, auditLog, cidadao, receita, receitaItem } from "@/db/schema";
+import { atendimento, auditLog, cidadao, produto, receita, receitaItem } from "@/db/schema";
 import type { Ator } from "./cidadao";
 import { exigir } from "./rbac";
 
@@ -29,10 +29,20 @@ export async function emitirReceita(db: Db, ator: Ator, entrada: z.input<typeof 
     const [a] = await db.select({ c: atendimento.cidadaoId }).from(atendimento).where(eq(atendimento.id, d.atendimentoId));
     if (a?.c !== d.cidadaoId) throw new Error("Atendimento não pertence ao cidadão");
   }
+  const itens = await Promise.all(d.itens.map(async (i) => {
+    if (i.produtoId) {
+      const [p] = await db.select({ id: produto.id }).from(produto).where(and(eq(produto.id, i.produtoId), eq(produto.ativo, true), isNull(produto.excluidoEm)));
+      if (!p) throw new Error(`Produto de "${i.medicamento}" não existe ou está inativo`);
+      return i;
+    }
+    // sem produto informado: liga ao estoque só se o nome bater exatamente (sem diferenciar maiúsculas); senão fica texto livre
+    const [p] = await db.select({ id: produto.id }).from(produto).where(and(sql`lower(${produto.nome}) = lower(${i.medicamento})`, eq(produto.ativo, true), isNull(produto.excluidoEm))).limit(1);
+    return p ? { ...i, produtoId: p.id } : i;
+  }));
   return db.transaction(async (tx) => {
     const [r] = await tx.insert(receita).values({ cidadaoId: d.cidadaoId, atendimentoId: d.atendimentoId, validadeDias: d.validadeDias, usoContinuo: d.usoContinuo, profissionalId: ator.usuarioId, estabelecimentoId: ator.estabelecimentoId, emitidaEm: new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10) }).returning();
-    await tx.insert(receitaItem).values(d.itens.map((i) => ({ ...i, receitaId: r.id })));
-    await tx.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "receita", entidadeId: r.id, acao: "INCLUSAO", depois: { id: r.id, cidadaoId: d.cidadaoId, itens: d.itens.length } });
+    await tx.insert(receitaItem).values(itens.map((i) => ({ ...i, receitaId: r.id })));
+    await tx.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "receita", entidadeId: r.id, acao: "INCLUSAO", depois: { id: r.id, cidadaoId: d.cidadaoId, itens: itens.length, vinculadosAoEstoque: itens.filter((i) => i.produtoId).length } });
     return r;
   });
 }
@@ -42,4 +52,11 @@ export async function receitasDoCidadao(db: Db, ator: Ator, cidadaoId: string) {
   const rs = await db.select().from(receita).where(and(eq(receita.cidadaoId, cidadaoId), isNull(receita.excluidoEm))).orderBy(desc(receita.emitidaEm), desc(receita.criadoEm)).limit(30);
   const itens = rs.length ? await db.select().from(receitaItem).where(inArray(receitaItem.receitaId, rs.map((r) => r.id))) : [];
   return rs.map((r) => ({ r, itens: itens.filter((i) => i.receitaId === r.id) }));
+}
+
+/** Nomes dos produtos ativos para sugerir no formulário de receita (liga o item ao estoque). */
+export async function nomesDeProdutos(db: Db, ator: Ator): Promise<string[]> {
+  exigir(ator.perfil, "prontuario:escrever");
+  const r = await db.select({ nome: produto.nome }).from(produto).where(and(eq(produto.ativo, true), isNull(produto.excluidoEm))).orderBy(produto.nome).limit(2000);
+  return r.map((x) => x.nome);
 }

@@ -106,14 +106,15 @@ export function FormAtendimento({ cidadaoId }: { cidadaoId: string }) {
   );
 }
 
-export function FormReceita({ cidadaoId }: { cidadaoId: string }) {
+export function FormReceita({ cidadaoId, produtos = [] }: { cidadaoId: string; produtos?: string[] }) {
   const [e, acao, p] = useActionState<Estado, FormData>(receitar, {});
   return (
     <form action={acao} className="grid gap-3" aria-label="Nova receita">
       <input type="hidden" name="cidadaoId" value={cidadaoId} />
+      <datalist id="produtos-estoque">{produtos.map((n) => <option key={n} value={n} />)}</datalist>
       {[0, 1, 2].map((i) => (
         <div key={i} className="grid gap-2 rounded-2xl bg-black/[.03] p-3 sm:grid-cols-[2fr_1fr_2fr_6rem]">
-          <label className={rotulo}>Medicamento{i === 0 ? " *" : ""}<input name="medicamento" className={campo} placeholder="Ex.: Dipirona" /></label>
+          <label className={rotulo}>Medicamento{i === 0 ? " *" : ""}<input name="medicamento" list="produtos-estoque" className={campo} placeholder="Ex.: Dipirona" /></label>
           <label className={rotulo}>Concentração<input name="concentracao" className={campo} placeholder="500 mg" /></label>
           <label className={rotulo}>Posologia<input name="posologia" className={campo} placeholder="1 cp a cada 6 h" /></label>
           <label className={rotulo}>Qtd.<input name="quantidade" inputMode="numeric" className={campo} /></label>

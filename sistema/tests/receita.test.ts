@@ -36,4 +36,18 @@ describe("receita ambulatorial (PostgreSQL real)", () => {
     await expect(m.r.emitirReceita(m.db, ator, { cidadaoId: pac, itens: [{ medicamento: "X1", posologia: "dia", quantidade: 0 }] })).rejects.toThrow();
     await expect(m.r.emitirReceita(m.db, { ...ator, perfil: "RECEPCAO" }, { cidadaoId: pac, itens: [{ medicamento: "Dipirona", posologia: "dia", quantidade: 1 }] })).rejects.toThrow(/Acesso negado/);
   });
+  it("liga o item ao estoque pelo nome exato (sem diferenciar maiúsculas) e mantém texto livre quando não há produto", async () => {
+    const schema = await import("@/db/schema");
+    const nome = `Medicamento Vinculo ${suf}`;
+    const [prod] = await m.db.insert(schema.produto).values({ nome, unidade: "CP" }).returning();
+    const r = await m.r.emitirReceita(m.db, ator, { cidadaoId: pac, itens: [
+      { medicamento: nome.toUpperCase(), posologia: "1 cp 8/8h", quantidade: 10 },
+      { medicamento: `Sem cadastro ${suf}`, posologia: "1 cp 8/8h", quantidade: 5 },
+    ] } as never);
+    const itens = await m.db.select().from(schema.receitaItem).where(eq(schema.receitaItem.receitaId, r.id));
+    expect(itens.find((i) => i.medicamento.startsWith("MEDICAMENTO"))?.produtoId).toBe(prod.id);
+    expect(itens.find((i) => i.medicamento.startsWith("Sem cadastro"))?.produtoId).toBeNull();
+    expect(await m.r.nomesDeProdutos(m.db, ator)).toContain(nome);
+    await expect(m.r.emitirReceita(m.db, ator, { cidadaoId: pac, itens: [{ medicamento: "X Y", posologia: "1 cp", quantidade: 1, produtoId: crypto.randomUUID() }] } as never)).rejects.toThrow(/não existe/);
+  });
 });

@@ -2,10 +2,10 @@ import { randomUUID } from "node:crypto";
 import { and, between, eq, isNull } from "drizzle-orm";
 import { zipSync } from "fflate";
 import type { Db } from "@/db/client";
-import { atendimento, cidadao, estabelecimento, usuario } from "@/db/schema";
+import { atendimento, cidadao, estabelecimento, triagem, usuario } from "@/db/schema";
 import { cnsValido } from "@/lib/domain/cns";
 import { cpfValido } from "@/lib/domain/cpf";
-import { dadoTransporteAtendimentoIndividual, validarFichaAtendimentoIndividual, type AtendimentoIndividualChild, type FichaAtendimentoIndividual } from "@/lib/integracoes/esus/atendimento-individual";
+import { dadoTransporteAtendimentoIndividual, validarFichaAtendimentoIndividual, type AtendimentoIndividualChild, type Medicoes, type FichaAtendimentoIndividual } from "@/lib/integracoes/esus/atendimento-individual";
 import { dadoTransporteAtendimentoOdonto, validarFichaAtendimentoOdonto, type AtendimentoOdontoChild, type FichaAtendimentoOdonto } from "@/lib/integracoes/esus/atendimento-odonto";
 import { nomeArquivoEsus, type InstalacaoLedi } from "@/lib/integracoes/esus/ledi";
 import type { Ator } from "./cidadao";
@@ -38,6 +38,26 @@ export async function gerarLoteAtendimentoIndividual(db: Db, ator: Ator, p: { de
     .innerJoin(usuario, eq(usuario.id, atendimento.profissionalId))
     .where(and(eq(atendimento.estabelecimentoId, ator.estabelecimentoId), eq(atendimento.status, "FINALIZADO"), isNull(atendimento.excluidoEm), between(atendimento.criadoEm, p.de, p.ate)));
 
+  // Sinais vitais: usa a medida do mesmo cidadão e unidade mais próxima do início do atendimento, em até 12 h.
+  const medidas = new Map<string, (typeof triagem.$inferSelect)[]>();
+  for (const t of await db.select().from(triagem).where(and(eq(triagem.estabelecimentoId, ator.estabelecimentoId), isNull(triagem.excluidoEm), between(triagem.medidaEm, new Date(p.de.getTime() - 12 * 3600000), new Date(p.ate.getTime() + 12 * 3600000))))) {
+    const l = medidas.get(t.cidadaoId) ?? []; l.push(t); medidas.set(t.cidadaoId, l);
+  }
+  const medicoesDe = (cid: string, ini: number): Medicoes | undefined => {
+    const t = (medidas.get(cid) ?? []).filter((x) => Math.abs(x.medidaEm.getTime() - ini) <= 12 * 3600000).sort((a, b) => Math.abs(a.medidaEm.getTime() - ini) - Math.abs(b.medidaEm.getTime() - ini))[0];
+    if (!t) return undefined;
+    const m: Medicoes = {};
+    if (t.paSistolica && t.paDiastolica) { m.pressaoArterialSistolica = t.paSistolica; m.pressaoArterialDiastolica = t.paDiastolica; }
+    if (t.frequenciaCardiaca) m.frequenciaCardiaca = t.frequenciaCardiaca;
+    if (t.frequenciaRespiratoria) m.frequenciaRespiratoria = t.frequenciaRespiratoria;
+    if (t.temperaturaC) m.temperatura = Number(t.temperaturaC);
+    if (t.saturacaoO2) m.saturacaoO2 = t.saturacaoO2;
+    if (t.pesoKg) m.peso = Number(t.pesoKg);
+    if (t.alturaCm) m.altura = Number(t.alturaCm);
+    if (t.perimetroCefalicoCm) m.perimetroCefalico = Number(t.perimetroCefalicoCm);
+    // Glicemia capilar não é enviada: o PEC exige o tipo (jejum/pós-prandial/casual) e a triagem ainda não o registra.
+    return Object.keys(m).length ? m : undefined;
+  };
   const pendencias: string[] = [];
   const grupos = new Map<string, { u: typeof usuario.$inferSelect; itens: AtendimentoIndividualChild[]; inicio: number }>();
   const gruposOdonto = new Map<string, { u: typeof usuario.$inferSelect; itens: AtendimentoOdontoChild[] }>();
@@ -72,7 +92,7 @@ export async function gerarLoteAtendimentoIndividual(db: Db, ator: Ator, p: { de
     const g = grupos.get(`${u.id}|${dia}`) ?? { u, itens: [], inicio: ini };
     g.inicio = Math.min(g.inicio, ini);
     g.itens.push({
-      ...(usaCpf ? { cpfCidadao: c.cpf!, stCidadaoNaoPossuiCpf: false } : { cns: c.cns!, stCidadaoNaoPossuiCpf: true, justificativaCidadaoNaoPossuiCpf: JUSTIFICATIVA_SEM_CPF }), condutas: [CONDUTA_PADRAO], numeroProntuario: c.id.slice(0, 8),
+      ...(usaCpf ? { cpfCidadao: c.cpf!, stCidadaoNaoPossuiCpf: false } : { cns: c.cns!, stCidadaoNaoPossuiCpf: true, justificativaCidadaoNaoPossuiCpf: JUSTIFICATIVA_SEM_CPF }), condutas: [CONDUTA_PADRAO], medicoes: medicoesDe(c.id, ini), numeroProntuario: c.id.slice(0, 8),
       dataNascimento: Date.parse(`${c.nascimento}T12:00:00Z`), localDeAtendimento: 1, sexo: SEXO[c.sexo] ?? 4, turno: turno(a.criadoEm), tipoAtendimento: a.agendamentoId ? 2 : 5,
       dataHoraInicialAtendimento: ini, dataHoraFinalAtendimento: fim, problemasCondicoes: [{ uuidProblema: randomUUID(), uuidEvolucaoProblema: randomUUID(), coSequencialEvolucao: 1, situacao: 0, cid10: a.cid10.replace(".", "").toUpperCase(), isAvaliado: true }],
     });

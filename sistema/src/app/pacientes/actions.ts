@@ -50,3 +50,24 @@ export async function atender(_: Estado, fd: FormData): Promise<Estado> {
     return { ok: fd.get("intent") === "finalizar" ? "Atendimento finalizado." : "Rascunho salvo." };
   } catch (e) { return { erro: mensagem(e) }; }
 }
+
+export async function receitar(_: Estado, fd: FormData): Promise<Estado> {
+  const s = await exigirSessao();
+  const { emitirReceita } = await import("@/server/receita");
+  try {
+    const itens = fd.getAll("medicamento").map((m, i) => ({ medicamento: String(m), concentracao: String(fd.getAll("concentracao")[i] ?? "") || undefined, posologia: String(fd.getAll("posologia")[i] ?? ""), quantidade: String(fd.getAll("quantidade")[i] ?? "") })).filter((i) => i.medicamento.trim());
+    await emitirReceita(db, comoAtor(s), { cidadaoId: String(fd.get("cidadaoId")), validadeDias: Number(fd.get("validadeDias") || 30), usoContinuo: fd.get("usoContinuo") === "on", itens } as never);
+    revalidatePath(`/pacientes/${String(fd.get("cidadaoId"))}`);
+    return { ok: "Receita emitida." };
+  } catch (e) { return { erro: mensagem(e) }; }
+}
+
+export async function triar(_: Estado, fd: FormData): Promise<Estado> {
+  const s = await exigirSessao();
+  const { registrarTriagem } = await import("@/server/triagem");
+  try {
+    await registrarTriagem(db, comoAtor(s), Object.fromEntries(fd) as never);
+    revalidatePath(`/pacientes/${String(fd.get("cidadaoId"))}`);
+    return { ok: "Medidas registradas." };
+  } catch (e) { return { erro: mensagem(e) }; }
+}

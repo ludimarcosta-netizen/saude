@@ -1,0 +1,41 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { eq } from "drizzle-orm";
+
+process.loadEnvFile(".env");
+const ator = { usuarioId: "", estabelecimentoId: "", perfil: "ADMIN" as const };
+function cns(b13: string) {
+  for (let v = 0; v < 10; v++) { const b = b13 + v; const s = [...b].reduce((a, d, i) => a + Number(d) * (15 - i), 0);
+    for (let d = 0; d < 10; d++) if ((s + d) % 11 === 0) return b + d; }
+  throw new Error("x");
+}
+const suf = String(Date.now()).slice(-6);
+
+describe("triagem / sinais vitais (PostgreSQL real)", () => {
+  let m: { db: typeof import("@/db/client")["db"]; t: typeof import("@/server/triagem"); cid: typeof import("@/server/cidadao") };
+  let pac = "";
+  beforeAll(async () => {
+    const { db } = await import("@/db/client");
+    const schema = await import("@/db/schema");
+    m = { db, t: await import("@/server/triagem"), cid: await import("@/server/cidadao") };
+    const [u] = await db.select().from(schema.usuario).where(eq(schema.usuario.login, "admin"));
+    const [a] = await db.select().from(schema.acesso).where(eq(schema.acesso.usuarioId, u.id));
+    ator.usuarioId = u.id; ator.estabelecimentoId = a.estabelecimentoId;
+    pac = (await m.cid.criarCidadao(db, ator, { nome: `Triagem Teste ${suf}`, nascimento: "1980-04-04", sexo: "F", cns: cns("89805" + "55" + suf) })).id;
+  });
+  afterAll(async () => { (await import("@/db/client")).pool.end(); });
+
+  it("registra medidas, lista e calcula IMC", async () => {
+    await m.t.registrarTriagem(m.db, ator, { cidadaoId: pac, pesoKg: "70", alturaCm: "170", paSistolica: "120", paDiastolica: "80" } as never);
+    const l = await m.t.triagensDoCidadao(m.db, ator, pac);
+    expect(l).toHaveLength(1);
+    expect(m.t.imc(l[0].pesoKg, l[0].alturaCm)).toBe(24.2);
+    expect(m.t.imc(null, "170")).toBeNull();
+  });
+  it("rejeita valores absurdos, PA incompleta/invertida, vazio e perfil sem permissão", async () => {
+    await expect(m.t.registrarTriagem(m.db, ator, { cidadaoId: pac, pesoKg: "800" } as never)).rejects.toThrow();
+    await expect(m.t.registrarTriagem(m.db, ator, { cidadaoId: pac, paSistolica: "120" } as never)).rejects.toThrow();
+    await expect(m.t.registrarTriagem(m.db, ator, { cidadaoId: pac, paSistolica: "80", paDiastolica: "120" } as never)).rejects.toThrow();
+    await expect(m.t.registrarTriagem(m.db, ator, { cidadaoId: pac } as never)).rejects.toThrow();
+    await expect(m.t.registrarTriagem(m.db, { ...ator, perfil: "RECEPCAO" }, { cidadaoId: pac, pesoKg: "70" } as never)).rejects.toThrow(/Acesso negado/);
+  });
+});

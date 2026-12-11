@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { pgTable, uuid, text, timestamp, date, boolean, jsonb, integer, bigint, primaryKey, index, uniqueIndex } from "drizzle-orm/pg-core";
+import { pgTable, uuid, text, timestamp, date, boolean, jsonb, integer, bigint, numeric, primaryKey, index, uniqueIndex } from "drizzle-orm/pg-core";
 
 const auditoria = {
   criadoEm: timestamp("criado_em", { withTimezone: true }).defaultNow().notNull(),
@@ -474,4 +474,61 @@ export const administracaoDose = pgTable(
     ...auditoria,
   },
   (t) => [index("administracao_item").on(t.prescricaoItemId, t.administradoEm)],
+);
+
+// Receituário ambulatorial: uma receita tem vários medicamentos. Número sequencial por estabelecimento.
+export const receita = pgTable(
+  "receita",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    cidadaoId: uuid("cidadao_id").notNull().references(() => cidadao.id),
+    profissionalId: uuid("profissional_id").notNull().references(() => usuario.id),
+    estabelecimentoId: uuid("estabelecimento_id").notNull().references(() => estabelecimento.id),
+    atendimentoId: uuid("atendimento_id").references(() => atendimento.id),
+    emitidaEm: date("emitida_em").notNull(),
+    validadeDias: integer("validade_dias").notNull().default(30),
+    usoContinuo: boolean("uso_continuo").notNull().default(false),
+    ...auditoria,
+  },
+  (t) => [index("receita_cidadao").on(t.cidadaoId, t.emitidaEm), index("receita_atendimento").on(t.atendimentoId)],
+);
+
+export const receitaItem = pgTable(
+  "receita_item",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    receitaId: uuid("receita_id").notNull().references(() => receita.id),
+    produtoId: uuid("produto_id").references(() => produto.id), // quando o medicamento está no estoque
+    medicamento: text("medicamento").notNull(),
+    concentracao: text("concentracao"),
+    posologia: text("posologia").notNull(),
+    quantidade: integer("quantidade").notNull(),
+  },
+  (t) => [index("receita_item_receita").on(t.receitaId)],
+);
+
+// Triagem de enfermagem / sinais vitais e antropometria (alimenta as medições da ficha e-SUS).
+export const triagem = pgTable(
+  "triagem",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    cidadaoId: uuid("cidadao_id").notNull().references(() => cidadao.id),
+    profissionalId: uuid("profissional_id").notNull().references(() => usuario.id),
+    estabelecimentoId: uuid("estabelecimento_id").notNull().references(() => estabelecimento.id),
+    atendimentoId: uuid("atendimento_id").references(() => atendimento.id),
+    medidaEm: timestamp("medida_em", { withTimezone: true }).notNull(),
+    pesoKg: numeric("peso_kg", { precision: 6, scale: 2 }),
+    alturaCm: numeric("altura_cm", { precision: 5, scale: 1 }),
+    temperaturaC: numeric("temperatura_c", { precision: 4, scale: 1 }),
+    paSistolica: integer("pa_sistolica"),
+    paDiastolica: integer("pa_diastolica"),
+    frequenciaCardiaca: integer("frequencia_cardiaca"),
+    frequenciaRespiratoria: integer("frequencia_respiratoria"),
+    saturacaoO2: integer("saturacao_o2"),
+    glicemia: integer("glicemia"),
+    perimetroCefalicoCm: numeric("perimetro_cefalico_cm", { precision: 4, scale: 1 }),
+    observacao: text("observacao"),
+    ...auditoria,
+  },
+  (t) => [index("triagem_cidadao").on(t.cidadaoId, t.medidaEm)],
 );

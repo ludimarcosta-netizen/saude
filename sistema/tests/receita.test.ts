@@ -1,0 +1,39 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { eq } from "drizzle-orm";
+
+process.loadEnvFile(".env");
+const ator = { usuarioId: "", estabelecimentoId: "", perfil: "ADMIN" as const };
+function cns(b13: string) {
+  for (let v = 0; v < 10; v++) { const b = b13 + v; const s = [...b].reduce((a, d, i) => a + Number(d) * (15 - i), 0);
+    for (let d = 0; d < 10; d++) if ((s + d) % 11 === 0) return b + d; }
+  throw new Error("x");
+}
+const suf = String(Date.now()).slice(-6);
+
+describe("receita ambulatorial (PostgreSQL real)", () => {
+  let m: { db: typeof import("@/db/client")["db"]; r: typeof import("@/server/receita"); cid: typeof import("@/server/cidadao") };
+  let pac = "";
+  beforeAll(async () => {
+    const { db } = await import("@/db/client");
+    const schema = await import("@/db/schema");
+    m = { db, r: await import("@/server/receita"), cid: await import("@/server/cidadao") };
+    const [u] = await db.select().from(schema.usuario).where(eq(schema.usuario.login, "admin"));
+    const [a] = await db.select().from(schema.acesso).where(eq(schema.acesso.usuarioId, u.id));
+    ator.usuarioId = u.id; ator.estabelecimentoId = a.estabelecimentoId;
+    pac = (await m.cid.criarCidadao(db, ator, { nome: `Receita Teste ${suf}`, nascimento: "1970-03-03", sexo: "M", cns: cns("89804" + "44" + suf) })).id;
+  });
+  afterAll(async () => { (await import("@/db/client")).pool.end(); });
+
+  it("emite receita com vários itens e lista", async () => {
+    const r = await m.r.emitirReceita(m.db, ator, { cidadaoId: pac, itens: [{ medicamento: "Dipirona", concentracao: "500 mg", posologia: "1 cp a cada 6 h", quantidade: 20 }, { medicamento: "Omeprazol", posologia: "1 cp em jejum", quantidade: 30 }] });
+    expect(r.validadeDias).toBe(30);
+    const l = await m.r.receitasDoCidadao(m.db, ator, pac);
+    expect(l).toHaveLength(1);
+    expect(l[0].itens.map((i) => i.medicamento).sort()).toEqual(["Dipirona", "Omeprazol"]);
+  });
+  it("rejeita receita sem itens, quantidade zero e perfil sem permissão", async () => {
+    await expect(m.r.emitirReceita(m.db, ator, { cidadaoId: pac, itens: [] })).rejects.toThrow();
+    await expect(m.r.emitirReceita(m.db, ator, { cidadaoId: pac, itens: [{ medicamento: "X1", posologia: "dia", quantidade: 0 }] })).rejects.toThrow();
+    await expect(m.r.emitirReceita(m.db, { ...ator, perfil: "RECEPCAO" }, { cidadaoId: pac, itens: [{ medicamento: "Dipirona", posologia: "dia", quantidade: 1 }] })).rejects.toThrow(/Acesso negado/);
+  });
+});

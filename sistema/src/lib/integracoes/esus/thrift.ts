@@ -4,17 +4,18 @@
  */
 export type Esquema = Record<string, Campo>;
 export type Campo =
-  | { id: number; t: "bool" | "i32" | "i64" | "string" | "binary" }
+  | { id: number; t: "bool" | "i32" | "i64" | "double" | "string" | "binary" }
   | { id: number; t: "struct"; s: Esquema }
   | { id: number; t: "list"; e: "i64" | "i32" | "string" | { s: Esquema } };
 
-const T = { BOOL: 2, I32: 8, I64: 10, STRING: 11, STRUCT: 12, LIST: 15 } as const;
+const T = { BOOL: 2, DOUBLE: 4, I32: 8, I64: 10, STRING: 11, STRUCT: 12, LIST: 15 } as const;
 
 class Escritor {
   private partes: Uint8Array[] = [];
   byte(v: number) { this.partes.push(Uint8Array.of(v & 0xff)); }
   i16(v: number) { const b = new DataView(new ArrayBuffer(2)); b.setInt16(0, v); this.partes.push(new Uint8Array(b.buffer)); }
   i32(v: number) { const b = new DataView(new ArrayBuffer(4)); b.setInt32(0, v); this.partes.push(new Uint8Array(b.buffer)); }
+  double(v: number) { const b = new DataView(new ArrayBuffer(8)); b.setFloat64(0, v); this.partes.push(new Uint8Array(b.buffer)); }
   i64(v: number | bigint) { const b = new DataView(new ArrayBuffer(8)); b.setBigInt64(0, BigInt(v)); this.partes.push(new Uint8Array(b.buffer)); }
   bytes(v: Uint8Array) { this.i32(v.length); this.partes.push(v); }
   fim(): Uint8Array {
@@ -27,13 +28,14 @@ class Escritor {
 }
 
 const tipoThrift = (c: Campo): number =>
-  c.t === "bool" ? T.BOOL : c.t === "i32" ? T.I32 : c.t === "i64" ? T.I64 : c.t === "struct" ? T.STRUCT : c.t === "list" ? T.LIST : T.STRING;
+  c.t === "bool" ? T.BOOL : c.t === "double" ? T.DOUBLE : c.t === "i32" ? T.I32 : c.t === "i64" ? T.I64 : c.t === "struct" ? T.STRUCT : c.t === "list" ? T.LIST : T.STRING;
 
 function escreverValor(w: Escritor, c: Campo, v: unknown) {
   switch (c.t) {
     case "bool": w.byte(v ? 1 : 0); break;
     case "i32": w.i32(v as number); break;
     case "i64": w.i64(v as number | bigint); break;
+    case "double": w.double(v as number); break;
     case "string": w.bytes(new TextEncoder().encode(v as string)); break;
     case "binary": w.bytes(v as Uint8Array); break;
     case "struct": escreverStruct(w, c.s, v as Record<string, unknown>); break;
@@ -77,6 +79,7 @@ class Leitor {
   i16() { const v = this.dv.getInt16(this.o); this.o += 2; return v; }
   i32() { const v = this.dv.getInt32(this.o); this.o += 4; return v; }
   i64() { const v = this.dv.getBigInt64(this.o); this.o += 8; return Number(v); }
+  double() { const v = this.dv.getFloat64(this.o); this.o += 8; return v; }
   bytes() { const n = this.i32(); const v = this.b.slice(this.o, this.o + n); this.o += n; return v; }
   fim() { return this.o === this.b.length; }
 }
@@ -86,6 +89,7 @@ function lerValor(r: Leitor, c: Campo): unknown {
     case "bool": return r.byte() === 1;
     case "i32": return r.i32();
     case "i64": return r.i64();
+    case "double": return r.double();
     case "string": return new TextDecoder().decode(r.bytes());
     case "binary": return r.bytes();
     case "struct": return lerStruct(r, c.s);

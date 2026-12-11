@@ -127,6 +127,20 @@
       "when": 1797013314107,
       "tag": "0017_clever_molecule_man",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797015343831,
+      "tag": "0018_open_falcon",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797015668100,
+      "tag": "0019_wide_alex_wilder",
+      "breakpoints": true
     }
   ]
 }

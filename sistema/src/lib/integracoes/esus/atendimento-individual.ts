@@ -19,11 +19,20 @@ export const ESQ_PROBLEMA_CONDICAO: Esquema = {
   ciap: { id: 4, t: "string" }, cid10: { id: 5, t: "string" }, situacao: { id: 6, t: "i64" }, dataInicioProblema: { id: 7, t: "i64" },
   dataFimProblema: { id: 8, t: "i64" }, isAvaliado: { id: 9, t: "bool" },
 };
+export const ESQ_MEDICOES: Esquema = {
+  pressaoArterialSistolica: { id: 3, t: "i32" }, pressaoArterialDiastolica: { id: 4, t: "i32" }, frequenciaRespiratoria: { id: 5, t: "i32" }, frequenciaCardiaca: { id: 6, t: "i32" },
+  temperatura: { id: 7, t: "double" }, saturacaoO2: { id: 8, t: "i32" }, glicemiaCapilar: { id: 9, t: "i32" }, tipoGlicemiaCapilar: { id: 10, t: "i64" },
+  peso: { id: 11, t: "double" }, altura: { id: 12, t: "double" }, perimetroCefalico: { id: 13, t: "double" },
+};
+export interface Medicoes {
+  pressaoArterialSistolica?: number; pressaoArterialDiastolica?: number; frequenciaRespiratoria?: number; frequenciaCardiaca?: number; temperatura?: number;
+  saturacaoO2?: number; glicemiaCapilar?: number; tipoGlicemiaCapilar?: number; peso?: number; altura?: number; perimetroCefalico?: number;
+}
 export const ESQ_ATENDIMENTO_INDIVIDUAL_CHILD: Esquema = {
   numeroProntuario: { id: 1, t: "string" }, cns: { id: 2, t: "string" }, dataNascimento: { id: 3, t: "i64" }, localDeAtendimento: { id: 4, t: "i64" },
   sexo: { id: 5, t: "i64" }, turno: { id: 6, t: "i64" }, tipoAtendimento: { id: 7, t: "i64" },
   dataHoraInicialAtendimento: { id: 28, t: "i64" }, dataHoraFinalAtendimento: { id: 29, t: "i64" }, cpfCidadao: { id: 30, t: "string" },
-  condutas: { id: 22, t: "list", e: "i64" },
+  condutas: { id: 22, t: "list", e: "i64" }, medicoes: { id: 39, t: "struct", s: ESQ_MEDICOES },
   problemasCondicoes: { id: 40, t: "list", e: { s: ESQ_PROBLEMA_CONDICAO } },
   stCidadaoNaoPossuiCpf: { id: 47, t: "bool" }, justificativaCidadaoNaoPossuiCpf: { id: 48, t: "i64" },
 };
@@ -37,7 +46,7 @@ void ESQ_LOTACAO;
 export interface AtendimentoIndividualChild {
   numeroProntuario?: string; cns?: string; cpfCidadao?: string; dataNascimento: number; localDeAtendimento: number; sexo: number; turno: number; tipoAtendimento: number;
   dataHoraInicialAtendimento: number; dataHoraFinalAtendimento: number;
-  condutas?: number[];
+  condutas?: number[]; medicoes?: Medicoes;
   problemasCondicoes?: { uuidProblema?: string; uuidEvolucaoProblema?: string; coSequencialEvolucao?: number; cid10?: string; ciap?: string; situacao?: number; isAvaliado?: boolean }[];
   stCidadaoNaoPossuiCpf?: boolean; justificativaCidadaoNaoPossuiCpf?: number;
 }

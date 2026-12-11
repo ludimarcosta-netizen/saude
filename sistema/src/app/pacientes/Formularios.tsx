@@ -1,6 +1,6 @@
 "use client";
 import { useActionState } from "react";
-import { atender, cadastrar, vacinar, type Estado } from "./actions";
+import { atender, cadastrar, receitar, triar, vacinar, type Estado } from "./actions";
 
 const campo = "mt-1 w-full rounded-xl bg-black/[.06] px-4 py-3 text-[17px] text-ink outline-none";
 const rotulo = "block text-[14px] text-muted";
@@ -85,6 +85,47 @@ export function FormAtendimento({ cidadaoId }: { cidadaoId: string }) {
         <button name="intent" value="finalizar" disabled={p} className={botao}>Finalizar atendimento</button>
         <button name="intent" value="rascunho" disabled={p} className="rounded-full bg-black/[.06] px-5 py-2.5 text-[15px] disabled:opacity-60">Salvar rascunho</button>
       </div>
+    </form>
+  );
+}
+
+export function FormReceita({ cidadaoId }: { cidadaoId: string }) {
+  const [e, acao, p] = useActionState<Estado, FormData>(receitar, {});
+  return (
+    <form action={acao} className="grid gap-3" aria-label="Nova receita">
+      <input type="hidden" name="cidadaoId" value={cidadaoId} />
+      {[0, 1, 2].map((i) => (
+        <div key={i} className="grid gap-2 rounded-2xl bg-black/[.03] p-3 sm:grid-cols-[2fr_1fr_2fr_6rem]">
+          <label className={rotulo}>Medicamento{i === 0 ? " *" : ""}<input name="medicamento" className={campo} placeholder="Ex.: Dipirona" /></label>
+          <label className={rotulo}>Concentração<input name="concentracao" className={campo} placeholder="500 mg" /></label>
+          <label className={rotulo}>Posologia<input name="posologia" className={campo} placeholder="1 cp a cada 6 h" /></label>
+          <label className={rotulo}>Qtd.<input name="quantidade" inputMode="numeric" className={campo} /></label>
+        </div>))}
+      <div className="flex flex-wrap items-end gap-4">
+        <label className={rotulo}>Validade (dias)<input name="validadeDias" inputMode="numeric" defaultValue={30} className={`${campo} sm:w-28`} /></label>
+        <label className="flex items-center gap-2 pb-2 text-[15px]"><input type="checkbox" name="usoContinuo" />Uso contínuo</label>
+      </div>
+      <Msg e={e} />
+      <div><button disabled={p} className={botao}>Emitir receita</button></div>
+    </form>
+  );
+}
+
+const MEDIDAS: [string, string, string][] = [
+  ["pesoKg", "Peso (kg)", "70,5"], ["alturaCm", "Altura (cm)", "170"], ["temperaturaC", "Temp. (°C)", "36,5"], ["paSistolica", "PA sistólica", "120"], ["paDiastolica", "PA diastólica", "80"],
+  ["frequenciaCardiaca", "FC (bpm)", "72"], ["frequenciaRespiratoria", "FR (irpm)", "16"], ["saturacaoO2", "SpO₂ (%)", "98"], ["glicemia", "Glicemia (mg/dL)", "100"], ["perimetroCefalicoCm", "Perím. cefálico (cm)", ""],
+];
+export function FormTriagem({ cidadaoId }: { cidadaoId: string }) {
+  const [e, acao, p] = useActionState<Estado, FormData>(triar, {});
+  return (
+    <form action={acao} className="grid gap-3" aria-label="Sinais vitais e antropometria">
+      <input type="hidden" name="cidadaoId" value={cidadaoId} />
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+        {MEDIDAS.map(([n, r, ph]) => <label key={n} className={rotulo}>{r}<input name={n} inputMode="decimal" className={campo} placeholder={ph} /></label>)}
+      </div>
+      <label className={rotulo}>Observação<input name="observacao" className={campo} /></label>
+      <Msg e={e} />
+      <div><button disabled={p} className={botao}>Registrar medidas</button></div>
     </form>
   );
 }

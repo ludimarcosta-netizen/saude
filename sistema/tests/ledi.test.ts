@@ -56,6 +56,11 @@ describe("Thrift TBinaryProtocol", () => {
     const b = serializar({ a: { id: 1, t: "i64" }, b: { id: 2, t: "bool" }, c: { id: 3, t: "i32" }, d: { id: 4, t: "list", e: "i64" } }, { a: 1, b: true, c: -1, d: [2] });
     expect([...b]).toEqual([10, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 2, 0, 2, 1, 8, 0, 3, 255, 255, 255, 255, 15, 0, 4, 10, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 2, 0]);
   });
+  it("bytes exatos: double (tipo 4, IEEE 754 big-endian) e round-trip", () => {
+    const b = serializar({ t: { id: 7, t: "double" } }, { t: 36.5 });
+    expect([...b]).toEqual([4, 0, 7, 0x40, 0x42, 0x40, 0, 0, 0, 0, 0, 0]);
+    expect(desserializar({ t: { id: 7, t: "double" } }, b)).toEqual({ t: 36.5 });
+  });
   it("round-trip da ficha de vacinação e do DadoTransporte (com ficha embutida)", () => {
     const f = base();
     const bytes = serializarFichaVacinacao(f, agora);

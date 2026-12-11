@@ -8,7 +8,9 @@ import { exigir, pode } from "@/server/rbac";
 import { excluir } from "../actions";
 import { historico } from "@/server/prontuario";
 import { comoAtor } from "@/server/auth";
-import { FormAtendimento, FormVacina } from "../Formularios";
+import { receitasDoCidadao } from "@/server/receita";
+import { imc, triagensDoCidadao } from "@/server/triagem";
+import { FormAtendimento, FormReceita, FormTriagem, FormVacina } from "../Formularios";
 
 export default async function Paciente({ params }: { params: Promise<{ id: string }> }) {
   const s = await exigirSessao();
@@ -23,6 +25,8 @@ export default async function Paciente({ params }: { params: Promise<{ id: strin
     .leftJoin(envioIntegracao, sql`${envioIntegracao.referencia} = ${vacinacao.id}::text`)
     .where(and(eq(vacinacao.cidadaoId, id), isNull(vacinacao.excluidoEm)))
     .orderBy(desc(vacinacao.aplicadaEm));
+  const medidas = pode(s.perfil, "prontuario:ler") ? await triagensDoCidadao(db, comoAtor(s), id) : null;
+  const receitas = pode(s.perfil, "prontuario:ler") ? await receitasDoCidadao(db, comoAtor(s), id) : null;
   const atend = pode(s.perfil, "prontuario:ler") ? await historico(db, comoAtor(s), id) : null;
   return (
     <Shell titulo={p.nome}>
@@ -47,6 +51,29 @@ export default async function Paciente({ params }: { params: Promise<{ id: strin
                 <span className="text-muted">RNDS: {status ?? "—"}{protocolo ? ` (${protocolo})` : ""}</span></li>))}
           </ul>)}
       </Card>
+      {medidas && (
+        <Card className="mb-6">
+          <h2 className="mb-3 text-[21px] font-semibold">Sinais vitais e medidas</h2>
+          {medidas.length === 0 ? <p className="text-muted">Nenhuma medida registrada.</p> : (
+            <ul className="divide-y divide-hairline">
+              {medidas.map((t) => {
+                const itens = [t.pesoKg && `${Number(t.pesoKg)} kg`, t.alturaCm && `${Number(t.alturaCm)} cm`, imc(t.pesoKg, t.alturaCm) && `IMC ${imc(t.pesoKg, t.alturaCm)}`, t.paSistolica && `PA ${t.paSistolica}/${t.paDiastolica}`, t.temperaturaC && `${Number(t.temperaturaC)} °C`, t.frequenciaCardiaca && `FC ${t.frequenciaCardiaca}`, t.frequenciaRespiratoria && `FR ${t.frequenciaRespiratoria}`, t.saturacaoO2 && `SpO₂ ${t.saturacaoO2}%`, t.glicemia && `Glicemia ${t.glicemia}`].filter(Boolean);
+                return <li key={t.id} className="py-2 text-[15px]"><span className="text-[13px] text-muted">{t.medidaEm.toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}</span><p>{itens.join(" · ")}</p></li>;
+              })}
+            </ul>)}
+        </Card>)}
+      {receitas && (
+        <Card className="mb-6">
+          <h2 className="mb-3 text-[21px] font-semibold">Receitas</h2>
+          {receitas.length === 0 ? <p className="text-muted">Nenhuma receita emitida.</p> : (
+            <ul className="divide-y divide-hairline">
+              {receitas.map(({ r, itens }) => (
+                <li key={r.id} className="space-y-1 py-3 text-[15px]">
+                  <div className="text-[13px] text-muted">{r.emitidaEm} · válida por {r.validadeDias} dias{r.usoContinuo ? " · uso contínuo" : ""}</div>
+                  {itens.map((i) => <p key={i.id}><b>{i.medicamento}</b>{i.concentracao ? ` ${i.concentracao}` : ""} — {i.posologia} <span className="text-muted">(qtd. {i.quantidade})</span></p>)}
+                </li>))}
+            </ul>)}
+        </Card>)}
       {atend && (
         <Card className="mb-6">
           <h2 className="mb-3 text-[21px] font-semibold">Atendimentos</h2>
@@ -61,6 +88,8 @@ export default async function Paciente({ params }: { params: Promise<{ id: strin
             </ul>)}
         </Card>)}
       {pode(s.perfil, "prontuario:escrever") && (<Card className="mb-6"><h2 className="mb-4 text-[21px] font-semibold">Novo atendimento</h2><FormAtendimento cidadaoId={p.id} /></Card>)}
+      {pode(s.perfil, "prontuario:escrever") && (<Card className="mb-6"><h2 className="mb-4 text-[21px] font-semibold">Registrar medidas</h2><FormTriagem cidadaoId={p.id} /></Card>)}
+      {pode(s.perfil, "prontuario:escrever") && (<Card className="mb-6"><h2 className="mb-4 text-[21px] font-semibold">Nova receita</h2><FormReceita cidadaoId={p.id} /></Card>)}
       {pode(s.perfil, "vacina:registrar") && (<Card><h2 className="mb-4 text-[21px] font-semibold">Registrar dose</h2><FormVacina cidadaoId={p.id} /></Card>)}
     </Shell>
   );

@@ -37,6 +37,8 @@ describe("prontuário SOAP (PostgreSQL real)", () => {
   });
   it("valida CID-10 e bloqueia cidadão inativo", async () => {
     await expect(m.p.iniciarAtendimento(m.db, ator, { cidadaoId: pac, cid10: "ZZZ" })).rejects.toThrow();
+    // campos opcionais vazios do formulário (getAll devolve [""]) não podem virar código 0
+    await expect(m.p.iniciarAtendimento(m.db, ator, { cidadaoId: pac, subjetivo: "x", encaminhamentosOdonto: [""], vigilanciaBucal: [""] } as never)).resolves.toBeTruthy();
   });
   it("leitura do histórico é auditada; recepção não acessa", async () => {
     const h = await m.p.historico(m.db, ator, pac);

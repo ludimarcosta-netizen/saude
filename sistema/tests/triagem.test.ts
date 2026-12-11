@@ -31,6 +31,11 @@ describe("triagem / sinais vitais (PostgreSQL real)", () => {
     expect(m.t.imc(l[0].pesoKg, l[0].alturaCm)).toBe(24.2);
     expect(m.t.imc(null, "170")).toBeNull();
   });
+  it("aceita vírgula decimal e campos vazios, como chegam do formulário", async () => {
+    await m.t.registrarTriagem(m.db, ator, { cidadaoId: pac, pesoKg: "70,5", alturaCm: "170", temperaturaC: "36,5", paSistolica: "", paDiastolica: "", glicemia: "", observacao: "" } as never);
+    const l = await m.t.triagensDoCidadao(m.db, ator, pac);
+    expect(l.some((x) => Number(x.pesoKg) === 70.5 && Number(x.temperaturaC) === 36.5)).toBe(true);
+  });
   it("rejeita valores absurdos, PA incompleta/invertida, vazio e perfil sem permissão", async () => {
     await expect(m.t.registrarTriagem(m.db, ator, { cidadaoId: pac, pesoKg: "800" } as never)).rejects.toThrow();
     await expect(m.t.registrarTriagem(m.db, ator, { cidadaoId: pac, paSistolica: "120" } as never)).rejects.toThrow();

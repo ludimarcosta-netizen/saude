@@ -6,8 +6,10 @@ import type { Ator } from "./cidadao";
 import { exigir } from "./rbac";
 
 // Faixas fisiologicamente plausíveis: barram erro de digitação (ex.: 800 kg), não fazem diagnóstico.
-const num = (min: number, max: number, msg: string) => z.preprocess((v) => (v === "" || v === null || v === undefined ? undefined : v), z.coerce.number().min(min, msg).max(max, msg).optional());
-const inteiro = (min: number, max: number, msg: string) => z.preprocess((v) => (v === "" || v === null || v === undefined ? undefined : v), z.coerce.number().int().min(min, msg).max(max, msg).optional());
+// Aceita vírgula decimal ("70,5"), que é o que o formulário sugere.
+const vazio = (v: unknown) => (v === "" || v === null || v === undefined ? undefined : typeof v === "string" ? v.trim().replace(",", ".") : v);
+const num = (min: number, max: number, msg: string) => z.preprocess(vazio, z.coerce.number().min(min, msg).max(max, msg).optional());
+const inteiro = (min: number, max: number, msg: string) => z.preprocess(vazio, z.coerce.number().int().min(min, msg).max(max, msg).optional());
 export const triagemSchema = z.object({
   cidadaoId: z.uuid(),
   atendimentoId: z.uuid().optional(),

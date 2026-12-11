@@ -6,7 +6,8 @@ import type { Ator } from "./cidadao";
 import { exigir } from "./rbac";
 import { procedimento as buscarProcedimento } from "./sigtap";
 
-const codigos = (max: number) => z.preprocess((v) => (v === undefined || v === null || v === "" || (Array.isArray(v) && v.length === 0) ? undefined : Array.isArray(v) ? v : [v]), z.array(z.coerce.number().int().min(1).max(max)).max(10).optional());
+// Campo opcional vazio do formulário chega como "" ou [""]: vira ausente, nunca 0.
+const codigos = (max: number) => z.preprocess((v) => { const l = (Array.isArray(v) ? v : [v]).filter((x) => x !== undefined && x !== null && x !== ""); return l.length ? l : undefined; }, z.array(z.coerce.number().int().min(1).max(max)).max(10).optional());
 const texto = z.string().trim().max(10000).default("");
 export const soapSchema = z.object({
   subjetivo: texto, objetivo: texto, avaliacao: texto, plano: texto,

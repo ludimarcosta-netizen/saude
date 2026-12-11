@@ -30,9 +30,9 @@ describe("lote e-SUS de atendimento individual (PostgreSQL real)", () => {
     const [pacSemCpf] = await db.insert(s.cidadao).values({ nome: `Pac SemCpf ${suf}`, chaveFonetica: "PAC", nascimento: "1981-05-05", sexo: "M", cns: cns("89807" + "67" + suf) }).returning();
     const mk = (p: string) => ({ cidadaoId: pac.id, profissionalId: p, estabelecimentoId: ator.estabelecimentoId, status: "FINALIZADO", finalizadoEm: new Date(t0.getTime() + 600_000), criadoEm: t0, cid10: "J06.9" });
     const [dent] = await db.insert(s.usuario).values({ login: `esus-dent-${suf}`, senhaHash: "x", nome: "Prof Dent", cns: cns("70860" + "56" + suf), cbo: "223293" }).returning();
-    await db.insert(s.atendimento).values([mk(ok.id), mk(sem.id), mk(dent.id), { ...mk(ok.id), cidadaoId: pacSemCpf.id }]);
+    await db.insert(s.atendimento).values([mk(ok.id), mk(sem.id), mk(dent.id), { ...mk(dent.id), encaminhamentosOdonto: [2], vigilanciaBucal: [3] }, { ...mk(ok.id), cidadaoId: pacSemCpf.id }]);
     const r = await esus.gerarLoteAtendimentoIndividual(db, ator, { de: new Date(t0.getTime() - 1000), ate: new Date(t0.getTime() + 1000), ibge: "5205471", instalacao: inst });
-    expect(r.fichas).toBeGreaterThanOrEqual(1);
+    expect(r.fichas).toBeGreaterThanOrEqual(2); // individual + odontológica (com encaminhamento e vigilância preenchidos)
     expect(r.pendencias.join()).toContain(`esus-sem-${suf}`);
     expect(r.pendencias.join()).toContain("atendimento odontológico sem encaminhamento"); // não inventa dado clínico
     expect(r.pendencias.join()).toContain("ESUS_JUSTIFICATIVA_SEM_CPF"); // paciente só com CNS não é enviado sem justificativa configurada

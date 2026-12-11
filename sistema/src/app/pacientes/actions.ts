@@ -44,7 +44,7 @@ export async function atender(_: Estado, fd: FormData): Promise<Estado> {
   const ator = comoAtor(s);
   const { iniciarAtendimento, finalizarAtendimento } = await import("@/server/prontuario");
   try {
-    const a = await iniciarAtendimento(db, ator, Object.fromEntries(fd) as never);
+    const a = await iniciarAtendimento(db, ator, { ...Object.fromEntries(fd), encaminhamentosOdonto: fd.getAll("encaminhamentosOdonto"), vigilanciaBucal: fd.getAll("vigilanciaBucal") } as never);
     if (fd.get("intent") === "finalizar") await finalizarAtendimento(db, ator, a.id);
     revalidatePath(`/pacientes/${String(fd.get("cidadaoId"))}`);
     return { ok: fd.get("intent") === "finalizar" ? "Atendimento finalizado." : "Rascunho salvo." };

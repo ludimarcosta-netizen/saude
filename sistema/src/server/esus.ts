@@ -47,7 +47,9 @@ export async function gerarLoteAtendimentoIndividual(db: Db, ator: Ator, p: { de
     if (!u.cbo || !/^\d{6}$/.test(u.cbo)) { pendencias.push(`${rot}: profissional ${u.login} sem CBO`); continue; }
     // O PEC recusa CBO de cirurgião-dentista (2232xx) na ficha de Atendimento Individual: odontologia usa a ficha própria.
     const odonto = u.cbo.startsWith("2232");
-    if (odonto && !(ENCAM_ODONTO && VIGILANCIA_BUCAL)) { pendencias.push(`${rot}: atendimento odontológico sem encaminhamento e vigilância em saúde bucal registrados (o prontuário ainda não captura; ESUS_ENCAM_ODONTO e ESUS_VIGILANCIA_BUCAL só para teste)`); continue; }
+    const encam = a.encaminhamentosOdonto?.length ? a.encaminhamentosOdonto : ENCAM_ODONTO ? [ENCAM_ODONTO] : [];
+    const vigil = a.vigilanciaBucal?.length ? a.vigilanciaBucal : VIGILANCIA_BUCAL ? [VIGILANCIA_BUCAL] : [];
+    if (odonto && !(encam.length && vigil.length)) { pendencias.push(`${rot}: atendimento odontológico sem encaminhamento e vigilância em saúde bucal registrados (preencha no atendimento; ESUS_ENCAM_ODONTO e ESUS_VIGILANCIA_BUCAL só para teste)`); continue; }
     if (!a.cid10) { pendencias.push(`${rot}: sem CID-10 (o PEC exige ao menos um problema/condição)`); continue; }
     // Regra do PEC: com CPF válido identifica-se pelo CPF; o CNS só vale para quem não tem CPF.
     const usaCpf = !!c.cpf && cpfValido(c.cpf);
@@ -61,7 +63,7 @@ export async function gerarLoteAtendimentoIndividual(db: Db, ator: Ator, p: { de
       const go = gruposOdonto.get(`${u.id}|${dia}`) ?? { u, itens: [] };
       go.itens.push({
         ...identificacao, ...(usaCpf ? {} : { cnsCidadao: c.cns! }), numProntuario: c.id.slice(0, 8), dtNascimento: Date.parse(`${c.nascimento}T12:00:00Z`), gestante: false, necessidadesEspeciais: false,
-        localAtendimento: 1, tipoAtendimento: a.agendamentoId ? 2 : 5, tiposConsultaOdonto: [TIPO_CONSULTA_ODONTO_PADRAO], tiposEncamOdonto: [ENCAM_ODONTO], tiposVigilanciaSaudeBucal: [VIGILANCIA_BUCAL], procedimentosRealizados: a.procedimento ? [{ coMsProcedimento: a.procedimento, quantidade: 1 }] : undefined,
+        localAtendimento: 1, tipoAtendimento: a.agendamentoId ? 2 : 5, tiposConsultaOdonto: [TIPO_CONSULTA_ODONTO_PADRAO], tiposEncamOdonto: encam, tiposVigilanciaSaudeBucal: vigil, procedimentosRealizados: a.procedimento ? [{ coMsProcedimento: a.procedimento, quantidade: 1 }] : undefined,
         sexo: SEXO[c.sexo] ?? 4, turno: turno(a.criadoEm), dataHoraInicialAtendimento: ini, dataHoraFinalAtendimento: fim, problemasCondicoes: problemas,
       });
       gruposOdonto.set(`${u.id}|${dia}`, go);

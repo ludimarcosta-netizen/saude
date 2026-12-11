@@ -56,6 +56,9 @@ export function FormVacina({ cidadaoId }: { cidadaoId: string }) {
   );
 }
 
+// Domínio LEDI "vigilância em saúde bucal" (códigos 1–6 aceitos pelo PEC de treinamento; conferir os rótulos no domínio oficial).
+const VIGILANCIA_BUCAL: [number, string][] = [[1, "Abscesso dentoalveolar"], [2, "Alteração de tecidos moles"], [3, "Dor de dente"], [4, "Fendas/fissuras lábio-palatinas"], [5, "Fluorose dentária moderada ou severa"], [6, "Traumatismo dentoalveolar"]];
+
 export function FormAtendimento({ cidadaoId }: { cidadaoId: string }) {
   const [e, acao, p] = useActionState<Estado, FormData>(atender, {});
   const area = `${campo} min-h-20`;
@@ -70,6 +73,13 @@ export function FormAtendimento({ cidadaoId }: { cidadaoId: string }) {
         <label className={rotulo}>CID-10 (opcional)<input name="cid10" className={`${campo} sm:w-40`} placeholder="Ex.: R51" /></label>
         <label className={rotulo}>Procedimento SIGTAP (faturamento)<input name="procedimento" inputMode="numeric" className={`${campo} sm:w-56`} placeholder="Ex.: 0301010072" /></label>
       </div>
+      <details className="rounded-2xl bg-black/[.03] p-3">
+        <summary className="cursor-pointer text-[15px] font-medium">Odontologia (só para atendimento de dentista)</summary>
+        <fieldset className="mt-3 grid gap-1"><legend className="text-[13px] text-black/60">Vigilância em saúde bucal</legend>
+          {VIGILANCIA_BUCAL.map(([c, n]) => <label key={c} className="flex items-center gap-2 text-[15px]"><input type="checkbox" name="vigilanciaBucal" value={c} />{n}</label>)}
+        </fieldset>
+        <label className={`${rotulo} mt-3`}>Encaminhamento odontológico (código e-SUS, 1–10)<input name="encaminhamentosOdonto" inputMode="numeric" className={`${campo} sm:w-40`} placeholder="Ex.: 2" /></label>
+      </details>
       <Msg e={e} />
       <div className="flex gap-2">
         <button name="intent" value="finalizar" disabled={p} className={botao}>Finalizar atendimento</button>

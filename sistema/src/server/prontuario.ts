@@ -6,9 +6,11 @@ import type { Ator } from "./cidadao";
 import { exigir } from "./rbac";
 import { procedimento as buscarProcedimento } from "./sigtap";
 
+const codigos = (max: number) => z.preprocess((v) => (v === undefined || v === null || v === "" || (Array.isArray(v) && v.length === 0) ? undefined : Array.isArray(v) ? v : [v]), z.array(z.coerce.number().int().min(1).max(max)).max(10).optional());
 const texto = z.string().trim().max(10000).default("");
 export const soapSchema = z.object({
   subjetivo: texto, objetivo: texto, avaliacao: texto, plano: texto,
+  encaminhamentosOdonto: codigos(10), vigilanciaBucal: codigos(6),
   procedimento: z.preprocess((v) => (typeof v === "string" && v.trim() === "" ? undefined : v), z.string().trim().regex(/^\d{10}$/, "Procedimento SIGTAP deve ter 10 dígitos").optional()),
   cid10: z.preprocess((v) => (typeof v === "string" && v.trim() === "" ? undefined : v), z.string().trim().toUpperCase().regex(/^[A-Z]\d{2}(\.?\d{1,2})?$/, "CID-10 inválido").optional()),
 });

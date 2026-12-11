@@ -149,6 +149,9 @@ export const atendimento = pgTable(
     plano: text("plano").notNull().default(""),
     cid10: text("cid10"),
     procedimento: text("procedimento"), // código SIGTAP (10 dígitos) para faturamento
+    // Atendimento odontológico (LEDI): códigos do domínio e-SUS, exigidos pelo PEC na ficha odontológica.
+    encaminhamentosOdonto: integer("encaminhamentos_odonto").array(),
+    vigilanciaBucal: integer("vigilancia_bucal").array(),
     status: text("status").notNull().default("RASCUNHO"), // RASCUNHO, FINALIZADO
     finalizadoEm: timestamp("finalizado_em", { withTimezone: true }),
     ...auditoria,

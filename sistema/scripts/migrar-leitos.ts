@@ -9,7 +9,7 @@ type L = { cnes: string | null; setor: string; quarto: string; leito: string };
 const arquivo = process.argv[2];
 if (!arquivo) throw new Error("Informe o arquivo .jsonl");
 const sem = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase().replace(/\s+/g, " ").trim();
-const sigla = (setor: string) => sem(setor).split(" ").map((p) => p.slice(0, 3)).join("").slice(0, 9);
+const sigla = (setor: string) => sem(setor).split(" ").map((p) => p[0]).join("").slice(0, 4); // ALA DIREITA → AD
 
 async function main() {
   const linhas = readFileSync(arquivo, "utf8").split(/\r?\n/).filter((l) => l.startsWith("{")).map((l) => JSON.parse(l) as L);

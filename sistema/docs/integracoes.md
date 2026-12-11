@@ -8,7 +8,7 @@ Nada aqui é "integrado ao vivo" até constar como `validado-ao-vivo`.
 |---|---|---|---|---|
 | RNDS (FHIR R4: imunização, resultados) | API HTTPS, mTLS | envio/recebimento | Certificado ICP-Brasil (A1) do estabelecimento, conta gov.br, credenciamento e homologação no portal RNDS | Bundle de imunização gerado e validado por schema próprio; **perfis BR-Core/guia oficial não conferidos**; transporte exige credenciais |
 | CADSUS/CNS (PDQ/PIX) | Webservice | recebimento | Credencial CADSUS do município | Não implementado |
-| Hórus/BNAFAR (BNDAF) | Webservice | envio | Credencial do município | Não implementado |
+| Hórus/BNAFAR (SI-BNAFAR) | API REST JSON (`jwt`) | envio | Credencial do município (HML e PRD) | **Posição de estoque aceita em homologação (HTTP 200)**; entrada, saída e dispensação a implementar; produção não enviada |
 | e-SUS APS (LEDI 8.7.5 → PEC) | Arquivos Thrift (.esus, TBinaryProtocol) ou XML, enviados por API ao PEC do município | envio | Credencial de integração criada no PEC do município; PEC 5.6.2+ | **Serialização implementada** (Thrift binário próprio, validado contra o IDL oficial: id e tipo de cada campo; bytes conferidos com a especificação do protocolo) para a ficha de Vacinação + DadoTransporte + lote ZIP `.esus`. Falta: aceitar num PEC real e demais fichas |
 | BPA-C/BPA-I (SIA) | Arquivo texto de layout fixo | envio | Layout público DATASUS (obtido) | **Gerador implementado** conforme `Layout_Exportacao_BPA.pdf` (09/07/2026): posições conferidas campo a campo em testes. Falta provar aceitação importando no BPA Magnético (precisa de Firebird 1.5 = admin) |
 | SIGTAP | Zip com largura fixa + layout | recebimento | Download público DATASUS | Leitor dirigido por layout implementado e testado com amostra sintética |
@@ -123,11 +123,13 @@ Fonte: JSONs efetivamente enviados pelo sistema antigo (tabelas `horus_sync`/`ho
 - `scripts/migrar-usuarios.ts`: 528 usuários importados (25 inativos), 31 sem hash MD5 (não importados: precisam de senha nova), 5 logins repetidos descartados. Acesso inicial: perfil RECEPCAO em todos os 4 estabelecimentos (menor privilégio); o ADMIN deve ajustar perfil e unidade de cada um.
 - O hash entra como `md5$<hex>` e `conferirSenha` o aceita só para esse prefixo; no primeiro login bem-sucedido `autenticar` regrava em scrypt. **Não confirmado** que o MD5 é de `senha` pura (não há senha conhecida para testar); se o login falhar, o usuário usa "definir senha". Risco: MD5 sem sal é fraco até a primeira entrada; recomenda-se forçar troca e remover hashes legados não usados após 30 dias.
 
-## BNAFAR: teste de acesso (10/12/2026)
-- Login do JWT: **`POST /jwtauth/auth` com autenticação HTTP Basic** (corpo vazio ou `{}`); resposta `access_token`, `scope: "read write"`, `expires_in` 1.800.000 ms. Formatos JSON (`login/senha`, `user/password`) e formulário retornam 401.
-- Homologação (`servicoshm.saude.gov.br`): login OK com a credencial do município (IBGE 520547) guardada no banco antigo, mas **todas as chamadas a `/bnafar/...` retornam 403 "Access Denied"** (inclusive GET). O usuário não tem permissão no BNAFAR de homologação.
-- Produção (`servicos.saude.gov.br`): o login dessa mesma credencial retorna **401** (senha provavelmente alterada desde a última troca). Nada foi enviado ao BNAFAR (nenhum dado gravado).
-- Para destravar: no portal servicos-datasus.saude.gov.br, atualizar a senha/solicitar a permissão BNAFAR de homologação para o usuário do município, ou informar a senha vigente de produção.
+## BNAFAR: acesso resolvido (11/12/2026)
+- **Causa do 403:** o cabeçalho das chamadas é `Authorization: jwt <token>` (o login devolve `token_type: "jwt"`). Com `Bearer` o gateway responde 403 "Access Denied" em qualquer rota. Não era falta de permissão: o token traz 43 papéis BNAFAR e portfólio MUNICIPAL 520547.
+- **Credenciais:** o banco antigo (`sphorus.horus_user_ministry`) guarda duas senhas para o mesmo usuário do município: uma vale só em homologação, a outra só em produção. Login e chamadas funcionam nos dois ambientes.
+- Cliente: `src/lib/integracoes/bnafar/cliente.ts`; envio: `scripts/bnafar-enviar-posicao.mts <cnes> [homologacao|producao] [--max N] [--enviar]`.
+- **Homologação aceitou** posição de estoque (HTTP 200, `codigoRegistro` devolvido). Regras aprendidas: `valorUnitario` obrigatório (o antigo enviava 0,01 em quase tudo; o cadastro novo ainda não guarda preço), `terminologia: "CATMAT"`, de 1 a 100 itens por envio (MSG45).
+- A homologação só conhece uma parte do catálogo: o restante volta 422 MSG09 "Número do Produto inválido". Em produção esses mesmos códigos eram aceitos pelo sistema antigo.
+- Produção: **nada enviado** pelo sistema novo. O sistema antigo parou de integrar em 02/12/2026 (166 posições pendentes desde então).
 
 ## Migração de atendimentos — 1 ano (feita em 10/12/2026, para teste)
 - Fonte: `tb_atendimento_consultas` (últimos 12 meses) → `tb_agendamento_consulta` (paciente via `isen`→`entf`, unidade via `tb_unidades_saude_cnes`) + `def_usuarios_sistema` (profissional por `usis_idp`) + `tb_hipotese_diagnostica` (SOAP em `hpdn_soap`/`hpdn_soap_obs`; CID de `tb_cid`).

@@ -7,6 +7,7 @@ import { serializar, type Esquema } from "./thrift";
 // Subconjunto: identificação do cidadão (nome, nascimento, sexo, raça/cor, nacionalidade, filiação, CNS/CPF, contato) e "ficha atualizada".
 // Condições de saúde, situação de rua e informações sociodemográficas NÃO são enviadas: o sistema ainda não as coleta e não inventa valor.
 export const ESQ_IDENTIFICACAO: Esquema = {
+  codigoIbgeMunicipioNascimento: { id: 2, t: "string" },
   nomeCidadao: { id: 8, t: "string" }, dataNascimentoCidadao: { id: 3, t: "i64" }, sexoCidadao: { id: 16, t: "i64" }, racaCorCidadao: { id: 15, t: "i64" },
   nacionalidadeCidadao: { id: 7, t: "i64" }, nomeMaeCidadao: { id: 9, t: "string" }, desconheceNomeMae: { id: 5, t: "bool" },
   nomePaiCidadao: { id: 19, t: "string" }, desconheceNomePai: { id: 20, t: "bool" },
@@ -14,14 +15,17 @@ export const ESQ_IDENTIFICACAO: Esquema = {
   telefoneCelular: { id: 12, t: "string" }, emailCidadao: { id: 6, t: "string" }, statusEhResponsavel: { id: 17, t: "bool" },
   cnsResponsavelFamiliar: { id: 11, t: "string" }, cpfResponsavelFamiliar: { id: 27, t: "string" }, microArea: { id: 24, t: "string" }, stForaArea: { id: 25, t: "bool" },
 };
+export const ESQ_SITUACAO_RUA: Esquema = { statusSituacaoRua: { id: 9, t: "bool" } };
+export const ESQ_SOCIODEMOGRAFICAS: Esquema = { statusDesejaInformarOrientacaoSexual: { id: 10, t: "bool" }, statusDesejaInformarIdentidadeGenero: { id: 18, t: "bool" } };
 export const ESQ_CADASTRO_INDIVIDUAL: Esquema = {
+  emSituacaoDeRua: { id: 3, t: "struct", s: ESQ_SITUACAO_RUA }, informacoesSocioDemograficas: { id: 6, t: "struct", s: ESQ_SOCIODEMOGRAFICAS }, uuidFichaOriginadora: { id: 10, t: "string" },
   fichaAtualizada: { id: 4, t: "bool" }, identificacaoUsuarioCidadao: { id: 5, t: "struct", s: ESQ_IDENTIFICACAO },
   statusTermoRecusaCadastroIndividualAtencaoBasica: { id: 7, t: "bool" }, tpCdsOrigem: { id: 8, t: "i32" }, uuid: { id: 9, t: "string" },
   headerTransport: { id: 13, t: "struct", s: ESQ_LOTACAO },
 };
 
 export interface IdentificacaoCidadao {
-  nomeCidadao: string; dataNascimentoCidadao: number; sexoCidadao: number; racaCorCidadao: number; nacionalidadeCidadao: number;
+  codigoIbgeMunicipioNascimento: string; nomeCidadao: string; dataNascimentoCidadao: number; sexoCidadao: number; racaCorCidadao: number; nacionalidadeCidadao: number;
   nomeMaeCidadao?: string; desconheceNomeMae?: boolean; nomePaiCidadao?: string; desconheceNomePai?: boolean;
   cnsCidadao?: string; cpfCidadao?: string; stNaoPossuiCpf?: boolean; justificativaNaoPossuiCpf?: number;
   telefoneCelular?: string; emailCidadao?: string; statusEhResponsavel?: boolean; cnsResponsavelFamiliar?: string; cpfResponsavelFamiliar?: string;
@@ -29,7 +33,10 @@ export interface IdentificacaoCidadao {
 }
 export interface FichaCadastroIndividual {
   uuid: string; tpCdsOrigem: number; fichaAtualizada: boolean; statusTermoRecusaCadastroIndividualAtencaoBasica: boolean;
-  headerTransport: UnicaLotacaoHeader; identificacaoUsuarioCidadao: IdentificacaoCidadao;
+  uuidFichaOriginadora: string; headerTransport: UnicaLotacaoHeader; identificacaoUsuarioCidadao: IdentificacaoCidadao;
+  emSituacaoDeRua: { statusSituacaoRua: boolean };
+  // Deliberadamente false: o sistema não coleta; "não deseja informar" é o valor honesto para dado não registrado.
+  informacoesSocioDemograficas: { statusDesejaInformarOrientacaoSexual: boolean; statusDesejaInformarIdentidadeGenero: boolean };
 }
 
 export function validarFichaCadastroIndividual(f: FichaCadastroIndividual, agora = Date.now()): string[] {
@@ -44,6 +51,8 @@ export function validarFichaCadastroIndividual(f: FichaCadastroIndividual, agora
   if (i.nomeCidadao.trim().length < 3 || i.nomeCidadao.length > 70) e.push("nomeCidadao deve ter 3–70 caracteres");
   if (i.dataNascimentoCidadao > h.dataAtendimento) e.push("nascimento após a data do cadastro");
   if (![0, 1, 4].includes(i.sexoCidadao)) e.push("sexoCidadao inválido");
+  if (!/^\d{7}$/.test(i.codigoIbgeMunicipioNascimento)) e.push("codigoIbgeMunicipioNascimento deve ter 7 dígitos");
+  if (i.cnsResponsavelFamiliar && i.cpfResponsavelFamiliar) e.push("informe CPF ou CNS do responsável familiar, não ambos");
   if (![1, 2, 3, 4, 5].includes(i.racaCorCidadao)) e.push("racaCorCidadao deve ser 1–5");
   if (![1, 2, 3].includes(i.nacionalidadeCidadao)) e.push("nacionalidadeCidadao deve ser 1–3");
   if (!i.desconheceNomeMae && !i.nomeMaeCidadao?.trim()) e.push("informe o nome da mãe ou marque como desconhecido");

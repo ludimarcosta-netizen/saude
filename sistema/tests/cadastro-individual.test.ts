@@ -8,9 +8,9 @@ function cns(b13: string) {
 }
 const agora = Date.parse("2026-12-11T15:00:00Z");
 const base = (): FichaCadastroIndividual => ({
-  uuid: "11111111-2222-3333-4444-555555555555-0001", tpCdsOrigem: 3, fichaAtualizada: false, statusTermoRecusaCadastroIndividualAtencaoBasica: false,
+  uuid: "11111111-2222-3333-4444-555555555555-0001", uuidFichaOriginadora: "11111111-2222-3333-4444-555555555555-0001", emSituacaoDeRua: { statusSituacaoRua: false }, informacoesSocioDemograficas: { statusDesejaInformarOrientacaoSexual: false, statusDesejaInformarIdentidadeGenero: false }, tpCdsOrigem: 3, fichaAtualizada: false, statusTermoRecusaCadastroIndividualAtencaoBasica: false,
   headerTransport: { profissionalCNS: cns("7000000000001"), cboCodigo_2002: "225125", cnes: "2382512", dataAtendimento: agora - 1000, codigoIbgeMunicipio: "5205497" },
-  identificacaoUsuarioCidadao: { nomeCidadao: "Maria da Silva", dataNascimentoCidadao: Date.parse("1980-01-01T12:00:00Z"), sexoCidadao: 1, racaCorCidadao: 3, nacionalidadeCidadao: 1, nomeMaeCidadao: "Ana da Silva", cnsCidadao: cns("7000000000002"), stNaoPossuiCpf: true, justificativaNaoPossuiCpf: 1, telefoneCelular: "64999990000", statusEhResponsavel: true },
+  identificacaoUsuarioCidadao: { codigoIbgeMunicipioNascimento: "5205497", nomeCidadao: "Maria da Silva", dataNascimentoCidadao: Date.parse("1980-01-01T12:00:00Z"), sexoCidadao: 1, racaCorCidadao: 3, nacionalidadeCidadao: 1, nomeMaeCidadao: "Ana da Silva", cnsCidadao: cns("7000000000002"), stNaoPossuiCpf: true, justificativaNaoPossuiCpf: 1, telefoneCelular: "64999990000", statusEhResponsavel: true },
 });
 
 describe("ficha de Cadastro Individual (LEDI)", () => {

@@ -26,7 +26,7 @@ describe("lote de Cadastro Individual (PostgreSQL real)", () => {
     await db.update(s.usuario).set({ cns: profCns, cbo: "225125" }).where(eq(s.usuario.id, u.id));
     const completo = await criarCidadao(db, ator, { nome: `Cadastro Completo ${suf}`, nascimento: "1985-05-05", sexo: "F", nomeMae: "Mae Teste", cns: cns(`7022${suf}0001`.slice(0, 13)) } as never);
     const incompleto = await criarCidadao(db, ator, { nome: `Cadastro Incompleto ${suf}`, nascimento: "1990-01-01", sexo: "M", cns: cns(`7033${suf}0001`.slice(0, 13)) } as never);
-    await atualizarContato(db, ator, completo.id, { racaCor: "3", nacionalidade: "1", telefone: "64999990000" } as never);
+    await atualizarContato(db, ator, completo.id, { racaCor: "3", nacionalidade: "1", telefone: "64999990000", municipioNascimentoIbge: "5205497", situacaoRua: "false" } as never);
     await criarFamilia(db, ator, { responsavelId: completo.id, membrosIds: [incompleto.id], endereco: {} } as never);
     const env = { ESUS_IBGE: "5205497", ESUS_CNPJ: "12345678000195", ESUS_RAZAO_SOCIAL: "Fundo de Teste" };
     const { ibge, instalacao } = instalacaoDoAmbiente(env);

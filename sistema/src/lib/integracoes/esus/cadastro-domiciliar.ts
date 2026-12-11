@@ -17,12 +17,12 @@ export const ESQ_FAMILIA_ROW: Esquema = {
 };
 export const ESQ_CADASTRO_DOMICILIAR: Esquema = {
   enderecoLocalPermanencia: { id: 4, t: "struct", s: ESQ_ENDERECO }, familias: { id: 5, t: "list", e: { s: ESQ_FAMILIA_ROW } },
-  fichaAtualizada: { id: 6, t: "bool" }, statusTermoRecusa: { id: 9, t: "bool" }, tpCdsOrigem: { id: 10, t: "i32" }, uuid: { id: 11, t: "string" },
+  fichaAtualizada: { id: 6, t: "bool" }, statusTermoRecusa: { id: 9, t: "bool" }, tpCdsOrigem: { id: 10, t: "i32" }, uuid: { id: 11, t: "string" }, uuidFichaOriginadora: { id: 12, t: "string" },
   tipoDeImovel: { id: 13, t: "i64" }, headerTransport: { id: 15, t: "struct", s: ESQ_LOTACAO },
 };
 
 export interface FichaCadastroDomiciliar {
-  uuid: string; tpCdsOrigem: number; fichaAtualizada: boolean; statusTermoRecusa: boolean; tipoDeImovel: number; headerTransport: UnicaLotacaoHeader;
+  uuid: string; uuidFichaOriginadora: string; tpCdsOrigem: number; fichaAtualizada: boolean; statusTermoRecusa: boolean; tipoDeImovel: number; headerTransport: UnicaLotacaoHeader;
   enderecoLocalPermanencia: { nomeLogradouro: string; numero?: string; stSemNumero?: boolean; complemento?: string; bairro: string; cep?: string; codigoIbgeMunicipio: string; numeroDneUf: string; tipoLogradouroNumeroDne: string; microArea?: string; stForaArea?: boolean };
   familias: { dataNascimentoResponsavel: number; numeroCnsResponsavel?: string; cpfResponsavel?: string; numeroMembrosFamilia: number; numeroProntuario?: string }[];
 }

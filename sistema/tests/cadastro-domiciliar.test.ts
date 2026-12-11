@@ -8,7 +8,7 @@ function cns(b13: string) {
 }
 const agora = Date.parse("2026-12-11T15:00:00Z");
 const base = (): FichaCadastroDomiciliar => ({
-  uuid: "11111111-2222-3333-4444-555555555555-0001", tpCdsOrigem: 3, fichaAtualizada: false, statusTermoRecusa: false, tipoDeImovel: 1,
+  uuid: "11111111-2222-3333-4444-555555555555-0001", uuidFichaOriginadora: "11111111-2222-3333-4444-555555555555-0001", tpCdsOrigem: 3, fichaAtualizada: false, statusTermoRecusa: false, tipoDeImovel: 1,
   headerTransport: { profissionalCNS: cns("7000000000001"), cboCodigo_2002: "225125", cnes: "2382512", dataAtendimento: agora - 1000, codigoIbgeMunicipio: "5205497" },
   enderecoLocalPermanencia: { nomeLogradouro: "Rua A", numero: "10", bairro: "Centro", cep: "75828000", codigoIbgeMunicipio: "5205497", numeroDneUf: "52", tipoLogradouroNumeroDne: "81" },
   familias: [{ dataNascimentoResponsavel: Date.parse("1980-01-01T12:00:00Z"), numeroCnsResponsavel: cns("7000000000002"), numeroMembrosFamilia: 3, numeroProntuario: "123" }],

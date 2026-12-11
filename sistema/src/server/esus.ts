@@ -163,19 +163,25 @@ export async function gerarLoteCadastroIndividual(db: Db, ator: Ator, p: { profi
     const rot = `Cidadão ${c.id.slice(0, 8)}`;
     if (!c.racaCor || !c.nacionalidade) { pendencias.push(`${rot}: sem raça/cor ou nacionalidade`); continue; }
     if (!c.nomeMae) { pendencias.push(`${rot}: sem nome da mãe`); continue; }
+    const municipioNasc = c.municipioNascimentoIbge ?? (process.env.ESUS_MUNICIPIO_NASCIMENTO_PADRAO || undefined);
+    if (!municipioNasc) { pendencias.push(`${rot}: sem município de nascimento`); continue; }
+    const rua = c.situacaoRua ?? (process.env.ESUS_SITUACAO_RUA_PADRAO ? process.env.ESUS_SITUACAO_RUA_PADRAO === "1" : undefined);
+    if (rua === undefined) { pendencias.push(`${rot}: situação de rua não informada`); continue; }
     const usaCpf = !!c.cpf && cpfValido(c.cpf);
     if (!usaCpf && !(c.cns && cnsValido(c.cns))) { pendencias.push(`${rot}: sem CNS/CPF válido`); continue; }
     if (!usaCpf && !JUSTIFICATIVA_SEM_CPF) { pendencias.push(`${rot}: sem CPF; defina ESUS_JUSTIFICATIVA_SEM_CPF`); continue; }
     const r = resp.get(familiaId);
+    const uuidFicha = `${randomUUID()}-${String(estab.cnes).slice(-4)}`;
     const ficha: FichaCadastroIndividual = {
-      uuid: `${randomUUID()}-${String(estab.cnes).slice(-4)}`, tpCdsOrigem: 3, fichaAtualizada: false, statusTermoRecusaCadastroIndividualAtencaoBasica: false,
+      uuid: uuidFicha, uuidFichaOriginadora: uuidFicha, tpCdsOrigem: 3, fichaAtualizada: false, statusTermoRecusaCadastroIndividualAtencaoBasica: false,
+      emSituacaoDeRua: { statusSituacaoRua: rua }, informacoesSocioDemograficas: { statusDesejaInformarOrientacaoSexual: false, statusDesejaInformarIdentidadeGenero: false },
       headerTransport: { profissionalCNS: u.cns, cboCodigo_2002: u.cbo, cnes: estab.cnes, dataAtendimento: agora.getTime(), codigoIbgeMunicipio: p.ibge },
       identificacaoUsuarioCidadao: {
-        nomeCidadao: c.nome, dataNascimentoCidadao: Date.parse(`${c.nascimento}T12:00:00Z`), sexoCidadao: SEXO[c.sexo] ?? 4, racaCorCidadao: c.racaCor, nacionalidadeCidadao: c.nacionalidade,
+        codigoIbgeMunicipioNascimento: municipioNasc, nomeCidadao: c.nome, dataNascimentoCidadao: Date.parse(`${c.nascimento}T12:00:00Z`), sexoCidadao: SEXO[c.sexo] ?? 4, racaCorCidadao: c.racaCor, nacionalidadeCidadao: c.nacionalidade,
         nomeMaeCidadao: c.nomeMae, ...(c.nomePai ? { nomePaiCidadao: c.nomePai } : {}),
         ...(usaCpf ? { cpfCidadao: c.cpf!, stNaoPossuiCpf: false } : { cnsCidadao: c.cns!, stNaoPossuiCpf: true, justificativaNaoPossuiCpf: JUSTIFICATIVA_SEM_CPF }),
         ...(c.telefone ? { telefoneCelular: c.telefone } : {}), ...(c.email ? { emailCidadao: c.email } : {}), statusEhResponsavel: responsavel,
-        ...(!responsavel && r?.cns && cnsValido(r.cns) ? { cnsResponsavelFamiliar: r.cns } : {}), ...(!responsavel && r?.cpf && cpfValido(r.cpf) ? { cpfResponsavelFamiliar: r.cpf } : {}),
+        ...(!responsavel && r?.cpf && cpfValido(r.cpf) ? { cpfResponsavelFamiliar: r.cpf } : !responsavel && r?.cns && cnsValido(r.cns) ? { cnsResponsavelFamiliar: r.cns } : {}),
       },
     };
     const erros = validarFichaCadastroIndividual(ficha, agora.getTime());
@@ -216,16 +222,21 @@ export async function gerarLoteCadastroDomiciliar(db: Db, ator: Ator, p: { profi
   for (const { dom, fams } of porDom.values()) {
     const rot = `Domicílio ${dom.id.slice(0, 8)}`;
     if (!TIPO_LOGRADOURO_DNE || !TIPO_IMOVEL) { pendencias.push(`${rot}: defina ESUS_TIPO_LOGRADOURO_DNE e ESUS_TIPO_IMOVEL (o sistema ainda não coleta)`); continue; }
-    if (!dom.logradouro || !dom.bairro) { pendencias.push(`${rot}: sem logradouro ou bairro`); continue; }
+    // Endereço do domicílio; se faltar, usa o do responsável familiar (cadastro do cidadão), que é onde a família reside.
+    const resp0 = [...fams.values()].find((x) => x.resp)?.resp;
+    const logradouro = dom.logradouro ?? resp0?.logradouro, bairro = dom.bairro ?? resp0?.bairro;
+    const numero = dom.numero ?? resp0?.numero, cep = dom.cep ?? resp0?.cep, complemento = dom.complemento ?? resp0?.complemento;
+    if (!logradouro || !bairro) { pendencias.push(`${rot}: sem logradouro ou bairro`); continue; }
     const familias = [...fams.values()].filter((x) => x.resp && ((x.resp.cns && cnsValido(x.resp.cns)) || (x.resp.cpf && cpfValido(x.resp.cpf)))).slice(0, 10).map((x) => ({
       dataNascimentoResponsavel: Date.parse(`${x.resp!.nascimento}T12:00:00Z`), numeroMembrosFamilia: x.n, ...(x.fam.numero ? { numeroProntuario: x.fam.numero } : {}),
       ...(x.resp!.cpf && cpfValido(x.resp!.cpf) ? { cpfResponsavel: x.resp!.cpf } : { numeroCnsResponsavel: x.resp!.cns! }),
     }));
     if (!familias.length) { pendencias.push(`${rot}: nenhuma família com responsável identificado por CNS/CPF`); continue; }
+    const uuidFicha = `${randomUUID()}-${String(estab.cnes).slice(-4)}`;
     const ficha: FichaCadastroDomiciliar = {
-      uuid: `${randomUUID()}-${String(estab.cnes).slice(-4)}`, tpCdsOrigem: 3, fichaAtualizada: false, statusTermoRecusa: false, tipoDeImovel: TIPO_IMOVEL,
+      uuid: uuidFicha, uuidFichaOriginadora: uuidFicha, tpCdsOrigem: 3, fichaAtualizada: false, statusTermoRecusa: false, tipoDeImovel: TIPO_IMOVEL,
       headerTransport: { profissionalCNS: u.cns, cboCodigo_2002: u.cbo, cnes: estab.cnes, dataAtendimento: agora.getTime(), codigoIbgeMunicipio: p.ibge },
-      enderecoLocalPermanencia: { nomeLogradouro: dom.logradouro, ...(dom.numero ? { numero: dom.numero } : { stSemNumero: true }), ...(dom.complemento ? { complemento: dom.complemento } : {}), bairro: dom.bairro, ...(dom.cep ? { cep: dom.cep } : {}), codigoIbgeMunicipio: p.ibge, numeroDneUf: p.ibge.slice(0, 2), tipoLogradouroNumeroDne: TIPO_LOGRADOURO_DNE },
+      enderecoLocalPermanencia: { nomeLogradouro: logradouro, ...(numero ? { numero } : { stSemNumero: true }), ...(complemento ? { complemento } : {}), bairro, ...(cep ? { cep } : {}), codigoIbgeMunicipio: p.ibge, numeroDneUf: p.ibge.slice(0, 2), tipoLogradouroNumeroDne: TIPO_LOGRADOURO_DNE },
       familias,
     };
     const erros = validarFichaCadastroDomiciliar(ficha, agora.getTime());

@@ -125,7 +125,7 @@ export async function requisicaoParaImpressao(db: Db, ator: Ator, cidadaoId: str
   const [c] = await db.select({ nome: cidadao.nome, cpf: cidadao.cpf, cns: cidadao.cns }).from(cidadao).where(eq(cidadao.id, cidadaoId));
   const [u] = await db.select({ nome: estabelecimento.nome, cnes: estabelecimento.cnes }).from(estabelecimento).where(eq(estabelecimento.id, ator.estabelecimentoId));
   await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "exame_lab", entidadeId: cidadaoId, acao: "LEITURA" });
-  return { paciente: c, unidade: u, itens, solicitante: itens[0].solicitante, cnsProf: itens[0].cnsProf, cbo: itens[0].cbo };
+  return { paciente: c, unidade: u, hoje: hojeBr().split("-").reverse().join("/"), itens, solicitante: itens[0].solicitante, cnsProf: itens[0].cnsProf, cbo: itens[0].cbo };
 }
 
 /** Laudo (resultado liberado) de um exame para impressão (EXAM_DIAGNOSTIC). Auditado. */

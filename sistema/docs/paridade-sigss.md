@@ -612,3 +612,9 @@ Impressos gerados no SIGSS: o que mais sai é o que não pode faltar.
 2. Lista de problemas/condições, plano de cuidados, puericultura, risco de saúde bucal.
 3. Cadastros auxiliares (convênio, cotas, fornecedores, plano de saúde, veículos/viagem, ouvidoria, serviço social, PPDC, SINAN, SISVAN).
 4. Importação do histórico acima e conferência de cada tela contra o JSP original (disposição de campos).
+
+## Atualização (rodada seguinte)
+- Termos de abertura/encerramento do livro de controlados: feito (`/imprimir/termo-controlados`, link em `/relatorios`).
+- Lista de problemas/condições: feito, com 3.402 problemas importados.
+- Antropometria histórica: 38.835 medições (peso/altura, desde 01/12/2025) importadas para a triagem; 8.073 ficaram de fora por falta de profissional com o mesmo CNS.
+- **Risco de saúde bucal**: bloqueado. As 692 avaliações do último ano usam a edição 3 do formulário, cujas perguntas e pesos não estão no backup (o JSP presente é a edição anterior, com colunas que ficam nulas nos dados atuais). Precisa do formulário atual do SIGSS para reproduzir a pontuação.

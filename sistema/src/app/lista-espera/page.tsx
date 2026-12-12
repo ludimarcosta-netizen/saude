@@ -27,6 +27,7 @@ export default async function ListaEspera({ searchParams }: { searchParams: Prom
           <label>Entrada na lista — inicial<input type="date" name="de" defaultValue={sp.de ?? ""} className={campo} /></label>
           <label>Entrada na lista — final<input type="date" name="ate" defaultValue={sp.ate ?? ""} className={campo} /></label>
           <button className="w-fit self-end border border-[#2f5b87] bg-gradient-to-b from-[#5a8fc2] to-[#3f74a8] px-4 py-1 text-white">Buscar</button>
+          <a className="w-fit self-end border border-[#9fb6cc] bg-white px-4 py-1" target="_blank" rel="noreferrer" href={`/imprimir/lista-espera?${new URLSearchParams(Object.entries(sp).filter((kv): kv is [string, string] => !!kv[1])).toString()}`}>Imprimir</a>
         </form>
         <div className="overflow-x-auto px-3 pb-3">
           <table className="w-full border-collapse text-[12px]">

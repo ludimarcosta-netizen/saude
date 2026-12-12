@@ -698,3 +698,6 @@ Filtro "Especialidade (CBO)": o CBO vem do profissional da consulta agendada do 
 
 ### Relatório de prontuário (impressão)
 `/imprimir/prontuario/[cidadaoId]`: como no SIGSS, pede justificativa e registra a impressão no histórico (`audit_log`, entidade `prontuario_impressao`); a folha só abre com o protocolo da impressão do próprio usuário (válido por 15 min) e traz os atendimentos finalizados em ordem cronológica, sem rascunhos. A justificativa não vai na URL. Link "Prontuário" na Consulta Integrada.
+
+### Lista de Espera: impressão
+Botão "Imprimir" na Lista de Espera abre `/imprimir/lista-espera` com os mesmos filtros (posição, gravidade, situação); exige `regulacao:ler` e a leitura é auditada.

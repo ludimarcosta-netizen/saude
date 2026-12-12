@@ -675,4 +675,5 @@ Fluxo do SIGSS: a recepção registra a **chegada** (`tb_agendamento_triagem_enf
 ### Consulta Integrada: reclassificar risco e Confirmação de Entrada
 - `/integrada/reclassificar/[id]` reproduz a tela do SIGSS (paciente, profissional, cinco classes, Reclassificar/Fechar). Só reclassifica quem já foi triado hoje na unidade, grava nova triagem com o risco e deixa o rastro em auditoria (risco anterior e novo).
 - Confirmação de Entrada (estoque): `tb_estoque_entrada_confirmacao` tem 0 registros em produção. Não portada; o pedido entre unidades já baixa e dá entrada no atendimento do pedido.
-- Pendente na Consulta Integrada: botão Chamar (grava o local/consultório da chamada e alimenta o painel), filtro de especialidade, mostrar faltantes/cancelados e impressão de prontuário.
+- Botão Chamar (migration 0057): grava o consultório da chamada, reaproveita o último local do profissional e alimenta o `/painel` com primeiro nome e inicial do sobrenome (decisão de privacidade: a TV da sala de espera não mostra o nome completo; o SIGSS mostra).
+- Pendente na Consulta Integrada: filtro de especialidade, mostrar faltantes/cancelados e impressão de prontuário.

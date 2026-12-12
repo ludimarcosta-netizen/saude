@@ -1,7 +1,7 @@
-import { and, asc, eq, gte, isNull, lt } from "drizzle-orm";
+import { and, asc, desc, eq, gte, isNull, lt } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
-import { atendimento, auditLog, cidadao, triagem } from "@/db/schema";
+import { atendimento, auditLog, chamadaAtendimento, cidadao, triagem } from "@/db/schema";
 import type { Ator } from "./cidadao";
 import { exigir } from "./rbac";
 
@@ -57,4 +57,33 @@ export async function reclassificarRisco(db: Db, ator: Ator, cidadaoId: string, 
     await tx.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "triagem", entidadeId: t.id, acao: "INCLUSAO", antes: { risco: ultima.risco }, depois: { risco: r.risco } });
     return t;
   });
+}
+
+const nomePublico = (nome: string) => { const p = nome.trim().split(/\s+/); return p.length < 2 ? p[0] : `${p[0]} ${p[p.length - 1][0]}.`; };
+
+/** Chama o paciente da fila para o consultório/local (SIGSS: Chamar). Só quem aguarda atendimento hoje; guarda o local e grava auditoria. */
+export async function chamarPaciente(db: Db, ator: Ator, cidadaoId: string, local: string) {
+  exigir(ator.perfil, "fila:chamar");
+  const d = z.object({ id: z.uuid(), local: z.string().trim().min(1, "Informe o local de atendimento").max(60) }).parse({ id: cidadaoId, local });
+  const hoje = new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10);
+  const naFila = (await filaDoDia(db, ator, hoje)).find((x) => x.cidadaoId === d.id);
+  if (!naFila) throw new Error("Paciente não está na fila de hoje");
+  if (naFila.situacao === "ATENDIDO") throw new Error("Paciente já foi atendido");
+  const [c] = await db.insert(chamadaAtendimento).values({ cidadaoId: d.id, estabelecimentoId: ator.estabelecimentoId, chamadoPorId: ator.usuarioId, local: d.local }).returning();
+  await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "chamada_atendimento", entidadeId: c.id, acao: "INCLUSAO", depois: { cidadaoId: d.id, local: d.local } });
+  return c;
+}
+
+/** Último local usado pelo profissional (o SIGSS reaproveita o local da chamada anterior) e as últimas chamadas da unidade para o painel, só com nome público. */
+export async function ultimoLocal(db: Db, ator: Ator) {
+  exigir(ator.perfil, "fila:chamar");
+  const [x] = await db.select({ local: chamadaAtendimento.local }).from(chamadaAtendimento).where(eq(chamadaAtendimento.chamadoPorId, ator.usuarioId)).orderBy(desc(chamadaAtendimento.chamadoEm)).limit(1);
+  return x?.local ?? "";
+}
+export async function chamadasRecentes(db: Db, ator: Ator, limite = 4) {
+  exigir(ator.perfil, "fila:ver");
+  const ini = new Date(`${new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10)}T00:00:00-03:00`);
+  const l = await db.select({ nome: cidadao.nome, local: chamadaAtendimento.local, em: chamadaAtendimento.chamadoEm }).from(chamadaAtendimento).innerJoin(cidadao, eq(cidadao.id, chamadaAtendimento.cidadaoId))
+    .where(and(eq(chamadaAtendimento.estabelecimentoId, ator.estabelecimentoId), gte(chamadaAtendimento.chamadoEm, ini))).orderBy(desc(chamadaAtendimento.chamadoEm)).limit(limite);
+  return l.map((x) => ({ nome: nomePublico(x.nome), local: x.local, em: x.em }));
 }

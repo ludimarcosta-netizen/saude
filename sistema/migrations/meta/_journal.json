@@ -400,6 +400,13 @@
       "when": 1797114973206,
       "tag": "0056_lista_espera",
       "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "7",
+      "when": 1797115650672,
+      "tag": "0057_chamada_atendimento",
+      "breakpoints": true
     }
   ]
 }

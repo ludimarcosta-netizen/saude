@@ -1100,3 +1100,13 @@ export const listaEspera = pgTable("lista_espera", {
   encerradoEm: timestamp("encerrado_em", { withTimezone: true }),
   ...auditoria,
 }, (t) => [index("lista_espera_fila").on(t.estabelecimentoId, t.situacao, t.cbo, t.gravidade, t.criadoEm)]);
+
+/** Chamada de paciente da Consulta Integrada para o consultório/local de atendimento (SIGSS: botão Chamar). Alimenta o painel de chamada. */
+export const chamadaAtendimento = pgTable("chamada_atendimento", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  cidadaoId: uuid("cidadao_id").notNull().references(() => cidadao.id),
+  estabelecimentoId: uuid("estabelecimento_id").notNull().references(() => estabelecimento.id),
+  chamadoPorId: uuid("chamado_por_id").notNull().references(() => usuario.id),
+  local: text("local").notNull(),
+  chamadoEm: timestamp("chamado_em", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [index("chamada_atendimento_unidade").on(t.estabelecimentoId, t.chamadoEm)]);

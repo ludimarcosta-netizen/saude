@@ -2,7 +2,9 @@ import Link from "next/link";
 import { Shell } from "@/components/Shell";
 import { db } from "@/db/client";
 import { comoAtor, exigirSessao } from "@/server/auth";
-import { filaDoDia, ORDEM_RISCO } from "@/server/fila-integrada";
+import { filaDoDia, ORDEM_RISCO, ultimoLocal } from "@/server/fila-integrada";
+import { pode } from "@/server/rbac";
+import { BotaoChamar } from "./BotaoChamar";
 
 const COR: Record<string, string> = { EMERGENCIA: "#d00000", MUITO_URGENTE: "#f59e0b", URGENTE: "#e5c100", POUCO_URGENTE: "#2f9e44", NORMAL: "#3b6fd4" };
 const SIGLA: Record<string, string> = { EMERGENCIA: "EMG", MUITO_URGENTE: "M.U.", URGENTE: "URG", POUCO_URGENTE: "P.U.", NORMAL: "NOR" };
@@ -16,7 +18,8 @@ export default async function Integrada({ searchParams }: { searchParams: Promis
   const s = await exigirSessao();
   const sp = await searchParams;
   const dia = sp.dia && /^\d{4}-\d{2}-\d{2}$/.test(sp.dia) ? sp.dia : hoje();
-  const todas = await filaDoDia(db, comoAtor(s), dia);
+  const [todas, localPadrao] = await Promise.all([filaDoDia(db, comoAtor(s), dia), pode(s.perfil, "fila:chamar") ? ultimoLocal(db, comoAtor(s)) : Promise.resolve("")]);
+  const chama = pode(s.perfil, "fila:chamar");
   const linhas = sp.mostrar === "todos" ? todas : todas.filter((l) => l.situacao !== "ATENDIDO");
   const cont = (r: string) => todas.filter((l) => l.risco === r && l.situacao === "AGUARDANDO").length;
   const th = "border border-[#b9cadb] px-1";
@@ -31,9 +34,9 @@ export default async function Integrada({ searchParams }: { searchParams: Promis
         <div className="flex flex-wrap gap-4 border-t border-hairline px-3 py-1.5 text-[12px] font-bold">{ORDEM_RISCO.map((r) => <span key={r} style={{ color: COR[r] }}>{NOME[r]}({cont(r)})</span>)}</div>
         <div className="p-3">
           <table className="w-full border-collapse text-[12px]">
-            <thead><tr className="bg-gradient-to-b from-[#f4f8fc] to-[#d5e2ef] text-left"><th className={th}>Ficha</th><th className={th}>Risco</th><th className={th}>Hora</th><th className={th}>Nome do Usuário do Serviço</th><th className={th}>Preparado</th><th className={th}>Tempo de espera</th><th className={th}>Situação</th><th className={`${th} text-center`}>Atender</th><th className={`${th} text-center`}>Reclassificar</th></tr></thead>
+            <thead><tr className="bg-gradient-to-b from-[#f4f8fc] to-[#d5e2ef] text-left"><th className={th}>Ficha</th><th className={th}>Risco</th><th className={th}>Hora</th><th className={th}>Nome do Usuário do Serviço</th><th className={th}>Preparado</th><th className={th}>Tempo de espera</th><th className={th}>Situação</th>{chama && <th className={`${th} text-center`}>Chamar</th>}<th className={`${th} text-center`}>Atender</th><th className={`${th} text-center`}>Reclassificar</th></tr></thead>
             <tbody>
-              {linhas.length === 0 && <tr><td colSpan={9} className="px-3 py-8 text-center text-muted">Nenhum registro</td></tr>}
+              {linhas.length === 0 && <tr><td colSpan={10} className="px-3 py-8 text-center text-muted">Nenhum registro</td></tr>}
               {linhas.map((l) => (
                 <tr key={l.cidadaoId} className="border-b border-[#dfe8f1] hover:bg-[#f2f7fc]">
                   <td className="px-1 tabular-nums">{l.ficha}</td>
@@ -43,6 +46,7 @@ export default async function Integrada({ searchParams }: { searchParams: Promis
                   <td className="px-1 tabular-nums">{hora(l.preparadoEm)}</td>
                   <td className="px-1 tabular-nums">{l.esperaMin == null ? "" : `${String(Math.floor(l.esperaMin / 60)).padStart(2, "0")}:${String(l.esperaMin % 60).padStart(2, "0")}`}</td>
                   <td className={`px-1 ${l.situacao === "EM_ATENDIMENTO" ? "bg-yellow-200 font-semibold" : ""}`}>{SIT[l.situacao]}</td>
+                  {chama && <td className="px-1 text-center">{l.situacao !== "ATENDIDO" && <BotaoChamar id={l.cidadaoId} localPadrao={localPadrao} />}</td>}
                   <td className="px-1 text-center"><Link className="text-accent" href={`/pacientes/${l.cidadaoId}`}>Atender</Link></td>
                   <td className="px-1 text-center"><Link className="text-accent" href={`/integrada/reclassificar/${l.cidadaoId}`}>Reclassificar</Link></td>
                 </tr>))}

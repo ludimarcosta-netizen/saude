@@ -48,6 +48,19 @@ describe("fila do dia por risco (PostgreSQL real)", () => {
     expect(x.risco).toBe("MUITO_URGENTE");
     await expect(m.f.reclassificarRisco(m.db, { ...ator, perfil: "FARMACEUTICO" }, novo, "URGENTE")).rejects.toThrow(/negado/);
   });
+  it("chama o paciente para o consultório, lembra o último local e mostra só o nome público no painel", async () => {
+    const novo = (await m.cid.criarCidadao(m.db, ator, { nome: `Maria Aparecida Souza ${suf}`, nascimento: "1999-09-09", sexo: "F", cns: cns("89814" + "55" + suf) })).id;
+    await expect(m.f.chamarPaciente(m.db, ator, novo, "Consultório 1")).rejects.toThrow(/não está na fila/);
+    await m.t.registrarTriagem(m.db, ator, { cidadaoId: novo, risco: "URGENTE", pesoKg: "55" } as never);
+    await expect(m.f.chamarPaciente(m.db, ator, novo, "  ")).rejects.toThrow(/local/i);
+    await m.f.chamarPaciente(m.db, ator, novo, "Consultório 2");
+    expect(await m.f.ultimoLocal(m.db, ator)).toBe("Consultório 2");
+    const r = await m.f.chamadasRecentes(m.db, ator, 50);
+    const x = r.find((i) => i.nome.startsWith("Maria") && i.local === "Consultório 2")!;
+    expect(x.nome).toBe(`Maria ${suf[0]}.`.replace(`${suf[0]}.`, `${suf}`[0] + "."));
+    expect(x.nome).not.toContain("Aparecida");
+    await expect(m.f.chamarPaciente(m.db, { ...ator, perfil: "FARMACEUTICO" }, novo, "X")).rejects.toThrow(/negado/);
+  });
   it("recusa data inválida e perfil sem leitura de prontuário", async () => {
     await expect(m.f.filaDoDia(m.db, ator, "ontem")).rejects.toThrow(/Data/);
     await expect(m.f.filaDoDia(m.db, { ...ator, perfil: "FATURAMENTO" }, hoje)).rejects.toThrow(/negado/);

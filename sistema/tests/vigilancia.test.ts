@@ -31,6 +31,12 @@ describe("vigilância: notificação de agravos (PostgreSQL real)", () => {
     expect((await m.v.listarNotificacoes(m.db, ator)).some((x) => x.n.id === nid)).toBe(true);
   });
 
+  it("ficha de notificação para impressão traz paciente, unidade e notificador; outra unidade não vê", async () => {
+    const f = await m.v.notificacaoParaImpressao(m.db, ator, nid);
+    expect([f.n.cid10, f.paciente.length > 0, f.unidade.length > 0, f.notificador.length > 0]).toEqual(["A90", true, true, true]);
+    await expect(m.v.notificacaoParaImpressao(m.db, { ...ator, estabelecimentoId: "00000000-0000-4000-8000-000000000000" }, nid)).rejects.toThrow(/não encontrada/);
+  });
+
   it("confirma e encerra; não reabre", async () => {
     const c = await m.v.classificar(m.db, ator, nid, "CONFIRMADO");
     expect(c.encerradaEm).not.toBeNull();

@@ -24,7 +24,7 @@ export default async function Vigilancia() {
           {itens.map(({ n, paciente }) => (
             <li key={n.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
               <span><span className="font-medium">{n.cid10}</span> · {paciente} · <span className="text-muted">{br(n.dataNotificacao)}</span>
-                {n.prazo === "IMEDIATA" && <span className="ml-2 rounded-full bg-bad/10 px-2 py-0.5 text-[12px] text-bad">Imediata</span>}</span>
+                {n.prazo === "IMEDIATA" && <span className="ml-2 rounded-full bg-bad/10 px-2 py-0.5 text-[12px] text-bad">Imediata</span>} <a className="ml-2 text-[12px] text-accent" target="_blank" href={`/imprimir/notificacao/${n.id}`}>Ficha</a></span>
               {n.encerradaEm ? <span className="text-muted">{n.classificacao === "CONFIRMADO" ? "Confirmado" : "Descartado"}</span>
                 : pode(s.perfil, "vigilancia:notificar") ? <FormClassificar id={n.id} /> : <span className="text-muted">Suspeito</span>}
             </li>))}

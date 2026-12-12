@@ -632,7 +632,7 @@ Impressos gerados no SIGSS: o que mais sai é o que não pode faltar.
 | Cotas (cota geral) | 0 | 0 | vazio; não portar |
 | Ouvidoria | 1 | 0 | sem uso |
 | Convênios | 10 | 1 | cadastro de referência; portar só se o faturamento por convênio for retomado |
-| SINAN (notificações) | 3.836 | 38 | importadas 234 notificações do último ano para `/vigilancia`; a ficha impressa no layout do SINAN ainda falta |
+| SINAN (notificações) | 3.836 | 38 | importadas 234 notificações do último ano para `/vigilancia`; ficha impressa em `/imprimir/notificacao/[id]` (link "Ficha" em `/vigilancia`) |
 Conclusão: não há função de uso corrente nesses grupos que o sistema novo deixe de ter, exceto a ficha SINAN, o formulário de risco de saúde bucal (aguardando a captura da edição 3) e o alinhamento fino de campos tela a tela.
 
 ## Risco de saúde bucal (edição 3) — feito

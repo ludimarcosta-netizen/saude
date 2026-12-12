@@ -1,7 +1,7 @@
 import { and, desc, eq, gte, isNull } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
-import { auditLog, cidadao, notificacao } from "@/db/schema";
+import { auditLog, cidadao, estabelecimento, notificacao, usuario } from "@/db/schema";
 import type { Ator } from "./cidadao";
 import { exigir } from "./rbac";
 
@@ -62,4 +62,17 @@ export async function listarNotificacoes(db: Db, ator: Ator, dias = 30) {
   await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "notificacao", entidadeId: ator.estabelecimentoId, acao: "LEITURA" });
   const abertas = (x: { n: typeof notificacao.$inferSelect }) => (x.n.encerradaEm ? 1 : 0);
   return itens.sort((a, b) => abertas(a) - abertas(b) || (a.n.prazo === "IMEDIATA" ? 0 : 1) - (b.n.prazo === "IMEDIATA" ? 0 : 1));
+}
+
+/** Ficha de notificação (dados que o sistema guarda, na ordem da ficha de notificação/investigação do SINAN) para impressão. Auditada. */
+export async function notificacaoParaImpressao(db: Db, ator: Ator, id: string) {
+  exigir(ator.perfil, "vigilancia:ler");
+  z.uuid().parse(id);
+  const [x] = await db.select({ n: notificacao, paciente: cidadao.nome, nascimento: cidadao.nascimento, sexo: cidadao.sexo, nomeMae: cidadao.nomeMae, cns: cidadao.cns, cpf: cidadao.cpf, logradouro: cidadao.logradouro, numeroEnd: cidadao.numero, bairro: cidadao.bairro,
+      unidade: estabelecimento.nome, cnes: estabelecimento.cnes, notificador: usuario.nome, cnsNotificador: usuario.cns, cbo: usuario.cbo })
+    .from(notificacao).innerJoin(cidadao, eq(cidadao.id, notificacao.cidadaoId)).innerJoin(estabelecimento, eq(estabelecimento.id, notificacao.estabelecimentoId)).innerJoin(usuario, eq(usuario.id, notificacao.notificadorId))
+    .where(and(eq(notificacao.id, id), eq(notificacao.estabelecimentoId, ator.estabelecimentoId), isNull(notificacao.excluidoEm)));
+  if (!x) throw new Error("Notificação não encontrada");
+  await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "notificacao", entidadeId: id, acao: "LEITURA", depois: { impresso: "ficha_notificacao" } });
+  return x;
 }

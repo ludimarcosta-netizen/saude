@@ -32,6 +32,13 @@ describe("internação hospitalar (PostgreSQL real)", () => {
     await expect(m.i.internar(m.db, ator, adm(ids.p1, ids.l2))).rejects.toThrow(/ocupado|já internado/);
   });
 
+  it("guarda CID secundário, causa externa e clínica; rejeita valores inválidos", async () => {
+    await expect(m.i.internar(m.db, ator, { ...adm(ids.p2, ids.l2), cidSecundario: "XX" } as never)).rejects.toThrow(/secundário/);
+    await expect(m.i.internar(m.db, ator, { ...adm(ids.p2, ids.l2), tipoAcidente: "RAIO" } as never)).rejects.toThrow();
+    const i2 = await m.i.internar(m.db, ator, { ...adm(ids.p2, ids.l2), cidSecundario: "i10", tipoAcidente: "TRANSITO", clinica: "03", observacao: "" } as never);
+    expect([i2.cidSecundario, i2.tipoAcidente, i2.clinica, i2.observacao]).toEqual(["I10", "TRANSITO", "03", null]);
+    await m.i.darAlta(m.db, ator, i2.id, "CURADO");
+  });
   it("mapa de leitos mostra a ocupação", async () => {
     const mapa = await m.i.mapaDeLeitos(m.db, ator);
     expect(mapa.find((x) => x.leitoId === ids.l1)?.ocupado).toBe(true);

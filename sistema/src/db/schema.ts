@@ -271,6 +271,11 @@ export const internacao = pgTable(
     carater: text("carater").notNull(), // ELETIVO, URGENCIA
     procedimentoSolicitado: text("procedimento_solicitado"), // SIGTAP (10 dígitos)
     cidPrincipal: text("cid_principal").notNull(),
+    cidSecundario: text("cid_secundario"),
+    cidCausasAssociadas: text("cid_causas_associadas"),
+    tipoAcidente: text("tipo_acidente"), // causa externa: TRANSITO, TRABALHO_TIPICO, TRABALHO_TRAJETO
+    clinica: text("clinica"), // código da clínica (SIGSS/AIH): 01 cirúrgica, 02 obstétrica, 03 clínica médica, 04 crônicos, 05 psiquiatria, 07 pediátrica...
+    observacao: text("observacao"),
     admitidoEm: timestamp("admitido_em", { withTimezone: true }).defaultNow().notNull(),
     altaEm: timestamp("alta_em", { withTimezone: true }),
     motivoAlta: text("motivo_alta"), // MELHORADO, CURADO, TRANSFERENCIA, EVASAO, OBITO, OUTROS

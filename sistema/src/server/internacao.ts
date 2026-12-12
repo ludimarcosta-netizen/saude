@@ -15,6 +15,11 @@ export const admissaoSchema = z.object({
   carater: z.enum(["ELETIVO", "URGENCIA"]),
   cidPrincipal: z.string().trim().toUpperCase().regex(/^[A-Z]\d{2}(\.?\d{1,2})?$/, "CID-10 inválido"),
   procedimentoSolicitado: opcional(z.string().trim().regex(/^\d{10}$/, "Procedimento SIGTAP deve ter 10 dígitos")),
+  cidSecundario: opcional(z.string().trim().toUpperCase().regex(/^[A-Z]\d{2}(\.?\d{1,2})?$/, "CID secundário inválido")),
+  cidCausasAssociadas: opcional(z.string().trim().toUpperCase().regex(/^[A-Z]\d{2}(\.?\d{1,2})?$/, "CID de causas associadas inválido")),
+  tipoAcidente: opcional(z.enum(["TRANSITO", "TRABALHO_TIPICO", "TRABALHO_TRAJETO"])),
+  clinica: opcional(z.string().trim().regex(/^\d{2}$/, "Clínica com 2 dígitos")),
+  observacao: opcional(z.string().trim().max(1000)),
 });
 export const MOTIVOS_ALTA = ["MELHORADO", "CURADO", "TRANSFERENCIA", "EVASAO", "OBITO", "OUTROS"] as const;
 

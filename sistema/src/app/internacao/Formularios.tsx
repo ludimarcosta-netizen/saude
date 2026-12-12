@@ -35,6 +35,11 @@ export function FormAdmissao({ livres }: { livres: OpLeito[] }) {
       <label className={rot}>Leito livre<Leitos nome="leitoId" leitos={livres} /></label>
       <label className={rot}>Caráter<select name="carater" className={campo}><option value="URGENCIA">Urgência</option><option value="ELETIVO">Eletivo</option></select></label>
       <label className={rot}>CID-10 principal<input name="cidPrincipal" required placeholder="J18.9" className={campo} /></label>
+      <label className={rot}>CID-10 secundário (opcional)<input name="cidSecundario" placeholder="I10" className={campo} /></label>
+      <label className={rot}>CID-10 causas associadas (opcional)<input name="cidCausasAssociadas" className={campo} /></label>
+      <label className={rot}>Clínica<select name="clinica" defaultValue="03" className={campo}><option value="01">01 · Cirúrgica</option><option value="02">02 · Obstétrica</option><option value="03">03 · Clínica médica</option><option value="04">04 · Crônicos</option><option value="05">05 · Psiquiatria</option><option value="07">07 · Pediátrica</option></select></label>
+      <label className={rot}>Causa externa (opcional)<select name="tipoAcidente" defaultValue="" className={campo}><option value="">Não se aplica</option><option value="TRANSITO">Acidente de trânsito</option><option value="TRABALHO_TIPICO">Acidente de trabalho típico</option><option value="TRABALHO_TRAJETO">Acidente de trabalho de trajeto</option></select></label>
+      <label className={rot}>Observações<input name="observacao" className={campo} /></label>
       <label className={rot}>Procedimento SIGTAP (opcional)<input name="procedimentoSolicitado" inputMode="numeric" maxLength={10} className={campo} /></label>
       <div className="sm:col-span-4 space-y-2"><Msg e={e} /><button disabled={p || livres.length === 0} className={btn}>Internar</button></div>
     </form>

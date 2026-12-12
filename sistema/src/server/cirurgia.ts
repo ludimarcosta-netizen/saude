@@ -1,7 +1,7 @@
 import { and, asc, eq, gt, gte, inArray, isNull, lt, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
-import { auditLog, cidadao, cirurgia, salaCirurgica } from "@/db/schema";
+import { auditLog, cidadao, cirurgia, internacao, salaCirurgica } from "@/db/schema";
 import type { Ator } from "./cidadao";
 import { exigir } from "./rbac";
 import { procedimento as buscarProcedimento } from "./sigtap";
@@ -45,6 +45,10 @@ export async function agendarCirurgia(db: Db, ator: Ator, entrada: z.input<typeo
       eq(cirurgia.salaId, d.salaId), inArray(cirurgia.status, ATIVAS), isNull(cirurgia.excluidoEm),
       lt(cirurgia.inicioPrevisto, fim), gt(sql`${cirurgia.inicioPrevisto} + make_interval(mins => ${cirurgia.duracaoMin})`, d.inicioPrevisto)));
     if (x) throw new Error("Sala ocupada neste horário");
+    if (d.internacaoId) {
+      const [i] = await tx.select({ id: internacao.id }).from(internacao).where(and(eq(internacao.id, d.internacaoId), eq(internacao.estabelecimentoId, ator.estabelecimentoId), eq(internacao.cidadaoId, d.cidadaoId)));
+      if (!i) throw new Error("Internação não pertence a este paciente nesta unidade");
+    }
     const [r] = await tx.insert(cirurgia).values({ ...d, estabelecimentoId: ator.estabelecimentoId, cirurgiaoId: ator.usuarioId }).returning();
     await tx.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "cirurgia", entidadeId: r.id, acao: "INCLUSAO", depois: { id: r.id, salaId: d.salaId, procedimento: d.procedimento } });
     return r;

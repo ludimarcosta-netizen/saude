@@ -1,0 +1,1 @@
+ALTER TABLE "atendimento" ADD COLUMN "conduta_esus" integer;

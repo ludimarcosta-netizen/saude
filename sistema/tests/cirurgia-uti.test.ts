@@ -87,4 +87,8 @@ describe("centro cirúrgico e UTI (PostgreSQL real)", () => {
     expect((await m.u.painelUti(m.db, ator)).some((x) => x.internacaoId === ie.id)).toBe(false);
     await expect(m.u.registrarEscore(m.db, { ...ator, perfil: "RECEPCAO" }, { internacaoId: iu.id, tipo: "SOFA", valor: 1 })).rejects.toThrow(/negado/);
   });
+  it("escore vazio é recusado (não vira 0)", async () => {
+    const [iu] = await m.db.select().from(m.s.internacao).limit(1);
+    await expect(m.u.registrarEscore(m.db, ator, { internacaoId: iu.id, tipo: "SOFA", valor: "" as never })).rejects.toThrow();
+  });
 });

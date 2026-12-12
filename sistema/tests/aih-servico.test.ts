@@ -62,6 +62,19 @@ describe("AIH a partir da internação (PostgreSQL real)", () => {
     expect(r.arquivo.endsWith("\r\n")).toBe(true);
   });
 
+  it("procedimentos secundários ocupam os slots 2..9 do registro (principal fica no slot 1)", async () => {
+    await m.a.salvarDadosAih(m.db, ator, ids.i1, dados(aihNum(suf)));
+    await expect(m.a.definirProcedimentosSecundarios(m.db, ator, ids.i1, [{ procedimento: "0303010010", quantidade: 1 }])).rejects.toThrow(/repetido/);
+    await expect(m.a.definirProcedimentosSecundarios(m.db, ator, ids.i1, [{ procedimento: "9999999999", quantidade: 1 }])).rejects.toThrow(/SIGTAP/);
+    expect(await m.a.definirProcedimentosSecundarios(m.db, ator, ids.i1, [{ procedimento: "0301060061", quantidade: 2 }])).toBe(1);
+    const agora = new Date(); const seg = new Date(Date.UTC(agora.getUTCFullYear(), agora.getUTCMonth() + 1, 1)); const comp = `${seg.getUTCFullYear()}${String(seg.getUTCMonth() + 1).padStart(2, "0")}`;
+    const r = await m.a.gerarLoteAih(m.db, ator, comp, 1);
+    const reg = r.itens.find((x) => x.internacaoId === ids.i1)!.registro;
+    expect(reg).toHaveLength(1800);
+    expect(reg.slice(717, 727)).toBe("0303010010"); // slot 1
+    expect(reg.slice(796, 806)).toBe("0301060061"); // slot 2 (posição 797)
+    expect(reg.slice(806, 809)).toBe("002");
+  });
   it("atualiza em vez de duplicar e rejeita competência inválida", async () => {
     const n = aihNum(suf);
     const r = await m.a.salvarDadosAih(m.db, ator, ids.i1, { ...dados(n), bairro: "Setor Sul" });

@@ -1,9 +1,10 @@
-import { and, eq, gte, isNull, lt } from "drizzle-orm";
+import { and, eq, gte, isNull, lt, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
-import { aih, auditLog, cidadao, estabelecimento, internacao } from "@/db/schema";
+import { aih, aihFaixa, aihProcedimento, auditLog, cidadao, estabelecimento, internacao } from "@/db/schema";
 import { gerarArquivoAih, gerarRegistroAih } from "@/lib/integracoes/aih/sisaih01";
 import type { Ator } from "./cidadao";
+import { procedimento as buscarProcedimento } from "./sigtap";
 import { exigir } from "./rbac";
 
 const dig = (n: number, msg: string) => z.string().trim().length(n, msg).regex(/^[0-9]+$/, msg);
@@ -11,7 +12,8 @@ const doc = z.string().trim().regex(/^(\d{11}|\d{15})$/, "Documento deve ser CPF
 const texto = (max: number) => z.string().trim().min(1).max(max);
 
 export const dadosAihSchema = z.object({
-  numeroAih: dig(13, "Número da AIH deve ter 13 dígitos").refine(numeroAihValido, "Número da AIH inválido (dígito verificador módulo 11 ou 5º dígito igual a 0)"),
+  // Em branco: o sistema reserva o próximo número da faixa autorizada (ver proximoNumeroAih).
+  numeroAih: dig(13, "Número da AIH deve ter 13 dígitos").refine(numeroAihValido, "Número da AIH inválido (dígito verificador módulo 11 ou 5º dígito igual a 0)").optional(),
   orgaoEmissor: texto(10),
   municipioHospital: dig(6, "Município (IBGE) deve ter 6 dígitos"),
   especialidade: dig(2, "Especialidade com 2 dígitos"),
@@ -43,7 +45,9 @@ const ymd = (d: string | Date) => (typeof d === "string" ? d : d.toISOString().s
 
 export async function salvarDadosAih(db: Db, ator: Ator, internacaoId: string, entrada: z.input<typeof dadosAihSchema>) {
   exigir(ator.perfil, "faturamento:gerar");
-  const d = dadosAihSchema.parse(entrada);
+  const parsed = dadosAihSchema.parse({ ...entrada, numeroAih: entrada.numeroAih || undefined });
+  const [existente0] = await db.select({ n: aih.numeroAih }).from(aih).where(eq(aih.internacaoId, internacaoId));
+  const d = { ...parsed, numeroAih: parsed.numeroAih ?? existente0?.n ?? (await proximoNumeroAih(db, ator)) }; // reedição mantém o número já reservado
   const [i] = await db.select().from(internacao).where(and(eq(internacao.id, internacaoId), eq(internacao.estabelecimentoId, ator.estabelecimentoId), isNull(internacao.excluidoEm)));
   if (!i) throw new Error("Internação não encontrada neste estabelecimento");
   const [existente] = await db.select().from(aih).where(eq(aih.internacaoId, internacaoId));
@@ -68,6 +72,8 @@ export async function gerarLoteAih(db: Db, ator: Ator, competencia: string, nume
   if (mes < 1 || mes > 12) throw new Error("Competência inválida");
   const ini = new Date(Date.UTC(ano, mes - 2, 1)), fim = new Date(Date.UTC(ano, mes - 1, 1));
   const [est] = await db.select().from(estabelecimento).where(eq(estabelecimento.id, ator.estabelecimentoId));
+  const sec = new Map<string, { procedimento: string; quantidade: number }[]>();
+  for (const x of await db.select().from(aihProcedimento).orderBy(aihProcedimento.criadoEm)) sec.set(x.aihId, [...(sec.get(x.aihId) ?? []), x]);
   const rows = await db.select({ i: internacao, c: cidadao, a: aih }).from(internacao)
     .innerJoin(cidadao, eq(cidadao.id, internacao.cidadaoId))
     .leftJoin(aih, eq(aih.internacaoId, internacao.id))
@@ -97,10 +103,61 @@ export async function gerarLoteAih(db: Db, ator: Ator, competencia: string, nume
         PACIENTE_TEL_DDD: a.telefone.slice(0, 2), PACIENTE_TEL_NUM: a.telefone.slice(2),
         IN_PROF_1: ident(a.docMedicoResponsavel) , IDENT_PROF_1: a.docMedicoResponsavel, CBO_PROF_1: a.cboProfissional, IN_EQUIPE_1: "0", IN_SERVICO_1: "5", IDENT_SERVICO_1: est.cnes, IN_EXECUTOR_1: "5", IDENT_EXECUTOR_1: est.cnes,
         COD_PROCED_1: a.procedimentoRealizado, QTD_PROCED_1: 1,
-      });
+        // Secundários: mesmo profissional responsável, serviço e executor do principal.
+        ...Object.fromEntries((sec.get(a.id) ?? []).slice(0, 8).flatMap((x, k) => { const n = k + 2; return [
+          [`IN_PROF_${n}`, ident(a.docMedicoResponsavel)], [`IDENT_PROF_${n}`, a.docMedicoResponsavel], [`CBO_PROF_${n}`, a.cboProfissional], [`IN_EQUIPE_${n}`, "0"],
+          [`IN_SERVICO_${n}`, "5"], [`IDENT_SERVICO_${n}`, est.cnes], [`IN_EXECUTOR_${n}`, "5"], [`IDENT_EXECUTOR_${n}`, est.cnes],
+          [`COD_PROCED_${n}`, x.procedimento], [`QTD_PROCED_${n}`, x.quantidade]]; })),
+      } as never);
       itens.push({ numeroAih: a.numeroAih, internacaoId: i.id, registro });
     } catch (e) { pend((e as Error).message); }
   });
   await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "aih", entidadeId: ator.estabelecimentoId, acao: "LEITURA", depois: { competencia, geradas: itens.length, pendencias: pendencias.length } });
   return { arquivo: gerarArquivoAih(itens.map((x) => x.registro)), itens, pendencias };
+}
+
+/** Dígito verificador da AIH: módulo 11 dos 12 primeiros dígitos (10 vira 0). */
+export function dvAih(doze: string): number { const r = Number(doze) % 11; return r === 10 ? 0 : r; }
+
+export async function cadastrarFaixaAih(db: Db, ator: Ator, e: { prefixo: string; seqInicio: number; seqFim: number }) {
+  exigir(ator.perfil, "usuario:gerir");
+  const d = z.object({ prefixo: z.string().regex(/^\d{4}[1-9]$/, "Prefixo: 5 dígitos (UF, ano, tipo); o 5º não pode ser 0"), seqInicio: z.number().int().min(0), seqFim: z.number().int().max(9999999) })
+    .refine((x) => x.seqFim >= x.seqInicio, "Fim da faixa menor que o início").parse(e);
+  const [f] = await db.insert(aihFaixa).values({ ...d, estabelecimentoId: ator.estabelecimentoId, proximo: d.seqInicio }).returning();
+  await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "aih_faixa", entidadeId: f.id, acao: "INCLUSAO", depois: d });
+  return f;
+}
+
+/** Próximo número de AIH da faixa ativa, sem repetir sob concorrência (UPDATE atômico). Sem faixa cadastrada ou esgotada: erro explícito. */
+export async function proximoNumeroAih(db: Db, ator: Ator): Promise<string> {
+  exigir(ator.perfil, "faturamento:gerar");
+  const [f] = await db.update(aihFaixa).set({ proximo: sql`${aihFaixa.proximo} + 1`, atualizadoEm: new Date() })
+    .where(and(eq(aihFaixa.estabelecimentoId, ator.estabelecimentoId), eq(aihFaixa.ativa, true), sql`${aihFaixa.proximo} <= ${aihFaixa.seqFim}`,
+      sql`${aihFaixa.id} = (select id from aih_faixa where estabelecimento_id = ${ator.estabelecimentoId} and ativa and proximo <= seq_fim order by criado_em limit 1)`)).returning();
+  if (!f) throw new Error("Nenhuma faixa de numeração de AIH disponível: cadastre ou amplie a faixa autorizada pela SES");
+  const doze = f.prefixo + String(f.proximo - 1).padStart(7, "0");
+  return doze + dvAih(doze);
+}
+
+const secundariosSchema = z.array(z.object({ procedimento: dig(10, "Procedimento SIGTAP com 10 dígitos"), quantidade: z.number().int().min(1).max(999) })).max(8, "No máximo 8 procedimentos secundários (SISAIH01)");
+
+/** Substitui os procedimentos secundários da AIH da internação (o principal é `procedimentoRealizado`). */
+export async function definirProcedimentosSecundarios(db: Db, ator: Ator, internacaoId: string, lista: z.input<typeof secundariosSchema>) {
+  exigir(ator.perfil, "faturamento:gerar");
+  const itens = secundariosSchema.parse(lista);
+  const [a] = await db.select({ a: aih }).from(aih).innerJoin(internacao, eq(internacao.id, aih.internacaoId))
+    .where(and(eq(aih.internacaoId, internacaoId), eq(internacao.estabelecimentoId, ator.estabelecimentoId)));
+  if (!a) throw new Error("Salve primeiro os dados da AIH desta internação");
+  const vistos = new Set<string>([a.a.procedimentoRealizado]);
+  for (const i of itens) {
+    if (vistos.has(i.procedimento)) throw new Error(`Procedimento ${i.procedimento} repetido (ou igual ao principal)`);
+    vistos.add(i.procedimento);
+    if (!(await buscarProcedimento(db, i.procedimento))) throw new Error(`Procedimento ${i.procedimento} não existe na SIGTAP carregada`);
+  }
+  await db.transaction(async (tx) => {
+    await tx.delete(aihProcedimento).where(eq(aihProcedimento.aihId, a.a.id));
+    if (itens.length) await tx.insert(aihProcedimento).values(itens.map((i) => ({ ...i, aihId: a.a.id })));
+    await tx.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "aih", entidadeId: a.a.id, acao: "ALTERACAO", depois: { secundarios: itens.length } });
+  });
+  return itens.length;
 }

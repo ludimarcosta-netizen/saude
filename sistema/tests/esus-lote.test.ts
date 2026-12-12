@@ -28,7 +28,7 @@ describe("lote e-SUS de atendimento individual (PostgreSQL real)", () => {
     const [sem] = await db.insert(s.usuario).values({ login: `esus-sem-${suf}`, senhaHash: "x", nome: "Prof Sem" }).returning();
     const [pac] = await db.insert(s.cidadao).values({ nome: `Pac Esus ${suf}`, chaveFonetica: "PAC", nascimento: "1980-05-05", sexo: "F", cpf: "52998224725", cns: cns("89807" + "66" + suf) }).returning();
     const [pacSemCpf] = await db.insert(s.cidadao).values({ nome: `Pac SemCpf ${suf}`, chaveFonetica: "PAC", nascimento: "1981-05-05", sexo: "M", cns: cns("89807" + "67" + suf) }).returning();
-    const mk = (p: string) => ({ cidadaoId: pac.id, profissionalId: p, estabelecimentoId: ator.estabelecimentoId, status: "FINALIZADO", finalizadoEm: new Date(t0.getTime() + 600_000), criadoEm: t0, cid10: "J06.9" });
+    const mk = (p: string) => ({ cidadaoId: pac.id, profissionalId: p, estabelecimentoId: ator.estabelecimentoId, status: "FINALIZADO", condutaEsus: 5, finalizadoEm: new Date(t0.getTime() + 600_000), criadoEm: t0, cid10: "J06.9" });
     const [dent] = await db.insert(s.usuario).values({ login: `esus-dent-${suf}`, senhaHash: "x", nome: "Prof Dent", cns: cns("70860" + "56" + suf), cbo: "223293" }).returning();
     await db.insert(s.atendimento).values([mk(ok.id), mk(sem.id), mk(dent.id), { ...mk(dent.id), encaminhamentosOdonto: [2], vigilanciaBucal: [3] }, { ...mk(ok.id), cidadaoId: pacSemCpf.id }]);
     const r = await esus.gerarLoteAtendimentoIndividual(db, ator, { de: new Date(t0.getTime() - 1000), ate: new Date(t0.getTime() + 1000), ibge: "5205471", instalacao: inst });
@@ -38,6 +38,12 @@ describe("lote e-SUS de atendimento individual (PostgreSQL real)", () => {
     expect(r.pendencias.join()).toContain("ESUS_JUSTIFICATIVA_SEM_CPF"); // paciente só com CNS não é enviado sem justificativa configurada
     const arq = unzipSync(r.arquivo!);
     expect(Object.keys(arq).every((n) => n.endsWith(".esus"))).toBe(true);
+  });
+  it("atendimento clínico sem conduta registrada vira pendência e não vai no lote", async () => {
+    const { eq } = await import("drizzle-orm");
+    await db.update(s.atendimento).set({ condutaEsus: null }).where(eq(s.atendimento.profissionalId, (await db.select().from(s.usuario).where(eq(s.usuario.login, `esus-ok-${suf}`)))[0].id));
+    const r = await esus.gerarLoteAtendimentoIndividual(db, ator, { de: new Date(t0.getTime() - 1000), ate: new Date(t0.getTime() + 1000), ibge: "5205471", instalacao: inst });
+    expect(r.pendencias.join()).toContain("conduta não registrada");
   });
   it("exige permissão de faturamento", async () => {
     await expect(esus.gerarLoteAtendimentoIndividual(db, { ...ator, perfil: "RECEPCAO" }, { de: t0, ate: t0, ibge: "5205471", instalacao: inst })).rejects.toThrow(/negado/);

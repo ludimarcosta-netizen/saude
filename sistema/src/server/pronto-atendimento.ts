@@ -1,8 +1,9 @@
 import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
-import { auditLog, cidadao, medicacaoAtendimento, medicacaoDose, registroEnfermagem } from "@/db/schema";
+import { auditLog, cidadao, medicacaoAtendimento, medicacaoDose, registroEnfermagem, usuario } from "@/db/schema";
 import type { Ator } from "./cidadao";
+import { competenciaDe, dataBrasilia, registrarProducao } from "./producao";
 import { exigir } from "./rbac";
 
 async function cidadaoAtivo(db: Db, id: string) {
@@ -46,7 +47,14 @@ export async function administrarDose(db: Db, ator: Ator, medicacaoId: string) {
     const [m] = await tx.select().from(medicacaoAtendimento).where(and(eq(medicacaoAtendimento.id, medicacaoId), eq(medicacaoAtendimento.estabelecimentoId, ator.estabelecimentoId)));
     if (!m) throw new Error("Medicação não encontrada");
     if (m.status !== "ATIVA") throw new Error("Medicação suspensa");
-    const [d] = await tx.insert(medicacaoDose).values({ medicacaoId, administradaEm: new Date(), administradaPorId: ator.usuarioId }).returning();
+    const agora = new Date();
+    const [d] = await tx.insert(medicacaoDose).values({ medicacaoId, administradaEm: agora, administradaPorId: ator.usuarioId }).returning();
+    // Cada dose administrada é produção (0301100012, administração de medicamentos na atenção especializada) de quem aplicou.
+    const [prof] = await tx.select({ cns: usuario.cns, cbo: usuario.cbo }).from(usuario).where(eq(usuario.id, ator.usuarioId));
+    await registrarProducao(tx as unknown as Db, [{
+      chave: `DOSE:${d.id}`, estabelecimentoId: m.estabelecimentoId, cidadaoId: m.cidadaoId, profissionalId: ator.usuarioId, cnsProfissional: prof?.cns ?? null, cbo: prof?.cbo ?? null,
+      data: dataBrasilia(agora), procedimento: "0301100012", origem: "PROCEDIMENTO", competenciaApresentacao: competenciaDe(agora),
+    }]);
     await tx.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "medicacao_dose", entidadeId: d.id, acao: "INCLUSAO", depois: { medicacaoId } });
     return d;
   });

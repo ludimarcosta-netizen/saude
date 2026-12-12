@@ -7,7 +7,7 @@ import { exigir } from "./rbac";
 
 /** Faixas válidas de cada escala de gravidade. */
 export const ESCALAS = { SOFA: [0, 24], APACHE2: [0, 71], GLASGOW: [3, 15] } as const;
-export const escoreSchema = z.object({ internacaoId: z.uuid(), tipo: z.enum(["SOFA", "APACHE2", "GLASGOW"]), valor: z.coerce.number().int() });
+export const escoreSchema = z.object({ internacaoId: z.uuid(), tipo: z.enum(["SOFA", "APACHE2", "GLASGOW"]), valor: z.preprocess((v) => (v === "" || v === null ? undefined : v), z.coerce.number("Informe o valor do escore").int()) });
 
 export async function registrarEscore(db: Db, ator: Ator, entrada: z.input<typeof escoreSchema>) {
   exigir(ator.perfil, "uti:escore");

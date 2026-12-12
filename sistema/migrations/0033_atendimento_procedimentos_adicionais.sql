@@ -1,0 +1,1 @@
+ALTER TABLE "atendimento" ADD COLUMN "procedimentos_adicionais" text[];

@@ -21,3 +21,6 @@ Stack Docker Compose isolada: `db` (PostgreSQL 17, dados em `./database`), `app`
 
 ## Integrações com o Ministério
 Em `INTEGRACOES_MODO=mock` nada sai do servidor. Os envios reais são feitos por scripts em `sistema/scripts/` (BNAFAR, RNDS, lotes e-SUS) e só sob decisão expressa de quem opera.
+
+## Produção e exportação ao Ministério (auditoria de 11/12/2026)
+Ver `docs/fluxos-producao.md`: livro-razão `producao_ambulatorial`, roteamento BPA-C/BPA-I/e-SUS pela SIGTAP, regra de corte da migração (`scripts/migrar-producao.ts <jsonl> <corte>`), conferência com o SIA publicado e decisões pendentes do usuário (virada, exames de imagem do 4486110, AIH). Depois de aplicar migrações novas, recarregue a SIGTAP: `npx tsx scripts/importar-sigtap.ts <pasta da Tabela Unificada>`.

@@ -15,7 +15,7 @@ export function FormAih({ pendentes }: { pendentes: { id: string; rotulo: string
     <form action={a} className="grid gap-3 sm:grid-cols-3" aria-label="Dados da AIH">
       <label className={`${rot} sm:col-span-3`}>Internação com alta
         <select name="internacaoId" required className={campo}>{pendentes.map((i) => <option key={i.id} value={i.id}>{i.rotulo}</option>)}</select></label>
-      <C n="numeroAih" t="Nº da AIH (13 dígitos)" max={13} /><C n="orgaoEmissor" t="Órgão emissor" max={10} /><C n="municipioHospital" t="Município do hospital (IBGE)" ph="520547" max={6} />
+      <C n="secundarios" t="Procedimentos secundários (código:qtd, até 8)" ph="0301060061:2, 0214010015" req={false} /><C n="numeroAih" t="Nº da AIH (em branco: próximo da faixa autorizada)" req={false} max={13} /><C n="orgaoEmissor" t="Órgão emissor" max={10} /><C n="municipioHospital" t="Município do hospital (IBGE)" ph="520547" max={6} />
       <C n="especialidade" t="Especialidade do leito" ph="03" max={2} />
       <label className={rot}>Modalidade<select name="modalidade" className={campo}><option value="02">Hospitalar</option><option value="03">Hospital dia</option><option value="04">Internação domiciliar</option></select></label>
       <label className={rot}>Data de emissão<input type="date" name="dataEmissao" required className={campo} /></label>

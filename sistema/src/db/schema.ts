@@ -165,6 +165,8 @@ export const atendimento = pgTable(
     plano: text("plano").notNull().default(""),
     cid10: text("cid10"),
     procedimento: text("procedimento"), // código SIGTAP (10 dígitos) para faturamento
+    condutaEsus: integer("conduta_esus"), // conduta do atendimento individual no e-SUS (1 a 5); sem ela o atendimento não entra no lote
+    procedimentosAdicionais: text("procedimentos_adicionais").array(), // outros procedimentos SIGTAP do mesmo atendimento (cada um vira produção)
     // Atendimento odontológico (LEDI): códigos do domínio e-SUS, exigidos pelo PEC na ficha odontológica.
     encaminhamentosOdonto: integer("encaminhamentos_odonto").array(),
     vigilanciaBucal: integer("vigilancia_bucal").array(),
@@ -225,6 +227,13 @@ export const sigtapProcedimento = pgTable("sigtap_procedimento", {
   valorSh: bigint("valor_sh", { mode: "number" }).notNull(),
   valorSp: bigint("valor_sp", { mode: "number" }).notNull(),
   competencia: text("competencia").notNull(),
+  // Regras que decidem para qual instrumento do Ministério o procedimento vai e se a linha é válida (SIGTAP, ver docs/fluxos-producao.md)
+  financiamento: text("financiamento").notNull().default(""), // 01 PAB (vai pelo e-SUS APS, nunca no SIA), 06 MAC, 07 VISA, 04 FAEC...
+  idadeMinMeses: integer("idade_min_meses").notNull().default(0),
+  idadeMaxMeses: integer("idade_max_meses").notNull().default(9999),
+  qtMaxima: integer("qt_maxima").notNull().default(9999),
+  registros: text("registros").array().notNull().default(sql`'{}'::text[]`), // 01 BPA-C, 02 BPA-I, 03-05 AIH, 06-07 APAC, 08-09 RAAS, 10 e-SUS APS
+  exigencias: text("exigencias").array().notNull().default(sql`'{}'::text[]`), // detalhes: 009 exige CPF/CNS, 012 idade no BPA-C, 021 sem CBO, 034 sem CPF/CNS, 036 autorização, 038 serviço/classificação, 048 CID
 });
 export const sigtapOcupacao = pgTable("sigtap_ocupacao", { codigo: text("codigo").primaryKey(), nome: text("nome").notNull() });
 export const sigtapProcedimentoOcupacao = pgTable(
@@ -778,3 +787,54 @@ export const anexo = pgTable(
   },
   (t) => [index("anexo_cidadao").on(t.cidadaoId, t.criadoEm)],
 );
+
+/**
+ * Livro-razão da produção ambulatorial (o que vai para o BPA do SIA). Uma linha = um procedimento executado por um
+ * estabelecimento, com a competência em que será APRESENTADO. Alimentado ao finalizar atendimento, ao lançar resultado
+ * de exame e pela migração do histórico. `chave` torna a gravação idempotente.
+ */
+export const producaoAmbulatorial = pgTable(
+  "producao_ambulatorial",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    chave: text("chave").notNull(),
+    estabelecimentoId: uuid("estabelecimento_id").notNull().references(() => estabelecimento.id), // quem EXECUTOU (CNES do BPA)
+    cidadaoId: uuid("cidadao_id").references(() => cidadao.id),
+    profissionalId: uuid("profissional_id").references(() => usuario.id),
+    cnsProfissional: text("cns_profissional"),
+    cbo: text("cbo"),
+    data: date("data").notNull(),
+    procedimento: text("procedimento").notNull(),
+    quantidade: integer("quantidade").notNull().default(1),
+    cid10: text("cid10"),
+    origem: text("origem").notNull(), // ATENDIMENTO, EXAME, AGENDA, PROCEDIMENTO, ODONTO (legado)
+    competenciaApresentacao: text("competencia_apresentacao").notNull(), // AAAAMM
+    loteId: uuid("lote_id"), // envio_integracao que levou esta linha (preenchido ao fechar a competência)
+    ...auditoria,
+  },
+  (t) => [
+    uniqueIndex("producao_ambulatorial_chave").on(t.chave),
+    index("producao_ambulatorial_competencia").on(t.estabelecimentoId, t.competenciaApresentacao),
+  ],
+);
+
+/** Faixa de numeração de AIH autorizada ao município (cadastrada pelo administrador). Número = prefixo(5: UF+ano+tipo) + sequência(7) + DV. */
+export const aihFaixa = pgTable("aih_faixa", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  estabelecimentoId: uuid("estabelecimento_id").notNull().references(() => estabelecimento.id),
+  prefixo: text("prefixo").notNull(), // 5 dígitos; o 5º (tipo) não pode ser 0
+  seqInicio: integer("seq_inicio").notNull(),
+  seqFim: integer("seq_fim").notNull(),
+  proximo: integer("proximo").notNull(),
+  ativa: boolean("ativa").notNull().default(true),
+  ...auditoria,
+});
+
+/** Procedimentos secundários da AIH (slots 2 a 9 do SISAIH01): o principal fica em `aih.procedimentoRealizado`. */
+export const aihProcedimento = pgTable("aih_procedimento", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  aihId: uuid("aih_id").notNull().references(() => aih.id),
+  procedimento: text("procedimento").notNull(),
+  quantidade: integer("quantidade").notNull().default(1),
+  ...auditoria,
+}, (t) => [uniqueIndex("aih_procedimento_unico").on(t.aihId, t.procedimento)]);

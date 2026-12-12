@@ -1,6 +1,6 @@
 "use client";
 import { useActionState } from "react";
-import { anexar, atender, cadastrar, receitar, salvarContato, registrarEnf, medicar, planejarOdonto, marcarDente, triar, visitar, vacinar, type Estado } from "./actions";
+import { anexar, atender, cadastrar, receitar, salvarContato, registrarEnf, medicar, planejarOdonto, marcarDente, triar, visitar, vacinar, registrarProcedimento, type Estado } from "./actions";
 
 const campo = "mt-1 w-full rounded-xl bg-black/[.06] px-4 py-3 text-[17px] text-ink outline-none";
 const rotulo = "block text-[14px] text-muted";
@@ -88,7 +88,9 @@ export function FormAtendimento({ cidadaoId }: { cidadaoId: string }) {
       <div className="flex flex-wrap gap-3">
         <label className={rotulo}>CID-10 (opcional)<input name="cid10" className={`${campo} sm:w-40`} placeholder="Ex.: R51" /></label>
         <label className={rotulo}>Outros CIDs (opcional)<input name="cidsAdicionais" className={`${campo} sm:w-56`} placeholder="Ex.: I10, E11" /></label>
-        <label className={rotulo}>Procedimento SIGTAP (faturamento)<input name="procedimento" inputMode="numeric" className={`${campo} sm:w-56`} placeholder="Ex.: 0301010072" /></label>
+        <label className={rotulo}>Procedimento SIGTAP (faturamento)<input name="procedimento" inputMode="numeric" className={`${campo} sm:w-56`} placeholder="Em branco: o sistema usa o padrão da unidade" /></label>
+        <label className={rotulo}>Conduta (e-SUS)<select name="condutaEsus" defaultValue="" className={`${campo} sm:w-64`}><option value="">Selecione…</option><option value="5">Alta do episódio</option><option value="1">Retorno para consulta agendada</option><option value="2">Retorno para cuidado continuado</option><option value="3">Agendamento para grupos</option><option value="4">Agendamento para NASF</option></select></label>
+        <label className={rotulo}>Outros procedimentos (opcional)<input name="procedimentosAdicionais" className={`${campo} sm:w-64`} placeholder="Ex.: 0214010015, 0301100039" /></label>
       </div>
       <details className="rounded-2xl bg-black/[.03] p-3">
         <summary className="cursor-pointer text-[15px] font-medium">Odontologia (só para atendimento de dentista)</summary>
@@ -264,6 +266,21 @@ export function FormAnexo({ cidadaoId }: { cidadaoId: string }) {
       <label className="flex items-center gap-2 text-[15px]"><input type="checkbox" name="restrito" />Restrito (só quem escreve no prontuário vê)</label>
       <Msg e={e} />
       <div><button disabled={p} className={botao}>Anexar</button></div>
+    </form>
+  );
+}
+
+export function FormProcedimento({ cidadaoId }: { cidadaoId: string }) {
+  const [e, acao, p] = useActionState<Estado, FormData>(registrarProcedimento, {});
+  return (
+    <form action={acao} className="grid gap-3" aria-label="Procedimento realizado">
+      <input type="hidden" name="cidadaoId" value={cidadaoId} />
+      <div className="flex flex-wrap gap-3">
+        <label className={rotulo}>Procedimento SIGTAP *<input name="procedimento" inputMode="numeric" required className={`${campo} sm:w-56`} placeholder="Ex.: 0214010015 (glicemia capilar)" /></label>
+        <label className={rotulo}>Quantidade<input name="quantidade" inputMode="numeric" defaultValue="1" className={`${campo} sm:w-24`} /></label>
+      </div>
+      <Msg e={e} />
+      <div><button disabled={p} className={botao}>Registrar procedimento</button></div>
     </form>
   );
 }

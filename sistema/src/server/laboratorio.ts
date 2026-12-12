@@ -1,8 +1,9 @@
 import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
-import { auditLog, cidadao, exameLab } from "@/db/schema";
+import { auditLog, cidadao, exameLab, usuario } from "@/db/schema";
 import type { Ator } from "./cidadao";
+import { competenciaDe, dataBrasilia, registrarProducao } from "./producao";
 import { exigir } from "./rbac";
 import { procedimento as buscarProcedimento } from "./sigtap";
 
@@ -42,9 +43,19 @@ export async function registrarColeta(db: Db, ator: Ator, id: string) {
 export async function lancarResultado(db: Db, ator: Ator, id: string, entrada: z.input<typeof resultadoSchema>) {
   exigir(ator.perfil, "lab:processar");
   const d = resultadoSchema.parse(entrada);
-  const [e] = await db.update(exameLab).set({ ...d, status: "RESULTADO", resultadoPorId: ator.usuarioId, resultadoEm: new Date(), atualizadoEm: new Date() })
-    .where(and(eq(exameLab.id, id), eq(exameLab.estabelecimentoId, ator.estabelecimentoId), eq(exameLab.status, "COLETADO"), isNull(exameLab.excluidoEm))).returning();
-  if (!e) throw new Error("Pedido não encontrado, sem coleta registrada ou resultado já lançado");
+  const agora = new Date();
+  const e = await db.transaction(async (tx) => {
+    const [x] = await tx.update(exameLab).set({ ...d, status: "RESULTADO", resultadoPorId: ator.usuarioId, resultadoEm: agora, atualizadoEm: agora })
+      .where(and(eq(exameLab.id, id), eq(exameLab.estabelecimentoId, ator.estabelecimentoId), eq(exameLab.status, "COLETADO"), isNull(exameLab.excluidoEm))).returning();
+    if (!x) throw new Error("Pedido não encontrado, sem coleta registrada ou resultado já lançado");
+    // Exame com resultado liberado é produção do LABORATÓRIO (CNES de quem executou), executada pelo profissional que liberou.
+    const [prof] = await tx.select({ cns: usuario.cns, cbo: usuario.cbo }).from(usuario).where(eq(usuario.id, ator.usuarioId));
+    await registrarProducao(tx as unknown as Db, [{
+      chave: `EXAME:${id}`, estabelecimentoId: x.estabelecimentoId, cidadaoId: x.cidadaoId, profissionalId: ator.usuarioId, cnsProfissional: prof?.cns ?? null,
+      cbo: prof?.cbo ?? null, data: dataBrasilia(agora), procedimento: x.procedimento, origem: "EXAME", competenciaApresentacao: competenciaDe(agora),
+    }]);
+    return x;
+  });
   await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "exame_lab", entidadeId: id, acao: "ALTERACAO", antes: { status: "COLETADO" }, depois: { status: "RESULTADO" } });
   return e;
 }

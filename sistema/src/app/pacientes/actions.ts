@@ -46,9 +46,18 @@ export async function atender(_: Estado, fd: FormData): Promise<Estado> {
   const { iniciarAtendimento, finalizarAtendimento } = await import("@/server/prontuario");
   try {
     const a = await iniciarAtendimento(db, ator, { ...Object.fromEntries(fd), encaminhamentosOdonto: fd.getAll("encaminhamentosOdonto"), vigilanciaBucal: fd.getAll("vigilanciaBucal") } as never);
-    if (fd.get("intent") === "finalizar") await finalizarAtendimento(db, ator, a.id);
+    let aviso = "";
+    if (fd.get("intent") === "finalizar") {
+      await finalizarAtendimento(db, ator, a.id);
+      // Mesma regra do faturamento, aplicada na hora: quem tem o dado corrige agora, não no fechamento do mês.
+      if (a.procedimento) {
+        const { pendenciaDaProducao } = await import("@/server/faturamento");
+        const motivo = await pendenciaDaProducao(db, `ATEND:${a.id}:${a.procedimento}`);
+        if (motivo) aviso = ` Atenção: este procedimento não será faturado (${motivo}).`;
+      }
+    }
     revalidatePath(`/pacientes/${String(fd.get("cidadaoId"))}`);
-    return { ok: fd.get("intent") === "finalizar" ? "Atendimento finalizado." : "Rascunho salvo." };
+    return { ok: fd.get("intent") === "finalizar" ? `Atendimento finalizado.${aviso}` : "Rascunho salvo." };
   } catch (e) { return { erro: mensagem(e) }; }
 }
 
@@ -166,5 +175,15 @@ export async function anexar(_: Estado, fd: FormData): Promise<Estado> {
     await anexarArquivo(db, comoAtor(s), { cidadaoId, nome: f.name, descricao: String(fd.get("descricao") ?? ""), restrito: fd.get("restrito") === "on", bytes: new Uint8Array(await f.arrayBuffer()) });
     revalidatePath(`/pacientes/${cidadaoId}`);
     return { ok: "Arquivo anexado." };
+  } catch (e) { return { erro: mensagem(e) }; }
+}
+
+export async function registrarProcedimento(_: Estado, fd: FormData): Promise<Estado> {
+  const s = await exigirSessao();
+  const { registrarProcedimentoAvulso } = await import("@/server/prontuario");
+  try {
+    await registrarProcedimentoAvulso(db, comoAtor(s), Object.fromEntries(fd) as never);
+    revalidatePath(`/pacientes/${String(fd.get("cidadaoId"))}`);
+    return { ok: "Procedimento registrado." };
   } catch (e) { return { erro: mensagem(e) }; }
 }

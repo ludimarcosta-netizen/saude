@@ -1,8 +1,8 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { and, between, eq, inArray, isNull } from "drizzle-orm";
 import { zipSync } from "fflate";
 import type { Db } from "@/db/client";
-import { atendimento, atendimentoDiagnostico, cidadao, domicilio, visitaDomiciliar, estabelecimento, familia, familiaMembro, triagem, usuario } from "@/db/schema";
+import { auditLog, atendimento, atendimentoDiagnostico, cidadao, domicilio, visitaDomiciliar, estabelecimento, familia, familiaMembro, triagem, usuario } from "@/db/schema";
 import { cnsValido } from "@/lib/domain/cns";
 import { cpfValido } from "@/lib/domain/cpf";
 import { dadoTransporteAtendimentoIndividual, validarFichaAtendimentoIndividual, type AtendimentoIndividualChild, type Medicoes, type FichaAtendimentoIndividual } from "@/lib/integracoes/esus/atendimento-individual";
@@ -15,8 +15,6 @@ import { nomeArquivoEsus, type InstalacaoLedi } from "@/lib/integracoes/esus/led
 import type { Ator } from "./cidadao";
 import { exigir } from "./rbac";
 
-// PROVISÓRIO: o atendimento ainda não registra a conduta; o PEC exige ao menos uma. 5 = "Alta do episódio" (confirmar na tabela de domínio do PEC).
-const CONDUTA_PADRAO = 5;
 // Sem CPF o PEC exige um código de justificativa (domínio LEDI). Só é enviado se o gestor configurar explicitamente o código.
 const JUSTIFICATIVA_SEM_CPF = Number(process.env.ESUS_JUSTIFICATIVA_SEM_CPF) || 0;
 
@@ -34,6 +32,7 @@ const turno = (d: Date) => { const h = (d.getUTCHours() + 21) % 24; return h < 1
 /** Gera um lote .zip de fichas LEDI com os atendimentos FINALIZADOS do período, uma ficha por profissional/dia: Atendimento Individual e, para cirurgião-dentista (CBO 2232xx), Atendimento Odontológico. */
 export async function gerarLoteAtendimentoIndividual(db: Db, ator: Ator, p: { de: Date; ate: Date; ibge: string; instalacao: InstalacaoLedi; numLote?: number }) {
   exigir(ator.perfil, "faturamento:gerar");
+  await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "esus_lote_atendimentoindividual", entidadeId: ator.estabelecimentoId, acao: "LEITURA" }); // exporta dados pessoais e clínicos
   const [estab] = await db.select().from(estabelecimento).where(eq(estabelecimento.id, ator.estabelecimentoId));
   const linhas = await db
     .select({ a: atendimento, c: cidadao, u: usuario })
@@ -80,6 +79,7 @@ export async function gerarLoteAtendimentoIndividual(db: Db, ator: Ator, p: { de
     const encam = a.encaminhamentosOdonto?.length ? a.encaminhamentosOdonto : ENCAM_ODONTO ? [ENCAM_ODONTO] : [];
     const vigil = a.vigilanciaBucal?.length ? a.vigilanciaBucal : VIGILANCIA_BUCAL ? [VIGILANCIA_BUCAL] : [];
     if (odonto && !(encam.length && vigil.length)) { pendencias.push(`${rot}: atendimento odontológico sem encaminhamento e vigilância em saúde bucal registrados (preencha no atendimento; ESUS_ENCAM_ODONTO e ESUS_VIGILANCIA_BUCAL só para teste)`); continue; }
+    if (!odonto && !a.condutaEsus) { pendencias.push(`${rot}: conduta não registrada no atendimento`); continue; }
     if (!a.cid10) { pendencias.push(`${rot}: sem CID-10 (o PEC exige ao menos um problema/condição)`); continue; }
     // Regra do PEC: com CPF válido identifica-se pelo CPF; o CNS só vale para quem não tem CPF.
     const usaCpf = !!c.cpf && cpfValido(c.cpf);
@@ -103,20 +103,22 @@ export async function gerarLoteAtendimentoIndividual(db: Db, ator: Ator, p: { de
     const g = grupos.get(`${u.id}|${dia}`) ?? { u, itens: [], inicio: ini };
     g.inicio = Math.min(g.inicio, ini);
     g.itens.push({
-      ...(usaCpf ? { cpfCidadao: c.cpf!, stCidadaoNaoPossuiCpf: false } : { cns: c.cns!, stCidadaoNaoPossuiCpf: true, justificativaCidadaoNaoPossuiCpf: JUSTIFICATIVA_SEM_CPF }), condutas: [CONDUTA_PADRAO], medicoes: medicoesDe(c.id, ini), numeroProntuario: c.id.slice(0, 8),
+      ...(usaCpf ? { cpfCidadao: c.cpf!, stCidadaoNaoPossuiCpf: false } : { cns: c.cns!, stCidadaoNaoPossuiCpf: true, justificativaCidadaoNaoPossuiCpf: JUSTIFICATIVA_SEM_CPF }), condutas: [a.condutaEsus!], medicoes: medicoesDe(c.id, ini), numeroProntuario: c.id.slice(0, 8),
       dataNascimento: Date.parse(`${c.nascimento}T12:00:00Z`), localDeAtendimento: 1, sexo: SEXO[c.sexo] ?? 4, turno: turno(a.criadoEm), tipoAtendimento: a.agendamentoId ? 2 : 5,
       dataHoraInicialAtendimento: ini, dataHoraFinalAtendimento: fim, problemasCondicoes: problemas,
     });
     grupos.set(`${u.id}|${dia}`, g);
   }
 
+  /** UUID estável: o mesmo conteúdo gera a mesma ficha, então regerar o período não duplica no PEC. */
+  const uuidEstavel = (cnes: string, conteudo: unknown) => { const h = createHash("sha1").update(JSON.stringify(conteudo)).digest("hex"); return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20, 32)}-${String(cnes).slice(-4)}`; };
   const arquivos: Record<string, Uint8Array> = {};
   let fichas = 0;
   for (const g of grupos.values()) {
     for (let i = 0; i < g.itens.length; i += 99) {
       const itens = g.itens.slice(i, i + 99);
       const ficha: FichaAtendimentoIndividual = {
-        uuidFicha: `${randomUUID()}-${String(estab.cnes).slice(-4)}`, tpCdsOrigem: 3,
+        uuidFicha: uuidEstavel(estab.cnes, itens), tpCdsOrigem: 3,
         headerTransport: { lotacaoFormPrincipal: { profissionalCNS: g.u.cns!, cboCodigo_2002: g.u.cbo!, cnes: estab.cnes }, dataAtendimento: Math.min(...itens.map((x) => x.dataHoraInicialAtendimento)), codigoIbgeMunicipio: p.ibge },
         atendimentosIndividuais: itens,
       };
@@ -130,7 +132,7 @@ export async function gerarLoteAtendimentoIndividual(db: Db, ator: Ator, p: { de
     for (let i = 0; i < g.itens.length; i += 99) {
       const itens = g.itens.slice(i, i + 99);
       const ficha: FichaAtendimentoOdonto = {
-        uuidFicha: `${randomUUID()}-${String(estab.cnes).slice(-4)}`, tpCdsOrigem: 3,
+        uuidFicha: uuidEstavel(estab.cnes, itens), tpCdsOrigem: 3,
         headerTransport: { lotacaoFormPrincipal: { profissionalCNS: g.u.cns!, cboCodigo_2002: g.u.cbo!, cnes: estab.cnes }, dataAtendimento: Math.min(...itens.map((x) => x.dataHoraInicialAtendimento)), codigoIbgeMunicipio: p.ibge },
         atendimentosOdontologicos: itens,
       };
@@ -146,6 +148,7 @@ export async function gerarLoteAtendimentoIndividual(db: Db, ator: Ator, p: { de
 /** Lote .zip de fichas de Cadastro Individual dos cidadãos com família ativa na unidade, assinadas pelo profissional (login) informado. Falta de dado obrigatório vira pendência; nada é inventado. */
 export async function gerarLoteCadastroIndividual(db: Db, ator: Ator, p: { profissionalLogin: string; ibge: string; instalacao: InstalacaoLedi; numLote?: number; agora?: Date }) {
   exigir(ator.perfil, "faturamento:gerar");
+  await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "esus_lote_cadastroindividual", entidadeId: ator.estabelecimentoId, acao: "LEITURA" }); // exporta dados pessoais e clínicos
   const agora = p.agora ?? new Date();
   const [estab] = await db.select().from(estabelecimento).where(eq(estabelecimento.id, ator.estabelecimentoId));
   const [u] = await db.select().from(usuario).where(eq(usuario.login, p.profissionalLogin.toLowerCase()));
@@ -203,6 +206,7 @@ const SITUACAO_MORADIA_PADRAO = Number(process.env.ESUS_SITUACAO_MORADIA_PADRAO)
 /** Lote .zip de fichas de Cadastro Domiciliar (um domicílio por ficha, com suas famílias ativas) da unidade. Dado ausente vira pendência. */
 export async function gerarLoteCadastroDomiciliar(db: Db, ator: Ator, p: { profissionalLogin: string; ibge: string; instalacao: InstalacaoLedi; numLote?: number; agora?: Date }) {
   exigir(ator.perfil, "faturamento:gerar");
+  await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "esus_lote_cadastrodomiciliar", entidadeId: ator.estabelecimentoId, acao: "LEITURA" }); // exporta dados pessoais e clínicos
   const agora = p.agora ?? new Date();
   const [estab] = await db.select().from(estabelecimento).where(eq(estabelecimento.id, ator.estabelecimentoId));
   const [u] = await db.select().from(usuario).where(eq(usuario.login, p.profissionalLogin.toLowerCase()));
@@ -262,6 +266,7 @@ const MICROAREA_PADRAO = process.env.ESUS_MICROAREA_PADRAO ?? "";
 /** Lote .zip de fichas de Visita Domiciliar (uma por profissional/dia) das visitas da unidade no período. Dado ausente vira pendência. */
 export async function gerarLoteVisitaDomiciliar(db: Db, ator: Ator, p: { de: string; ate: string; ibge: string; instalacao: InstalacaoLedi; numLote?: number; agora?: Date }) {
   exigir(ator.perfil, "faturamento:gerar");
+  await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "esus_lote_visitadomiciliar", entidadeId: ator.estabelecimentoId, acao: "LEITURA" }); // exporta dados pessoais e clínicos
   const agora = p.agora ?? new Date();
   const [estab] = await db.select().from(estabelecimento).where(eq(estabelecimento.id, ator.estabelecimentoId));
   const linhas = await db.select({ v: visitaDomiciliar, c: cidadao, u: usuario }).from(visitaDomiciliar)
@@ -292,11 +297,12 @@ export async function gerarLoteVisitaDomiciliar(db: Db, ator: Ator, p: { de: str
       ...(usaCpf ? { cpfCidadao: c.cpf!, stCidadaoNaoPossuiCpf: false } : { cnsCidadao: c.cns!, stCidadaoNaoPossuiCpf: true, justificativaCidadaoNaoPossuiCpf: JUSTIFICATIVA_SEM_CPF }) });
     grupos.set(`${u.id}|${v.dataVisita}`, g);
   }
+  const uuidEstavel = (cnes: string, conteudo: unknown) => { const h = createHash("sha1").update(JSON.stringify(conteudo)).digest("hex"); return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20, 32)}-${String(cnes).slice(-4)}`; };
   const arquivos: Record<string, Uint8Array> = {};
   for (const g of grupos.values()) {
     for (let i = 0; i < g.itens.length; i += 99) {
       const ficha: FichaVisitaDomiciliar = {
-        uuidFicha: `${randomUUID()}-${String(estab.cnes).slice(-4)}`, tpCdsOrigem: 3,
+        uuidFicha: uuidEstavel(estab.cnes, [g.dia, g.u.id, g.itens]), tpCdsOrigem: 3,
         headerTransport: { profissionalCNS: g.u.cns!, cboCodigo_2002: g.u.cbo!, cnes: estab.cnes, dataAtendimento: Date.parse(`${g.dia}T12:00:00-03:00`), codigoIbgeMunicipio: p.ibge },
         visitasDomiciliares: g.itens.slice(i, i + 99),
       };

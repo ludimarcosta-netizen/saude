@@ -225,6 +225,41 @@
       "when": 1797024041862,
       "tag": "0031_domicilio_cadastro",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1797041476542,
+      "tag": "0032_producao_ambulatorial",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1797042521796,
+      "tag": "0033_atendimento_procedimentos_adicionais",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1797044659382,
+      "tag": "0034_aih_faixa",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1797045032689,
+      "tag": "0035_aih_procedimento",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1797045905257,
+      "tag": "0036_atendimento_conduta_esus",
+      "breakpoints": true
     }
   ]
 }

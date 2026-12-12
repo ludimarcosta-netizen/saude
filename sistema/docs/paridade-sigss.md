@@ -692,3 +692,6 @@ A opção "Mostrar faltantes" lista quem registrou chegada na triagem e foi marc
 
 ### Interações (portadas)
 `/pacientes/[id]/interacoes`: histórico com protocolo (aaaammddhhmmss + 3 dígitos), tipo (Consulta, Exame, Lista de espera) e observação; gravação exige `cidadao:escrever`. Botão "Interações" na agenda e link na Lista de Espera (vincula ao item). Tabela `interacao_usuario` (0058). No SIGSS há só 4 registros em toda a história; os dados antigos não foram importados.
+
+### Consulta Integrada: especialidade
+Filtro "Especialidade (CBO)": o CBO vem do profissional da consulta agendada do paciente no dia (agenda ativa na unidade). Paciente sem consulta agendada aparece só em "Todas".

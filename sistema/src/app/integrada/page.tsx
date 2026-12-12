@@ -15,14 +15,16 @@ const hora = (d: Date) => d.toLocaleTimeString("pt-BR", { hour: "2-digit", minut
 const hoje = () => new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10);
 const idade = (n: string | null, dia: string) => { if (!n) return ""; const a = new Date(`${dia}T12:00:00Z`), b = new Date(`${n}T12:00:00Z`); let anos = a.getUTCFullYear() - b.getUTCFullYear(); if (a.getUTCMonth() < b.getUTCMonth() || (a.getUTCMonth() === b.getUTCMonth() && a.getUTCDate() < b.getUTCDate())) anos--; return `${anos} ano(s)`; };
 
-export default async function Integrada({ searchParams }: { searchParams: Promise<{ dia?: string; mostrar?: string; faltantes?: string }> }) {
+export default async function Integrada({ searchParams }: { searchParams: Promise<{ dia?: string; mostrar?: string; faltantes?: string; cbo?: string }> }) {
   const s = await exigirSessao();
   const sp = await searchParams;
   const dia = sp.dia && /^\d{4}-\d{2}-\d{2}$/.test(sp.dia) ? sp.dia : hoje();
   const [todas, localPadrao] = await Promise.all([filaDoDia(db, comoAtor(s), dia), pode(s.perfil, "fila:chamar") ? ultimoLocal(db, comoAtor(s)) : Promise.resolve("")]);
   const chama = pode(s.perfil, "fila:chamar");
   const faltantes = sp.faltantes === "1" ? (await chegadasDoDia(db, comoAtor(s), dia)).filter((c) => c.situacao === "FALTANTE") : [];
-  const linhas = sp.mostrar === "todos" ? todas : todas.filter((l) => l.situacao !== "ATENDIDO");
+  const especialidades = [...new Set(todas.flatMap((l) => l.cbos))].sort();
+  const cboSel = sp.cbo && /^\d{6}$/.test(sp.cbo) ? sp.cbo : "";
+  const linhas = (sp.mostrar === "todos" ? todas : todas.filter((l) => l.situacao !== "ATENDIDO")).filter((l) => !cboSel || l.cbos.includes(cboSel));
   const cont = (r: string) => todas.filter((l) => l.risco === r && l.situacao === "AGUARDANDO").length;
   const th = "border border-[#b9cadb] px-1";
   return (
@@ -30,6 +32,7 @@ export default async function Integrada({ searchParams }: { searchParams: Promis
       <div className="janela">
         <form className="flex flex-wrap items-end gap-3 p-3 text-[12px]" aria-label="Filtros">
           <label>Data *<input type="date" name="dia" defaultValue={dia} className="mt-0.5 block border border-[#8aa3bb] px-1 py-0.5" /></label>
+          <label>Especialidade (CBO)<select name="cbo" defaultValue={cboSel} className="mt-0.5 block border border-[#8aa3bb] px-1 py-0.5"><option value="">Todas</option>{especialidades.map((c) => <option key={c} value={c}>{c}</option>)}</select></label>
           <label className="flex items-center gap-1 pb-1"><input type="checkbox" name="mostrar" value="todos" defaultChecked={sp.mostrar === "todos"} />Mostrar atendidos</label>
           <label className="flex items-center gap-1 pb-1" title="Exibe quem registrou chegada e foi marcado como faltante"><input type="checkbox" name="faltantes" value="1" defaultChecked={sp.faltantes === "1"} />Mostrar faltantes</label>
           <button className="border border-[#2f5b87] bg-gradient-to-b from-[#5a8fc2] to-[#3f74a8] px-4 py-1 text-white">Buscar</button>

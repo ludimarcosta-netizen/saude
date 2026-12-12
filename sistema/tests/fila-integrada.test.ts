@@ -65,4 +65,15 @@ describe("fila do dia por risco (PostgreSQL real)", () => {
     await expect(m.f.filaDoDia(m.db, ator, "ontem")).rejects.toThrow(/Data/);
     await expect(m.f.filaDoDia(m.db, { ...ator, perfil: "FATURAMENTO" }, hoje)).rejects.toThrow(/negado/);
   });
+  it("traz a especialidade (CBO do profissional da consulta agendada hoje)", async () => {
+    const sc = await import("@/db/schema");
+    const [u] = await m.db.select({ cbo: sc.usuario.cbo }).from(sc.usuario).where(eq(sc.usuario.id, ator.usuarioId));
+    if (!u.cbo) await m.db.update(sc.usuario).set({ cbo: "225125" }).where(eq(sc.usuario.id, ator.usuarioId));
+    const cbo = u.cbo || "225125";
+    const inicio = new Date(new Date(`${hoje}T00:00:00-03:00`).getTime() + (Number(suf) % 1440) * 60000 + (Number(suf.slice(0, 3)) % 60) * 1000);
+    const [h] = await m.db.insert(sc.agendaHorario).values({ estabelecimentoId: ator.estabelecimentoId, profissionalId: ator.usuarioId, inicio, duracaoMin: 5 }).returning();
+    await m.db.insert(sc.agendamento).values({ horarioId: h.id, cidadaoId: b });
+    const x = (await m.f.filaDoDia(m.db, ator, hoje)).find((i) => i.cidadaoId === b)!;
+    expect(x.cbos).toEqual([cbo]);
+  });
 });

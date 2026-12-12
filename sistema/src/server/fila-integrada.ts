@@ -1,7 +1,7 @@
-import { and, asc, desc, eq, gte, isNull, lt } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, lt } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
-import { atendimento, auditLog, chamadaAtendimento, cidadao, triagem } from "@/db/schema";
+import { agendaHorario, agendamento, atendimento, auditLog, chamadaAtendimento, cidadao, triagem, usuario } from "@/db/schema";
 import type { Ator } from "./cidadao";
 import { exigir } from "./rbac";
 
@@ -17,12 +17,17 @@ export async function filaDoDia(db: Db, ator: Ator, dia: string) {
   exigir(ator.perfil, "prontuario:ler");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(dia)) throw new Error("Data inválida");
   const ini = new Date(`${dia}T00:00:00-03:00`), fim = new Date(ini.getTime() + 86400000);
-  const [tri, ats] = await Promise.all([
+  const [tri, ats, ags] = await Promise.all([
     db.select({ t: triagem, nome: cidadao.nome, nascimento: cidadao.nascimento }).from(triagem).innerJoin(cidadao, eq(cidadao.id, triagem.cidadaoId))
       .where(and(eq(triagem.estabelecimentoId, ator.estabelecimentoId), gte(triagem.medidaEm, ini), lt(triagem.medidaEm, fim), isNull(triagem.excluidoEm))).orderBy(asc(triagem.medidaEm)),
     db.select({ c: atendimento.cidadaoId, status: atendimento.status }).from(atendimento)
       .where(and(eq(atendimento.estabelecimentoId, ator.estabelecimentoId), gte(atendimento.criadoEm, ini), lt(atendimento.criadoEm, fim), isNull(atendimento.excluidoEm))),
+    // especialidade (SIGSS: "Especialidades de atendimento"): CBO do profissional da consulta agendada do paciente no dia
+    db.select({ c: agendamento.cidadaoId, cbo: usuario.cbo }).from(agendamento).innerJoin(agendaHorario, eq(agendaHorario.id, agendamento.horarioId)).innerJoin(usuario, eq(usuario.id, agendaHorario.profissionalId))
+      .where(and(eq(agendaHorario.estabelecimentoId, ator.estabelecimentoId), gte(agendaHorario.inicio, ini), lt(agendaHorario.inicio, fim), inArray(agendamento.status, ["AGENDADO", "CHEGOU", "CONSULTADO"]), isNull(agendamento.excluidoEm))),
   ]);
+  const cbosPor = new Map<string, Set<string>>();
+  for (const a of ags) if (a.cbo) cbosPor.set(a.c, (cbosPor.get(a.c) ?? new Set()).add(a.cbo));
   const ultima = new Map(tri.map((x) => [x.t.cidadaoId, x])); // a última triagem do dia prevalece (reclassificação)
   const primeira = new Map<string, Date>();
   for (const x of tri) if (!primeira.has(x.t.cidadaoId)) primeira.set(x.t.cidadaoId, x.t.medidaEm);
@@ -30,7 +35,7 @@ export async function filaDoDia(db: Db, ator: Ator, dia: string) {
   for (const a of ats) porC.set(a.c, a.status === "FINALIZADO" && porC.get(a.c) !== "EM_ATENDIMENTO" ? "ATENDIDO" : a.status === "RASCUNHO" ? "EM_ATENDIMENTO" : (porC.get(a.c) ?? "ATENDIDO"));
   const linhas = [...ultima.values()].filter((x) => x.t.risco).map((x) => ({
     cidadaoId: x.t.cidadaoId, nome: x.nome, nascimento: x.nascimento, risco: x.t.risco as (typeof ORDEM_RISCO)[number],
-    chegada: primeira.get(x.t.cidadaoId)!, preparadoEm: x.t.medidaEm, situacao: porC.get(x.t.cidadaoId) ?? ("AGUARDANDO" as Situacao),
+    chegada: primeira.get(x.t.cidadaoId)!, preparadoEm: x.t.medidaEm, situacao: porC.get(x.t.cidadaoId) ?? ("AGUARDANDO" as Situacao), cbos: [...(cbosPor.get(x.t.cidadaoId) ?? [])],
   }));
   linhas.sort((a, b) => ORDEM_RISCO.indexOf(a.risco) - ORDEM_RISCO.indexOf(b.risco) || a.chegada.getTime() - b.chegada.getTime());
   await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "fila_integrada", entidadeId: ator.estabelecimentoId, acao: "LEITURA" });

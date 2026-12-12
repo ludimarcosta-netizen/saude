@@ -643,3 +643,6 @@ A grade de prescrição do SIGSS tem Medicamento, Concentração, Posologia, Via
 
 ## Plano de cuidados e puericultura — feitos
 Plano de cuidados (tipo, letramento funcional, adesão, autocuidado, estágio motivacional, suporte familiar e social, problemas, considerações, início/fim) e acompanhamento de puericultura (um aberto por vez) no prontuário, migração 0051. Histórico antigo (46 planos em 90 dias, 6 acompanhamentos) não foi importado.
+
+## Aviso sobre o backup do código
+O código do backup (`MV.tar.gz`) é mais antigo que o SIGSS em produção em ao menos um módulo: o risco de saúde bucal em uso (edição 3, colunas `rsbu_cs_*`, `rsbu_co_biofilme_*`) não existe nos JSPs/classes do backup, que só trazem a edição anterior. Por isso os rótulos das respostas dessa edição só podem ser conferidos na tela do SIGSS em produção; as regras de pontuação foram deduzidas e validadas contra os dados. Outros módulos podem ter o mesmo descompasso; o oráculo confiável é sempre o banco.

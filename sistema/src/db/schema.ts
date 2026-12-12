@@ -1143,3 +1143,39 @@ export const unificacaoCidadao = pgTable("unificacao_cidadao", {
   desfeitoEm: timestamp("desfeito_em", { withTimezone: true }),
   desfeitoPorId: uuid("desfeito_por_id").references(() => usuario.id),
 }, (t) => [index("unificacao_destino").on(t.destinoId), index("unificacao_origem").on(t.origemId)]);
+
+/**
+ * Procedimento coletivo / atividade coletiva (SIGSS: Atendimento › Procedimentos › Coletivos): ação de grupo (educação em saúde, escovação supervisionada,
+ * PSE, tabagismo...) com procedimento SIGTAP, profissional, quantidade e, quando há, os participantes nominais.
+ */
+export const atividadeColetiva = pgTable("atividade_coletiva", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  estabelecimentoId: uuid("estabelecimento_id").notNull().references(() => estabelecimento.id),
+  registradoPorId: uuid("registrado_por_id").notNull().references(() => usuario.id),
+  profissionalId: uuid("profissional_id").notNull().references(() => usuario.id),
+  profissionaisApoio: uuid("profissionais_apoio").array().notNull().default(sql`'{}'::uuid[]`),
+  data: date("data").notNull(),
+  competencia: text("competencia").notNull(), // AAAAMM da data
+  procedimento: text("procedimento").notNull(), // SIGTAP, 10 dígitos
+  cbo: text("cbo"),
+  quantidade: integer("quantidade").notNull(), // participantes (ou itens), como no SIGSS
+  faixaIdade: text("faixa_idade"),
+  agravos: text("agravos").array().notNull().default(sql`'{}'::text[]`), // DST_AIDS, DIABETES, HIPERTENSAO, HANSENIASE, TUBERCULOSE
+  observacao: text("observacao"),
+  pse: jsonb("pse").$type<{ inep?: string; turno?: number; horaInicio?: string; horaFim?: string; avaliacoesAlteradas?: number; marcadores: string[] }>(), // Saúde na Escola
+  legadoChave: text("legado_chave"), // chave no SIGSS (importação idempotente)
+  ...auditoria,
+}, (t) => [index("atividade_coletiva_unidade").on(t.estabelecimentoId, t.data), uniqueIndex("atividade_coletiva_legado").on(t.legadoChave)]);
+
+export const atividadeColetivaParticipante = pgTable("atividade_coletiva_participante", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  atividadeId: uuid("atividade_id").notNull().references(() => atividadeColetiva.id),
+  cidadaoId: uuid("cidadao_id").notNull().references(() => cidadao.id),
+  pesoKg: numeric("peso_kg", { precision: 6, scale: 2 }),
+  alturaCm: numeric("altura_cm", { precision: 5, scale: 1 }),
+  avaliacaoAlterada: boolean("avaliacao_alterada").notNull().default(false),
+  cessouFumo: boolean("cessou_fumo").notNull().default(false),
+  abandonouGrupo: boolean("abandonou_grupo").notNull().default(false),
+  sessao: text("sessao"),
+  ...auditoria,
+}, (t) => [uniqueIndex("atividade_participante_unico").on(t.atividadeId, t.cidadaoId).where(sql`${t.excluidoEm} is null`), index("atividade_participante_cidadao").on(t.cidadaoId)]);

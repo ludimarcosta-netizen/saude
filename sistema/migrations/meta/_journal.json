@@ -428,6 +428,13 @@
       "when": 1797118676566,
       "tag": "0060_unificacao_cidadao",
       "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1797119239596,
+      "tag": "0061_atividade_coletiva",
+      "breakpoints": true
     }
   ]
 }

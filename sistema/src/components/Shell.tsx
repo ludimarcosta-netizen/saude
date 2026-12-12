@@ -18,7 +18,7 @@ const menu: Grupo[] = [
     { titulo: "Laboratório", itens: [{ href: "/laboratorio", rotulo: "Resultado de Exames" }] },
     { titulo: "Movimentação Estoque", itens: [{ href: "/estoque", rotulo: "Estoque e farmácia" }, { href: "/estoque/balanco", rotulo: "Balanço de estoque" }] },
     { titulo: "Pré-Natal", itens: [{ href: "/prenatal", rotulo: "Pré-Natal" }] },
-    { titulo: "ACS", itens: [{ href: "/acs", rotulo: "Registro de Atividades" }] },
+    { titulo: "ACS", itens: [{ href: "/acs", rotulo: "Registro de Atividades" }, { href: "/atividades-coletivas", rotulo: "Procedimentos Coletivos" }] },
     { titulo: "Regulação", itens: [{ href: "/regulacao", rotulo: "Controle de Solicitações" }, { href: "/transporte", rotulo: "Veículos e viagens" }] },
     { titulo: "Vigilância em Saúde", itens: [{ href: "/vigilancia", rotulo: "Vigilância" }] },
     { titulo: "Faturamento", itens: [{ href: "/faturamento", rotulo: "Faturamento" }] },

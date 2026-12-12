@@ -24,7 +24,7 @@ export default async function Internacao() {
           <div className="overflow-x-auto"><table className="w-full text-left text-[14px]"><thead className="text-muted"><tr><th className="py-2 pr-3">Internado em</th><th className="pr-3">Paciente</th><th className="pr-3">Idade</th><th className="pr-3">Leito</th><th className="pr-3">Dias</th><th>Médico responsável</th></tr></thead>
             <tbody className="divide-y divide-hairline">{lista.map((x) => (
               <tr key={x.internacaoId}><td className="py-2 pr-3 tabular-nums">{x.admitidoEm.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}</td>
-                <td className="pr-3"><Link className="text-accent" href={`/internacao/${x.internacaoId}`}>{x.paciente}</Link></td><td className="pr-3">{x.idade} anos</td><td className="pr-3">{x.leito}</td><td className="pr-3 tabular-nums">{x.dias}</td><td>{x.medico}</td></tr>))}</tbody></table></div>
+                <td className="pr-3"><Link className="text-accent" href={`/internacao/${x.internacaoId}`}>{x.paciente}</Link> <a className="ml-2 text-[12px] text-muted hover:text-accent" href={`/imprimir/laudo-aih/${x.internacaoId}`} target="_blank">laudo AIH</a></td><td className="pr-3">{x.idade} anos</td><td className="pr-3">{x.leito}</td><td className="pr-3 tabular-nums">{x.dias}</td><td>{x.medico}</td></tr>))}</tbody></table></div>
         </Card>)}
       {mapa.length === 0 && <Card><p className="text-muted">Nenhum leito cadastrado neste estabelecimento.</p></Card>}
       {[...setores].map(([setor, leitos]) => (

@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
-import { acesso, auditLog, cidadao, internacao, leito, usuario } from "@/db/schema";
+import { acesso, auditLog, cidadao, estabelecimento, internacao, leito, usuario } from "@/db/schema";
 import type { Ator } from "./cidadao";
 import { exigir } from "./rbac";
 import { procedimento as buscarProcedimento } from "./sigtap";
@@ -156,4 +156,18 @@ export async function transferirResponsavel(db: Db, ator: Ator, internacaoId: st
     await tx.update(internacao).set({ medicoId: novoMedicoId, atualizadoEm: new Date() }).where(eq(internacao.id, internacaoId));
     await tx.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "internacao", entidadeId: internacaoId, acao: "ALTERACAO", antes: { medicoId: i.medicoId }, depois: { medicoId: novoMedicoId } });
   });
+}
+
+/** Laudo para Solicitação/Autorização de Internação Hospitalar (o terceiro impresso mais gerado no SIGSS). Auditado. */
+export async function laudoAihParaImpressao(db: Db, ator: Ator, internacaoId: string) {
+  exigir(ator.perfil, "internacao:ler");
+  z.uuid().parse(internacaoId);
+  const [x] = await db.select({ i: internacao, paciente: cidadao.nome, nascimento: cidadao.nascimento, sexo: cidadao.sexo, nomeMae: cidadao.nomeMae, cns: cidadao.cns, cpf: cidadao.cpf, logradouro: cidadao.logradouro, numeroEnd: cidadao.numero, bairro: cidadao.bairro,
+      medico: usuario.nome, cnsMedico: usuario.cns, cbo: usuario.cbo, unidade: estabelecimento.nome, cnes: estabelecimento.cnes, leito: leito.codigo, setor: leito.setor })
+    .from(internacao).innerJoin(cidadao, eq(cidadao.id, internacao.cidadaoId)).innerJoin(usuario, eq(usuario.id, internacao.medicoId)).innerJoin(estabelecimento, eq(estabelecimento.id, internacao.estabelecimentoId)).innerJoin(leito, eq(leito.id, internacao.leitoId))
+    .where(and(eq(internacao.id, internacaoId), eq(internacao.estabelecimentoId, ator.estabelecimentoId), isNull(internacao.excluidoEm)));
+  if (!x) throw new Error("Internação não encontrada");
+  const proc = x.i.procedimentoSolicitado ? await buscarProcedimento(db, x.i.procedimentoSolicitado) : null;
+  await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "internacao", entidadeId: internacaoId, acao: "LEITURA", depois: { impresso: "laudo_aih" } });
+  return { ...x, procedimentoNome: proc?.nome ?? null };
 }

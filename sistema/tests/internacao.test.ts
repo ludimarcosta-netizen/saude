@@ -64,6 +64,11 @@ describe("internação hospitalar (PostgreSQL real)", () => {
     expect((await m.i.internadosDaUnidade(db, ator)).find((x) => x.internacaoId === ids.int)!.medicoId).toBe(med.id);
     await expect(m.i.transferirResponsavel(db, { ...ator, perfil: "RECEPCAO" }, ids.int, med.id)).rejects.toThrow(/negado/);
   });
+  it("laudo de AIH para impressão traz paciente, médico, CIDs e unidade; outra unidade não vê", async () => {
+    const x = await m.i.laudoAihParaImpressao(m.db, ator, ids.int);
+    expect([x.i.cidPrincipal, x.paciente.startsWith("Interna Um"), x.medico.length > 0, x.unidade.length > 0, x.leito.length > 0]).toEqual(["J18.9", true, true, true, true]);
+    await expect(m.i.laudoAihParaImpressao(m.db, { ...ator, estabelecimentoId: "00000000-0000-4000-8000-000000000000" }, ids.int)).rejects.toThrow(/não encontrada/);
+  });
   it("mapa de leitos mostra a ocupação", async () => {
     const mapa = await m.i.mapaDeLeitos(m.db, ator);
     expect(mapa.find((x) => x.leitoId === ids.l1)?.ocupado).toBe(true);

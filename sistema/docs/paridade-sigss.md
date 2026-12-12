@@ -589,7 +589,7 @@ Impressos gerados no SIGSS: o que mais sai é o que não pode faltar.
 | Requisição de exames | ~6 mil | feito: `/imprimir/exames/[paciente]` |
 | Atestado / declaração | ~5,7 mil | feito, com os 5 tipos e o texto do original: `/imprimir/atestado/[id]` |
 | Guia de encaminhamento | ~5 mil | feito: `/imprimir/encaminhamento/[id]` |
-| Laudo para solicitação/autorização (AIH) | 1.586 | **falta** |
+| Laudo para solicitação/autorização (AIH) | 1.586 | feito: `/imprimir/laudo-aih/[internação]` |
 | Relatório de Consulta(s) | 1.395 | feito: `/relatorios` (por profissional) |
 | Relatório de Estoque | 1.080 | parcial: tela `/estoque` (saldo e movimentações), sem impressão |
 | Relatório de Exames | 381 | feito: `/relatorios` |

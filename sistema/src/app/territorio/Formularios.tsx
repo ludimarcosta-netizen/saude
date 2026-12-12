@@ -1,7 +1,7 @@
 "use client";
 import { useActionState } from "react";
 import type { Estado } from "../pacientes/actions";
-import { novaFamilia, salvarDomicilio } from "./actions";
+import { novaFamilia, riscoFamiliarAcao, salvarDomicilio } from "./actions";
 
 const campo = "mt-1 w-full rounded-xl bg-black/[.06] px-3 py-2 text-[15px] text-ink outline-none";
 const rot = "block text-[13px] text-muted";
@@ -44,6 +44,22 @@ export function FormDomicilio({ dom }: { dom: Dom }) {
       <label className={rot}>Localização<select name="localizacao" defaultValue={dom.localizacao ?? ""} className={campo}><option value="">Não informada</option><option value="83">Urbana</option><option value="84">Rural</option><option value="205">Periurbana</option></select></label>
       <label className={rot}>Situação de moradia<select name="situacaoMoradia" defaultValue={dom.situacaoMoradia ?? ""} className={campo}><option value="">Não informada</option>{MORADIA.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select></label>
       <div className="sm:col-span-4 space-y-2">{e.erro && <p role="alert" className="text-[13px] text-bad">{e.erro}</p>}{e.ok && <p role="status" className="text-[13px] text-ok">{e.ok}</p>}<button disabled={p} className={btn}>Salvar domicílio</button></div>
+    </form>
+  );
+}
+
+const CAMPOS_RISCO: [string, string, number][] = [["acamados", "Acamado", 3], ["deficientesFisicos", "Deficiente físico", 3], ["deficientesMentais", "Deficiente mental", 3], ["desnutricao", "Desnutrição grave", 3],
+  ["dependentesQuimicos", "Dependente químico", 2], ["desempregados", "Desemprego", 2], ["analfabetos", "Analfabetismo", 1], ["menoresSeisMeses", "Menor de 6 meses", 1], ["maioresSetentaAnos", "Maior de 70 anos", 1],
+  ["hipertensos", "Hipertensão arterial", 1], ["diabeticos", "Diabetes mellitus", 1], ["moradoresPorComodo", "Moradores por cômodo", 0]];
+export function FormRiscoFamiliar({ familiaId }: { familiaId: string }) {
+  const [e, a, p] = useActionState<Estado, FormData>(riscoFamiliarAcao, {});
+  return (
+    <form action={a} className="mt-2 grid gap-2 sm:grid-cols-4" aria-label="Risco familiar">
+      <input type="hidden" name="familiaId" value={familiaId} />
+      <label className="flex items-center gap-2 text-[13px] text-muted sm:col-span-4"><input type="checkbox" name="baixaCondicaoSaneamento" /> Baixa condição de saneamento (3 pontos)</label>
+      {CAMPOS_RISCO.map(([n, t, pts]) => <label key={n} className={rot}>{t}{pts ? ` (×${pts})` : ""}<input name={n} inputMode="numeric" defaultValue="0" className={campo} /></label>)}
+      <div className="flex items-end"><button disabled={p} className={btn}>Calcular e salvar</button></div>
+      <div className="sm:col-span-4">{e.erro && <p role="alert" className="text-[13px] text-bad">{e.erro}</p>}{e.ok && <p role="status" className="text-[13px] text-ok">{e.ok}</p>}</div>
     </form>
   );
 }

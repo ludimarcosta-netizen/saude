@@ -3,7 +3,7 @@ import { db } from "@/db/client";
 import { comoAtor, exigirSessao } from "@/server/auth";
 import { pode } from "@/server/rbac";
 import { equipesDaUnidade, familiasDaUnidade } from "@/server/territorio";
-import { FormFamilia } from "./Formularios";
+import { FormFamilia, FormRiscoFamiliar } from "./Formularios";
 
 export default async function Territorio() {
   const s = await exigirSessao();
@@ -22,7 +22,8 @@ export default async function Territorio() {
           <ul className="divide-y divide-hairline">
             {familias.map((f) => (
               <li key={f.id} className="py-2 text-[15px]">
-                <b>{f.responsavel ?? "—"}</b> <span className="text-muted">· {f.membros} membro(s){f.numero ? ` · prontuário ${f.numero}` : ""}{f.bolsaFamilia ? " · Bolsa Família" : ""}</span>
+                <b>{f.responsavel ?? "—"}</b> <span className="text-muted">· {f.membros} membro(s){f.numero ? ` · prontuário ${f.numero}` : ""}{f.bolsaFamilia ? " · Bolsa Família" : ""}</span>{f.risco && <span className={`ml-2 rounded-full px-2 py-0.5 text-[12px] ${f.risco === "R3" ? "bg-bad/15 text-bad" : f.risco === "R2" ? "bg-yellow-100 text-yellow-800" : "bg-ok/15 text-ok"}`}>Risco {f.risco}</span>}
+                {pode(s.perfil, "cidadao:escrever") && <details className="mt-1"><summary className="cursor-pointer text-[13px] text-accent">Estratificar risco familiar</summary><FormRiscoFamiliar familiaId={f.id} /></details>}
                 <p className="text-muted">{[f.logradouro && `${f.logradouro}${f.numeroEnd ? `, ${f.numeroEnd}` : ""}`, f.complemento, f.bairro].filter(Boolean).join(" · ") || "Endereço não informado"}</p>
               </li>))}
           </ul>)}

@@ -892,3 +892,27 @@ export const gestacao = pgTable("gestacao", {
   uniqueIndex("gestacao_ativa_cidadao").on(t.cidadaoId).where(sql`status = 'ATIVA'`),
   index("gestacao_unidade").on(t.estabelecimentoId, t.status),
 ]);
+
+/** Estratificação de risco familiar (escala do SIGSS: tb_risco_familiar). Histórico por família. */
+export const riscoFamiliar = pgTable("risco_familiar", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  familiaId: uuid("familia_id").notNull().references(() => familia.id),
+  data: date("data").notNull(),
+  acamados: integer("acamados").notNull().default(0),
+  deficientesFisicos: integer("deficientes_fisicos").notNull().default(0),
+  deficientesMentais: integer("deficientes_mentais").notNull().default(0),
+  desnutricao: integer("desnutricao").notNull().default(0),
+  dependentesQuimicos: integer("dependentes_quimicos").notNull().default(0),
+  desempregados: integer("desempregados").notNull().default(0),
+  analfabetos: integer("analfabetos").notNull().default(0),
+  menoresSeisMeses: integer("menores_seis_meses").notNull().default(0),
+  maioresSetentaAnos: integer("maiores_setenta_anos").notNull().default(0),
+  hipertensos: integer("hipertensos").notNull().default(0),
+  diabeticos: integer("diabeticos").notNull().default(0),
+  baixaCondicaoSaneamento: boolean("baixa_condicao_saneamento").notNull().default(false),
+  moradoresPorComodo: integer("moradores_por_comodo").notNull().default(0),
+  escore: integer("escore").notNull(),
+  risco: text("risco").notNull(), // R1, R2, R3
+  registradoPorId: uuid("registrado_por_id").notNull().references(() => usuario.id),
+  criadoEm: timestamp("criado_em", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [index("risco_familiar_familia").on(t.familiaId, t.data)]);

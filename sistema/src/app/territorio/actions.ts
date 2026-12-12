@@ -5,6 +5,7 @@ import { db } from "@/db/client";
 import { cidadao } from "@/db/schema";
 import { limparDigitos } from "@/lib/domain/cpf";
 import { comoAtor, exigirSessao } from "@/server/auth";
+import { registrarRiscoFamiliar } from "@/server/risco-familiar";
 import { atualizarDomicilio, criarFamilia } from "@/server/territorio";
 import type { Estado } from "../pacientes/actions";
 
@@ -41,5 +42,14 @@ export async function salvarDomicilio(_: Estado, fd: FormData): Promise<Estado> 
     await atualizarDomicilio(db, comoAtor(s), c("domicilioId"), { microarea: c("microarea"), tipoImovel: c("tipoImovel"), localizacao: c("localizacao"), situacaoMoradia: c("situacaoMoradia") } as never);
     revalidatePath("/pacientes");
     return { ok: "Dados do domicílio salvos." };
+  } catch (e) { return { erro: msg(e) }; }
+}
+
+export async function riscoFamiliarAcao(_: Estado, fd: FormData): Promise<Estado> {
+  const s = await exigirSessao();
+  try {
+    const r = await registrarRiscoFamiliar(db, comoAtor(s), Object.fromEntries(fd) as never);
+    revalidatePath("/territorio");
+    return { ok: `Risco ${r.risco} (escore ${r.escore}).` };
   } catch (e) { return { erro: msg(e) }; }
 }

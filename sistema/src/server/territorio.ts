@@ -82,7 +82,8 @@ export async function familiasDaUnidade(db: Db, ator: Ator) {
   exigir(ator.perfil, "cidadao:ler");
   return db.select({ id: familia.id, numero: familia.numero, logradouro: domicilio.logradouro, numeroEnd: domicilio.numero, bairro: domicilio.bairro, complemento: domicilio.complemento, bolsaFamilia: familia.bolsaFamilia,
       responsavel: sql<string | null>`(select c.nome from familia_membro m join cidadao c on c.id = m.cidadao_id where m.familia_id = ${familia.id} and m.responsavel limit 1)`,
-      membros: sql<number>`(select count(*) from familia_membro m where m.familia_id = ${familia.id})::int` })
+      membros: sql<number>`(select count(*) from familia_membro m where m.familia_id = ${familia.id})::int`,
+      risco: sql<string | null>`(select r.risco from risco_familiar r where r.familia_id = ${familia.id} order by r.criado_em desc limit 1)` })
     .from(familia).innerJoin(domicilio, eq(domicilio.id, familia.domicilioId))
     .where(and(eq(domicilio.estabelecimentoId, ator.estabelecimentoId), eq(familia.ativa, true), isNull(familia.excluidoEm))).orderBy(desc(familia.criadoEm)).limit(50);
 }

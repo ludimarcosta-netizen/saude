@@ -43,4 +43,26 @@ describe("chegada para triagem (PostgreSQL real)", () => {
     await expect(m.c.registrarChegada(m.db, { ...ator, perfil: "FARMACEUTICO" }, { cidadaoId: b })).rejects.toThrow(/negado/);
     await expect(m.c.chegadasDoDia(m.db, ator, "amanhã")).rejects.toThrow(/Data/);
   });
+  it("relatório do período: contagens por situação, espera até a primeira triagem e risco", async () => {
+    const sc = await import("@/db/schema");
+    const dia = new Date(Date.UTC(1990, 0, 1) + Math.floor(Math.random() * 9000) * 86400000).toISOString().slice(0, 10); // dia remoto e único por execução
+    const t0 = new Date(`${dia}T10:00:00-03:00`).getTime(), min = (n: number) => new Date(t0 + n * 60000);
+    const base = { estabelecimentoId: ator.estabelecimentoId, registradoPorId: ator.usuarioId };
+    const c = await Promise.all([0, 1].map(async (k) => (await m.cid.criarCidadao(m.db, ator, { nome: `Chegada R${k} ${suf}`, nascimento: "1990-01-01", sexo: "F", cns: cns(`8982${k}` + "55" + suf) })).id));
+    const [c1, c2, c3, c4] = await Promise.all([a, b, c[0], c[1]].map(async (cid, k) => (await m.db.insert(sc.chegadaTriagem).values({ ...base, cidadaoId: cid, chegouEm: min(k * 1000) }).returning())[0]));
+    await m.db.update(sc.chegadaTriagem).set({ chegouEm: min(0) }).where(eq(sc.chegadaTriagem.id, c1.id));
+    await m.db.update(sc.chegadaTriagem).set({ chegouEm: min(5) }).where(eq(sc.chegadaTriagem.id, c2.id));
+    await m.db.update(sc.chegadaTriagem).set({ chegouEm: min(10), faltante: true }).where(eq(sc.chegadaTriagem.id, c3.id));
+    await m.db.update(sc.chegadaTriagem).set({ chegouEm: min(15) }).where(eq(sc.chegadaTriagem.id, c4.id)); // sem triagem: aguardando
+    await m.db.insert(sc.triagem).values([
+      { cidadaoId: a, profissionalId: ator.usuarioId, estabelecimentoId: ator.estabelecimentoId, medidaEm: min(10), risco: "URGENTE" },
+      { cidadaoId: b, profissionalId: ator.usuarioId, estabelecimentoId: ator.estabelecimentoId, medidaEm: min(35), risco: "NORMAL" },
+    ]);
+    const r = await m.c.relatorioTriagem(m.db, ator, dia, dia);
+    expect(r.total).toMatchObject({ chegadas: 4, triados: 2, faltantes: 1, aguardando: 1, saidas: 0, esperaMediaMin: 20, esperaMaxMin: 30 }); // c1: 10 min; c2: 30 min
+    expect(r.riscos).toMatchObject({ URGENTE: 1, NORMAL: 1 });
+    expect(r.dias).toHaveLength(1);
+    await expect(m.c.relatorioTriagem(m.db, ator, dia, "2999-01-01")).rejects.toThrow(/92 dias/);
+    await expect(m.c.relatorioTriagem(m.db, ator, "2020-02-02", "2020-02-01")).rejects.toThrow(/inválido/);
+  });
 });

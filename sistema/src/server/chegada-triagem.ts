@@ -52,3 +52,43 @@ export async function chegadasDoDia(db: Db, ator: Ator, dia: string) {
     return { ...c, nome, situacao, risco: t?.risco ?? null };
   });
 }
+
+const diaBr = (d: Date) => new Date(d.getTime() - 3 * 3600000).toISOString().slice(0, 10);
+/**
+ * Relatório do Acolhimento/Triagem por período (máx. 92 dias): por dia, chegadas, triados, faltantes, saídas e aguardando;
+ * espera até a primeira triagem depois da chegada (média e maior) e classificação de risco (a última do dia, como na fila).
+ */
+export async function relatorioTriagem(db: Db, ator: Ator, de: string, ate: string) {
+  exigir(ator.perfil, "cidadao:ler");
+  const [ini] = limites(de), [, fim] = limites(ate);
+  if (fim <= ini) throw new Error("Período inválido");
+  if (fim.getTime() - ini.getTime() > 92 * 86400000) throw new Error("Período máximo de 92 dias");
+  const [ch, tri] = await Promise.all([
+    db.select({ c: chegadaTriagem.cidadaoId, em: chegadaTriagem.chegouEm, faltante: chegadaTriagem.faltante, saiuEm: chegadaTriagem.saiuEm }).from(chegadaTriagem)
+      .where(and(eq(chegadaTriagem.estabelecimentoId, ator.estabelecimentoId), gte(chegadaTriagem.chegouEm, ini), lt(chegadaTriagem.chegouEm, fim), isNull(chegadaTriagem.excluidoEm))).orderBy(asc(chegadaTriagem.chegouEm)),
+    db.select({ c: triagem.cidadaoId, em: triagem.medidaEm, risco: triagem.risco }).from(triagem)
+      .where(and(eq(triagem.estabelecimentoId, ator.estabelecimentoId), gte(triagem.medidaEm, ini), lt(triagem.medidaEm, new Date(fim.getTime() + 86400000)), isNull(triagem.excluidoEm))).orderBy(asc(triagem.medidaEm)),
+  ]);
+  const porC = new Map<string, { em: Date; risco: string | null }[]>();
+  for (const t of tri) porC.set(t.c, [...(porC.get(t.c) ?? []), { em: t.em, risco: t.risco }]);
+  type Dia = { dia: string; chegadas: number; triados: number; faltantes: number; saidas: number; aguardando: number; esperas: number[] };
+  const dias = new Map<string, Dia>(), riscos: Record<string, number> = {};
+  for (const x of ch) {
+    const k = diaBr(x.em);
+    const d = dias.get(k) ?? { dia: k, chegadas: 0, triados: 0, faltantes: 0, saidas: 0, aguardando: 0, esperas: [] };
+    d.chegadas++;
+    const primeira = (porC.get(x.c) ?? []).find((t) => t.em >= x.em && diaBr(t.em) === k);
+    const ultimaRisco = (porC.get(x.c) ?? []).filter((t) => t.em >= x.em && diaBr(t.em) === k && t.risco).at(-1)?.risco;
+    if (x.faltante) d.faltantes++;
+    else if (x.saiuEm) d.saidas++;
+    else if (primeira) { d.triados++; d.esperas.push(Math.round((primeira.em.getTime() - x.em.getTime()) / 60000)); if (ultimaRisco) riscos[ultimaRisco] = (riscos[ultimaRisco] ?? 0) + 1; }
+    else d.aguardando++;
+    dias.set(k, d);
+  }
+  const lista = [...dias.values()].map(({ esperas, ...d }) => ({ ...d, esperaMediaMin: esperas.length ? Math.round(esperas.reduce((a, b) => a + b, 0) / esperas.length) : null, esperaMaxMin: esperas.length ? Math.max(...esperas) : null }));
+  const todas = [...dias.values()].flatMap((d) => d.esperas);
+  const total = { chegadas: ch.length, triados: lista.reduce((a, d) => a + d.triados, 0), faltantes: lista.reduce((a, d) => a + d.faltantes, 0), saidas: lista.reduce((a, d) => a + d.saidas, 0), aguardando: lista.reduce((a, d) => a + d.aguardando, 0),
+    esperaMediaMin: todas.length ? Math.round(todas.reduce((a, b) => a + b, 0) / todas.length) : null, esperaMaxMin: todas.length ? Math.max(...todas) : null };
+  await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "chegada_triagem", entidadeId: ator.estabelecimentoId, acao: "LEITURA", depois: { relatorio: [de, ate] } });
+  return { dias: lista, total, riscos };
+}

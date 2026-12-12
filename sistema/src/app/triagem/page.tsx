@@ -22,7 +22,7 @@ export default async function Triagem({ searchParams }: { searchParams: Promise<
   return (
     <Shell titulo="Acolhimento / Triagem">
       <div className="janela">
-        <form className="flex items-end gap-3 p-3 text-[12px]" aria-label="Data"><label>Data *<input type="date" name="dia" defaultValue={dia} className="mt-0.5 block border border-[#8aa3bb] px-1 py-0.5" /></label><button className="border border-[#2f5b87] bg-gradient-to-b from-[#5a8fc2] to-[#3f74a8] px-4 py-1 text-white">Buscar</button></form>
+        <form className="flex items-end gap-3 p-3 text-[12px]" aria-label="Data"><label>Data *<input type="date" name="dia" defaultValue={dia} className="mt-0.5 block border border-[#8aa3bb] px-1 py-0.5" /></label><button className="border border-[#2f5b87] bg-gradient-to-b from-[#5a8fc2] to-[#3f74a8] px-4 py-1 text-white">Buscar</button><Link className="ml-auto text-accent" href="/triagem/relatorio">Relatório</Link></form>
         <div className="px-3 pb-3">
           <table className="w-full border-collapse text-[12px]">
             <thead><tr className="bg-gradient-to-b from-[#f4f8fc] to-[#d5e2ef] text-left"><th className={th}>Chegada</th><th className={th}>Nome do Usuário do Serviço</th><th className={th}>Acompanhante</th><th className={th}>Situação</th><th className={`${th} text-center`}>Triar</th>{escreve && <th className={`${th} text-center`}>Faltante</th>}</tr></thead>

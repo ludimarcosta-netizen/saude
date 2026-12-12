@@ -701,3 +701,6 @@ Filtro "Especialidade (CBO)": o CBO vem do profissional da consulta agendada do 
 
 ### Lista de Espera: impressão
 Botão "Imprimir" na Lista de Espera abre `/imprimir/lista-espera` com os mesmos filtros (posição, gravidade, situação); exige `regulacao:ler` e a leitura é auditada.
+
+### Triagem: relatório por período
+`/triagem/relatorio` (link "Relatório" em Acolhimento/Triagem): por dia, chegadas, triados, aguardando, faltantes e saídas; espera média e maior da chegada até a primeira triagem; classificação de risco dos triados. Máximo de 92 dias. Só contagens, sem nome de paciente.

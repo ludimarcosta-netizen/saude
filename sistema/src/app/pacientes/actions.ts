@@ -72,6 +72,16 @@ export async function receitar(_: Estado, fd: FormData): Promise<Estado> {
   } catch (e) { return { erro: mensagem(e) }; }
 }
 
+export async function atestar(_: Estado, fd: FormData): Promise<Estado> {
+  const s = await exigirSessao();
+  const { emitirAtestado } = await import("@/server/atestado");
+  try {
+    await emitirAtestado(db, comoAtor(s), Object.fromEntries(fd) as never);
+    revalidatePath(`/pacientes/${String(fd.get("cidadaoId"))}`);
+    return { ok: "Atestado emitido. Use Imprimir na lista abaixo." };
+  } catch (e) { return { erro: mensagem(e) }; }
+}
+
 export async function triar(_: Estado, fd: FormData): Promise<Estado> {
   const s = await exigirSessao();
   const { registrarTriagem } = await import("@/server/triagem");

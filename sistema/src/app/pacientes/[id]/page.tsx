@@ -15,9 +15,10 @@ import { MOTIVOS_VISITA, visitasDoCidadao } from "@/server/visita";
 import { planosOdontoDoCidadao } from "@/server/odonto";
 import { concluirProcedimentoOdonto, darDose, suspender } from "../actions";
 import { receitasDoCidadao } from "@/server/receita";
+import { atestadosDoCidadao, ROTULO_ATESTADO } from "@/server/atestado";
 import { imc, triagensDoCidadao } from "@/server/triagem";
 import { anexosDoCidadao } from "@/server/anexo";
-import { FormAnexo, FormAtendimento, FormContato, FormDente, FormMedicacao, FormPlanoOdonto, FormProcedimento, FormReceita, FormRegistroEnfermagem, FormTriagem, FormVisita, FormVacina } from "../Formularios";
+import { FormAtestado, FormAnexo, FormAtendimento, FormContato, FormDente, FormMedicacao, FormPlanoOdonto, FormProcedimento, FormReceita, FormRegistroEnfermagem, FormTriagem, FormVisita, FormVacina } from "../Formularios";
 
 export default async function Paciente({ params }: { params: Promise<{ id: string }> }) {
   const s = await exigirSessao();
@@ -40,6 +41,7 @@ export default async function Paciente({ params }: { params: Promise<{ id: strin
   const produtosReceita = pode(s.perfil, "prontuario:escrever") ? await (await import("@/server/receita")).nomesDeProdutos(db, comoAtor(s)) : [];
   const planos = pode(s.perfil, "prontuario:ler") ? await planosOdontoDoCidadao(db, comoAtor(s), id) : null;
   const receitas = pode(s.perfil, "prontuario:ler") ? await receitasDoCidadao(db, comoAtor(s), id) : null;
+  const atestados = pode(s.perfil, "prontuario:ler") ? await atestadosDoCidadao(db, comoAtor(s), id) : null;
   const atend = pode(s.perfil, "prontuario:ler") ? await historico(db, comoAtor(s), id) : null;
   return (
     <Shell titulo={p.nome}>
@@ -139,10 +141,18 @@ export default async function Paciente({ params }: { params: Promise<{ id: strin
             <ul className="divide-y divide-hairline">
               {receitas.map(({ r, itens }) => (
                 <li key={r.id} className="space-y-1 py-3 text-[15px]">
-                  <div className="text-[13px] text-muted">{r.emitidaEm} · válida por {r.validadeDias} dias{r.usoContinuo ? " · uso contínuo" : ""}</div>
+                  <div className="flex justify-between text-[13px] text-muted"><span>{r.emitidaEm} · válida por {r.validadeDias} dias{r.usoContinuo ? " · uso contínuo" : ""}</span><a href={`/imprimir/receita/${r.id}`} target="_blank" className="text-accent">Imprimir</a></div>
                   {itens.map((i) => <p key={i.id}><b>{i.medicamento}</b>{i.concentracao ? ` ${i.concentracao}` : ""} — {i.posologia} <span className="text-muted">(qtd. {i.quantidade})</span></p>)}
                 </li>))}
             </ul>)}
+        </Card>)}
+      {atestados && atestados.length > 0 && (
+        <Card className="mb-6">
+          <h2 className="mb-3 text-[21px] font-semibold">Atestados e declarações</h2>
+          <ul className="divide-y divide-hairline">
+            {atestados.map((a) => (
+              <li key={a.id} className="flex justify-between py-2 text-[15px]"><span>{ROTULO_ATESTADO[a.tipo as keyof typeof ROTULO_ATESTADO] ?? a.tipo}{a.dias ? ` · ${a.dias} dia(s)` : ""} <span className="text-muted">· {a.dataInicial.split("-").reverse().join("/")}</span></span><a href={`/imprimir/atestado/${a.id}`} target="_blank" className="text-accent">Imprimir</a></li>))}
+          </ul>
         </Card>)}
       {atend && (
         <Card className="mb-6">
@@ -178,6 +188,7 @@ export default async function Paciente({ params }: { params: Promise<{ id: strin
       {pode(s.perfil, "prontuario:escrever") && (<Acao titulo="Registrar visita domiciliar"><FormVisita cidadaoId={p.id} motivos={Object.entries(MOTIVOS_VISITA)} /></Acao>)}
       {pode(s.perfil, "prontuario:escrever") && (<Acao titulo="Plano de tratamento odontológico"><FormPlanoOdonto cidadaoId={p.id} /></Acao>)}
       {pode(s.perfil, "prontuario:escrever") && planos && planos.some((x) => x.p.estabelecimentoId === s.estabelecimentoId) && (<Acao titulo="Odontograma (marcar dente)"><FormDente cidadaoId={p.id} planos={planos.filter((x) => x.p.estabelecimentoId === s.estabelecimentoId).map((x) => ({ id: x.p.id, rotulo: `Início ${x.p.inicio}` }))} /></Acao>)}
+      {pode(s.perfil, "prontuario:escrever") && (<Acao titulo="Emitir atestado ou declaração"><FormAtestado cidadaoId={p.id} /></Acao>)}
       {pode(s.perfil, "prontuario:escrever") && (<Acao titulo="Nova receita"><FormReceita cidadaoId={p.id} produtos={produtosReceita} /></Acao>)}
       {pode(s.perfil, "vacina:registrar") && (<Acao titulo="Registrar dose" className=""><FormVacina cidadaoId={p.id} /></Acao>)}
     </Shell>

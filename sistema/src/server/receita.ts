@@ -1,7 +1,7 @@
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
-import { atendimento, auditLog, cidadao, produto, receita, receitaItem } from "@/db/schema";
+import { atendimento, auditLog, cidadao, estabelecimento, produto, receita, receitaItem, usuario } from "@/db/schema";
 import type { Ator } from "./cidadao";
 import { exigir } from "./rbac";
 
@@ -59,4 +59,17 @@ export async function nomesDeProdutos(db: Db, ator: Ator): Promise<string[]> {
   exigir(ator.perfil, "prontuario:escrever");
   const r = await db.select({ nome: produto.nome }).from(produto).where(and(eq(produto.ativo, true), isNull(produto.excluidoEm))).orderBy(produto.nome).limit(2000);
   return r.map((x) => x.nome);
+}
+
+/** Dados para imprimir a receita (paciente, prescritor e unidade). A impressão é auditada. */
+export async function receitaParaImpressao(db: Db, ator: Ator, id: string) {
+  exigir(ator.perfil, "prontuario:ler");
+  z.uuid().parse(id);
+  const [x] = await db.select({ r: receita, paciente: cidadao.nome, cpf: cidadao.cpf, cns: cidadao.cns, profissional: usuario.nome, cnsProf: usuario.cns, cbo: usuario.cbo, unidade: estabelecimento.nome, cnes: estabelecimento.cnes })
+    .from(receita).innerJoin(cidadao, eq(cidadao.id, receita.cidadaoId)).innerJoin(usuario, eq(usuario.id, receita.profissionalId)).innerJoin(estabelecimento, eq(estabelecimento.id, receita.estabelecimentoId))
+    .where(and(eq(receita.id, id), eq(receita.estabelecimentoId, ator.estabelecimentoId), isNull(receita.excluidoEm)));
+  if (!x) throw new Error("Receita não encontrada");
+  const itens = await db.select().from(receitaItem).where(eq(receitaItem.receitaId, id));
+  await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "receita", entidadeId: id, acao: "LEITURA" });
+  return { ...x, itens };
 }

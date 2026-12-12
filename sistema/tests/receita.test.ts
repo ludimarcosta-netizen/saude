@@ -50,4 +50,10 @@ describe("receita ambulatorial (PostgreSQL real)", () => {
     expect(await m.r.nomesDeProdutos(m.db, ator)).toContain(nome);
     await expect(m.r.emitirReceita(m.db, ator, { cidadaoId: pac, itens: [{ medicamento: "X Y", posologia: "1 cp", quantidade: 1, produtoId: crypto.randomUUID() }] } as never)).rejects.toThrow(/não existe/);
   });
+  it("dados de impressão trazem itens, prescritor e unidade; outra unidade não vê", async () => {
+    const [{ r }] = await m.r.receitasDoCidadao(m.db, ator, pac);
+    const x = await m.r.receitaParaImpressao(m.db, ator, r.id);
+    expect([x.itens.length >= 1, x.profissional.length > 0, x.unidade.length > 0]).toEqual([true, true, true]);
+    await expect(m.r.receitaParaImpressao(m.db, { ...ator, estabelecimentoId: "00000000-0000-4000-8000-000000000000" }, r.id)).rejects.toThrow(/não encontrada/);
+  });
 });

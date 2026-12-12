@@ -916,3 +916,24 @@ export const riscoFamiliar = pgTable("risco_familiar", {
   registradoPorId: uuid("registrado_por_id").notNull().references(() => usuario.id),
   criadoEm: timestamp("criado_em", { withTimezone: true }).defaultNow().notNull(),
 }, (t) => [index("risco_familiar_familia").on(t.familiaId, t.data)]);
+
+/** Atestados e declarações (SIGSS: tb_atestados): afastamento, comparecimento, sanidade, licença-maternidade e isolamento. */
+export const atestado = pgTable("atestado", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  cidadaoId: uuid("cidadao_id").notNull().references(() => cidadao.id),
+  profissionalId: uuid("profissional_id").notNull().references(() => usuario.id),
+  estabelecimentoId: uuid("estabelecimento_id").notNull().references(() => estabelecimento.id),
+  atendimentoId: uuid("atendimento_id").references(() => atendimento.id),
+  tipo: text("tipo").notNull(), // AFASTAMENTO, COMPARECIMENTO, SANIDADE, LICENCA_MATERNIDADE, ISOLAMENTO
+  dias: integer("dias"),
+  dataInicial: date("data_inicial").notNull(),
+  dataFinal: date("data_final"),
+  horaInicial: text("hora_inicial"),
+  horaFinal: text("hora_final"),
+  cid: text("cid"), // só impresso quando o paciente autoriza
+  mostrarCid: boolean("mostrar_cid").notNull().default(false),
+  apto: boolean("apto"), // sanidade
+  acompanhante: text("acompanhante"), // comparecimento como acompanhante
+  observacao: text("observacao"),
+  ...auditoria,
+}, (t) => [index("atestado_cidadao").on(t.cidadaoId, t.criadoEm), index("atestado_unidade").on(t.estabelecimentoId, t.criadoEm)]);

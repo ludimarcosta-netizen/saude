@@ -1,6 +1,6 @@
 "use client";
 import { useActionState } from "react";
-import { anexar, atender, cadastrar, receitar, salvarContato, registrarEnf, medicar, planejarOdonto, marcarDente, triar, visitar, vacinar, registrarProcedimento, type Estado } from "./actions";
+import { anexar, atender, atestar, cadastrar, receitar, salvarContato, registrarEnf, medicar, planejarOdonto, marcarDente, triar, visitar, vacinar, registrarProcedimento, type Estado } from "./actions";
 
 const campo = "mt-1 w-full rounded-xl bg-black/[.06] px-4 py-3 text-[17px] text-ink outline-none";
 const rotulo = "block text-[14px] text-muted";
@@ -294,6 +294,30 @@ export function FormProcedimento({ cidadaoId }: { cidadaoId: string }) {
       </div>
       <Msg e={e} />
       <div><button disabled={p} className={botao}>Registrar procedimento</button></div>
+    </form>
+  );
+}
+
+export function FormAtestado({ cidadaoId }: { cidadaoId: string }) {
+  const [e, acao, p] = useActionState<Estado, FormData>(atestar, {});
+  return (
+    <form action={acao} className="grid gap-3 sm:grid-cols-3" aria-label="Emitir atestado">
+      <input type="hidden" name="cidadaoId" value={cidadaoId} />
+      <label className={rotulo}>Tipo
+        <select name="tipo" defaultValue="AFASTAMENTO" className={campo}>
+          <optgroup label="Tipos de atestados"><option value="AFASTAMENTO">Afastamento</option><option value="LICENCA_MATERNIDADE">Licença-maternidade</option><option value="SANIDADE">Sanidade física e mental</option><option value="ISOLAMENTO">Isolamento</option></optgroup>
+          <optgroup label="Tipos de declarações"><option value="COMPARECIMENTO">Comparecimento</option></optgroup>
+        </select></label>
+      <label className={rotulo}>Dias (afastamento, isolamento ou 120/180 na maternidade)<input name="dias" inputMode="numeric" className={campo} /></label>
+      <label className={rotulo}>Data inicial<input name="dataInicial" type="date" className={campo} /></label>
+      <label className={rotulo}>Hora inicial (comparecimento)<input name="horaInicial" type="time" className={campo} /></label>
+      <label className={rotulo}>Hora final<input name="horaFinal" type="time" className={campo} /></label>
+      <label className={rotulo}>Acompanhante (comparecimento)<input name="acompanhante" className={campo} /></label>
+      <label className={rotulo}>Sanidade<select name="apto" defaultValue="" className={campo}><option value="">—</option><option value="true">Apto</option><option value="false">Inapto</option></select></label>
+      <label className={rotulo}>CID (opcional)<input name="cid" className={campo} placeholder="J11" /></label>
+      <label className="flex items-center gap-2 pt-7 text-[15px]"><input type="checkbox" name="mostrarCid" />Mostrar o CID no documento</label>
+      <label className={`${rotulo} sm:col-span-3`}>Observação<input name="observacao" className={campo} /></label>
+      <div className="sm:col-span-3 space-y-2"><Msg e={e} /><button disabled={p} className={botao}>Emitir atestado</button></div>
     </form>
   );
 }

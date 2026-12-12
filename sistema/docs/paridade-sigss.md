@@ -668,3 +668,6 @@ O código do backup (`MV.tar.gz`) é mais antigo que o SIGSS em produção em ao
 
 ### Acolhimento/Triagem (migration 0055)
 Fluxo do SIGSS: a recepção registra a **chegada** (`tb_agendamento_triagem_enfe`) e a enfermagem faz o **atendimento de triagem** (`tb_triagem_enfermagem`). No novo: `/triagem` registra chegada, marca faltante e leva à triagem (medidas e risco); a Consulta Integrada mostra a fila depois da triagem. Importadas 35.191 de 35.193 chegadas dos últimos 365 dias (`scripts/legado/extrair-chegadas.py` + `scripts/migrar-chegadas.ts`, idempotente). Pendente: painel de chamado da triagem e relatório Acolhimento/Triagem.
+
+### Lista de Espera (migration 0056)
+`/lista-espera` (Atendimento › Agendamentos › Lista de Espera): filtros de protocolo, tipo, situação, CBO, usuário e datas; posição na lista por especialidade (gravidade e antiguidade); agendar, finalizar e excluir com motivo e justificativa; inclusão com os campos clínicos do SIGSS (motivo de referência, justificativa, sintomas, resultados de provas, CID, data provável). Importados 3.648 de 3.648 registros do SIGSS, com contagem por situação igual à do banco antigo (agendado 3.147, finalizado 219, aguardando 282). Pendente: agendamento automático (CISOP/Agend.), regulação APAC/AIH a partir da lista, impressão e interações.

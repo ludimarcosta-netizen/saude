@@ -1073,3 +1073,30 @@ export const chegadaTriagem = pgTable("chegada_triagem", {
   saiuEm: timestamp("saiu_em", { withTimezone: true }),
   ...auditoria,
 }, (t) => [index("chegada_triagem_unidade").on(t.estabelecimentoId, t.chegouEm)]);
+
+/** Lista de Espera (SIGSS: Agendamento › Lista de Espera): encaminhamento (ENC), exame (EXA) ou procedimento de alta complexidade (APA) aguardando vaga. */
+export const listaEspera = pgTable("lista_espera", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  protocolo: integer("protocolo").generatedAlwaysAsIdentity(),
+  cidadaoId: uuid("cidadao_id").notNull().references(() => cidadao.id),
+  estabelecimentoId: uuid("estabelecimento_id").notNull().references(() => estabelecimento.id),
+  registradoPorId: uuid("registrado_por_id").notNull().references(() => usuario.id),
+  tipo: text("tipo").notNull().default("ENC"), // ENC encaminhamento, EXA exame, APA alta complexidade
+  situacao: text("situacao").notNull().default("ESP"), // ESP aguardando, AGD agendado, FIN finalizado, EXC excluído
+  gravidade: integer("gravidade").notNull().default(1), // 1 (menor) a 5 (maior); define a posição na lista
+  cbo: text("cbo"), // especialidade (código CBO)
+  cboNome: text("cbo_nome"),
+  profissionalDestino: text("profissional_destino"),
+  procedimento: text("procedimento"), // código SIGTAP ou nome do exame
+  cid10: text("cid10"),
+  dataProvavel: date("data_provavel"),
+  motivoReferencia: text("motivo_referencia"),
+  justificativa: text("justificativa"),
+  sintomas: text("sintomas"),
+  resultadosProvas: text("resultados_provas"),
+  observacao: text("observacao"),
+  motivoEncerramento: text("motivo_encerramento"), // finalização ou exclusão
+  justificativaEncerramento: text("justificativa_encerramento"),
+  encerradoEm: timestamp("encerrado_em", { withTimezone: true }),
+  ...auditoria,
+}, (t) => [index("lista_espera_fila").on(t.estabelecimentoId, t.situacao, t.cbo, t.gravidade, t.criadoEm)]);

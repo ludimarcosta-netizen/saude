@@ -393,6 +393,13 @@
       "when": 1797114463277,
       "tag": "0055_chegada_triagem",
       "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1797114973206,
+      "tag": "0056_lista_espera",
+      "breakpoints": true
     }
   ]
 }

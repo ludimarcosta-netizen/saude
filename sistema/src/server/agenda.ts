@@ -1,7 +1,7 @@
 import { and, asc, eq, gte, inArray, isNull, lt } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
-import { agendaHorario, agendamento, auditLog, cidadao, triagem, usuario } from "@/db/schema";
+import { agendaHorario, agendamento, auditLog, cidadao, estabelecimento, triagem, usuario } from "@/db/schema";
 import type { Ator } from "./cidadao";
 import { exigir } from "./rbac";
 
@@ -115,4 +115,22 @@ export async function transferirAgendamento(db: Db, ator: Ator, id: string, novo
     }
     await tx.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "agendamento", entidadeId: id, acao: "ALTERACAO", antes: { horarioId: a.horarioId }, depois: { horarioId: novoHorarioId } });
   });
+}
+
+/**
+ * Dados da Ficha de Atendimento Ambulatorial (SIGSS: Imp. FAAs) dos agendamentos escolhidos, na ordem pedida: unidade, paciente, profissional e horário.
+ * Só a unidade do ator; ignora ids que não pertencem a ela. Leitura auditada.
+ */
+export async function faasParaImpressao(db: Db, ator: Ator, ids: string[]) {
+  exigir(ator.perfil, "prontuario:ler");
+  const lista = z.array(z.uuid()).min(1, "Nenhum registro selecionado").max(100, "Selecione no máximo 100 fichas").parse(ids);
+  const linhas = await db.select({ id: agendamento.id, inicio: agendaHorario.inicio, paciente: cidadao.nome, nascimento: cidadao.nascimento, sexo: cidadao.sexo, cpf: cidadao.cpf, cns: cidadao.cns,
+      logradouro: cidadao.logradouro, numeroEnd: cidadao.numero, bairro: cidadao.bairro, profissional: usuario.nome, cnsProf: usuario.cns, cbo: usuario.cbo, unidade: estabelecimento.nome, cnes: estabelecimento.cnes })
+    .from(agendamento).innerJoin(agendaHorario, eq(agendaHorario.id, agendamento.horarioId)).innerJoin(cidadao, eq(cidadao.id, agendamento.cidadaoId))
+    .innerJoin(usuario, eq(usuario.id, agendaHorario.profissionalId)).innerJoin(estabelecimento, eq(estabelecimento.id, agendaHorario.estabelecimentoId))
+    .where(and(inArray(agendamento.id, lista), eq(agendaHorario.estabelecimentoId, ator.estabelecimentoId)));
+  if (linhas.length === 0) throw new Error("Agendamento não encontrado");
+  await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "agendamento", entidadeId: linhas[0].id, acao: "LEITURA", depois: { faas: linhas.length } });
+  const ordem = new Map(lista.map((x, i) => [x, i]));
+  return linhas.sort((a, b) => (ordem.get(a.id) ?? 0) - (ordem.get(b.id) ?? 0));
 }

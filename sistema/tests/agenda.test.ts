@@ -74,6 +74,16 @@ describe("agenda (PostgreSQL real)", () => {
     const r = await Promise.allSettled([m.ag.agendar(m.db, ator, { horarioId: h, cidadaoId: c1 }), m.ag.agendar(m.db, ator, { horarioId: h, cidadaoId: c2 })]);
     expect(r.filter((x) => x.status === "fulfilled")).toHaveLength(1);
   });
+  it("ficha de atendimento ambulatorial: só da unidade, na ordem pedida, e exige seleção", async () => {
+    const dia = (await m.ag.listarDia(m.db, ator, longe, profId)).filter((x) => x.agendamento);
+    const ids = dia.slice(0, 2).map((x) => x.agendamento!.a.id);
+    const f = await m.ag.faasParaImpressao(m.db, ator, [...ids].reverse());
+    expect(f.map((x) => x.id)).toEqual([...ids].reverse());
+    expect(f[0].unidade).toBeTruthy();
+    await expect(m.ag.faasParaImpressao(m.db, ator, [])).rejects.toThrow(/Nenhum/);
+    await expect(m.ag.faasParaImpressao(m.db, { ...ator, estabelecimentoId: ator.usuarioId }, ids)).rejects.toThrow(/não encontrado/);
+    await expect(m.ag.faasParaImpressao(m.db, { ...ator, perfil: "FARMACEUTICO" }, ids)).rejects.toThrow(/negado/);
+  });
   it("bloqueia passado, cidadão inativo e perfil sem permissão", async () => {
     await m.ag.gerarHorarios(m.db, ator, { profissionalId: profId, dia: "2020-01-02", horaInicio: "08:00", horaFim: "08:20", duracaoMin: 20 });
     const ant = (await m.ag.listarDia(m.db, ator, "2020-01-02")).find((x) => x.h.profissionalId === profId)!.h.id;

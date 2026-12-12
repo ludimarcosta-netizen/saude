@@ -9,9 +9,11 @@ const btn = "flex w-full items-center gap-2 border border-[#9fb6cc] bg-gradient-
 
 /** Grade e botões da "Agenda de Atendimento de Consulta": marca-se a linha e age-se pelos botões da direita, como no SIGSS. */
 export function GradeAgenda({ linhas, podeEscrever, situacao }: { linhas: LinhaAgenda[]; podeEscrever: boolean; situacao: (fd: FormData) => Promise<void> }) {
-  const [sel, setSel] = useState<string | null>(null);
+  const [marcados, setMarcados] = useState<string[]>([]);
   const [risco, setRisco] = useState("NORMAL");
+  const sel = marcados.length === 1 ? marcados[0] : null; // as ações de situação valem para uma linha; o Imp. FAAs aceita várias
   const atual = linhas.find((l) => l.id === sel) ?? null;
+  const alterna = (id: string) => setMarcados((m) => (m.includes(id) ? m.filter((x) => x !== id) : [...m, id]));
   return (
     <div className="flex gap-2">
       <div className="min-w-0 flex-1 border border-[#9fb6cc] bg-white">
@@ -20,8 +22,8 @@ export function GradeAgenda({ linhas, podeEscrever, situacao }: { linhas: LinhaA
           <tbody>
             {linhas.length === 0 && <tr><td colSpan={8} className="px-3 py-10 text-center text-muted">Nenhum registro</td></tr>}
             {linhas.map((l) => (
-              <tr key={l.id} onClick={() => setSel(l.id === sel ? null : l.id)} className={`cursor-pointer border-b border-[#dfe8f1] ${l.id === sel ? "bg-[#cfe3f7]" : "hover:bg-[#f2f7fc]"}`}>
-                <td className="px-1 text-center"><input type="checkbox" checked={l.id === sel} onChange={() => setSel(l.id === sel ? null : l.id)} aria-label={`Selecionar ${l.nome}`} /></td>
+              <tr key={l.id} onClick={() => alterna(l.id)} className={`cursor-pointer border-b border-[#dfe8f1] ${marcados.includes(l.id) ? "bg-[#cfe3f7]" : "hover:bg-[#f2f7fc]"}`}>
+                <td className="px-1 text-center"><input type="checkbox" checked={marcados.includes(l.id)} onChange={() => alterna(l.id)} onClick={(e) => e.stopPropagation()} aria-label={`Selecionar ${l.nome}`} /></td>
                 <td className="px-1">{l.risco ? <span title={l.risco} className="inline-block h-3 w-3 rounded-full" style={{ background: COR[l.risco] }} /> : null}</td>
                 <td className="px-1 tabular-nums">{l.hora}</td>
                 <td className="px-1 font-medium">{l.nome}</td>
@@ -41,6 +43,7 @@ export function GradeAgenda({ linhas, podeEscrever, situacao }: { linhas: LinhaA
         <button name="acao" value="CHEGOU" disabled={!atual || atual.status !== "AGENDADO" || !podeEscrever} className={btn}><span className="text-ok">✔</span>Chegou?</button>
         <button name="acao" value="DESMARCAR" disabled={!atual || !["AGENDADO", "CHEGOU"].includes(atual.status) || !podeEscrever} className={btn}><span className="text-bad">✖</span>Desmarcar</button>
         <button name="acao" value="FALTOU" disabled={!atual || !["AGENDADO", "CHEGOU"].includes(atual.status) || !podeEscrever} className={btn}><span>⊘</span>Faltante</button>
+        {marcados.length > 0 ? <a href={`/imprimir/faa?ids=${marcados.join(",")}`} target="_blank" rel="noreferrer" className={`${btn} justify-start`}><span>🖨</span>Imp. FAAs{marcados.length > 1 ? ` (${marcados.length})` : ""}</a> : <span className={`${btn} opacity-40`}><span>🖨</span>Imp. FAAs</span>}
         {atual ? <Link href={`/pacientes/${atual.cidadaoId}`} className={`${btn} justify-start`}><span>🩺</span>Atendimento</Link> : <span className={`${btn} opacity-40`}><span>🩺</span>Atendimento</span>}
         {atual ? <Link href={`/regulacao`} className={`${btn} justify-start`}><span className="text-bad">✚</span>Regulação</Link> : <span className={`${btn} opacity-40`}><span>✚</span>Regulação</span>}
         {atual ? <Link href={`/territorio`} className={`${btn} justify-start`}><span>⌂</span>Imóvel</Link> : <span className={`${btn} opacity-40`}><span>⌂</span>Imóvel</span>}

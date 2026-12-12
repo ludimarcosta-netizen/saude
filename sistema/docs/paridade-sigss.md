@@ -677,3 +677,6 @@ Fluxo do SIGSS: a recepção registra a **chegada** (`tb_agendamento_triagem_enf
 - Confirmação de Entrada (estoque): `tb_estoque_entrada_confirmacao` tem 0 registros em produção. Não portada; o pedido entre unidades já baixa e dá entrada no atendimento do pedido.
 - Botão Chamar (migration 0057): grava o consultório da chamada, reaproveita o último local do profissional e alimenta o `/painel` com primeiro nome e inicial do sobrenome (decisão de privacidade: a TV da sala de espera não mostra o nome completo; o SIGSS mostra).
 - Pendente na Consulta Integrada: filtro de especialidade, mostrar faltantes/cancelados e impressão de prontuário.
+
+### Agenda de consulta: Imp. FAAs
+`/imprimir/faa?ids=a,b,c` imprime a Ficha de Atendimento Ambulatorial (paciente, profissional, horário, quadros de medidas, queixa/anamnese, exame físico, CID, conduta, assinatura), uma folha por paciente, na ordem escolhida. A grade da agenda aceita marcar várias linhas; as ações de situação (Chegou?, Desmarcar, Faltante) continuam valendo para uma linha. O MDC do SIGSS é o menu de modelos de impressão (FAA individual, receituário comum/2 vias/especial, modelos em branco): a receita já imprime; os modelos em branco ficam pendentes.

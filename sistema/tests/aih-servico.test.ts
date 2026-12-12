@@ -75,6 +75,13 @@ describe("AIH a partir da internação (PostgreSQL real)", () => {
     expect(reg.slice(796, 806)).toBe("0301060061"); // slot 2 (posição 797)
     expect(reg.slice(806, 809)).toBe("002");
   });
+  it("sem motivo de saída informado, usa o tipo de saída registrado na alta", async () => {
+    const { motivoSaida: _m, ...semMotivo } = dados(aihNum(suf));
+    await expect(m.a.salvarDadosAih(m.db, ator, ids.i1, semMotivo)).rejects.toThrow(/motivo de saída/i); // alta antiga (sem tipo SIH)
+    await m.db.update(m.s.internacao).set({ motivoSaidaSih: "12" }).where(eq(m.s.internacao.id, ids.i1));
+    const r = await m.a.salvarDadosAih(m.db, ator, ids.i1, semMotivo);
+    expect(r.motivoSaida).toBe("12");
+  });
   it("atualiza em vez de duplicar e rejeita competência inválida", async () => {
     const n = aihNum(suf);
     const r = await m.a.salvarDadosAih(m.db, ator, ids.i1, { ...dados(n), bairro: "Setor Sul" });

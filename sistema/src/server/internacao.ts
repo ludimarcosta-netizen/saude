@@ -79,14 +79,38 @@ export async function transferir(db: Db, ator: Ator, internacaoId: string, leito
   });
 }
 
-export async function darAlta(db: Db, ator: Ator, internacaoId: string, motivo: (typeof MOTIVOS_ALTA)[number]) {
+/** Tipos de saída do SIH/SIGSS que encerram a internação (os de "permanência" 2x não dão alta). Valor = motivo resumido. */
+export const SAIDAS_SIH: Record<string, (typeof MOTIVOS_ALTA)[number]> = {
+  "11": "CURADO", "12": "MELHORADO", "14": "OUTROS", "15": "MELHORADO", "16": "EVASAO", "18": "OUTROS", "19": "MELHORADO", "31": "TRANSFERENCIA", "32": "TRANSFERENCIA",
+  "41": "OBITO", "42": "OBITO", "43": "OBITO", "51": "OUTROS", "61": "MELHORADO", "62": "MELHORADO", "63": "MELHORADO", "64": "MELHORADO", "65": "OBITO", "66": "OBITO", "67": "OBITO",
+};
+const cid = z.string().trim().toUpperCase().regex(/^[A-Z]\d{2}(\.?\d{1,2})?$/, "CID-10 inválido");
+export const altaSchema = z.object({
+  tipoObito: opcional(z.coerce.number().int().min(1).max(2)),
+  cidCausaMorte: opcional(cid),
+  cidPrincipal: opcional(cid),
+  cidSecundario: opcional(cid),
+  cidCausasAssociadas: opcional(cid),
+  observacao: opcional(z.string().trim().max(1000)),
+});
+
+/** `motivo`: motivo resumido (MELHORADO...) ou o tipo de saída do SIH com 2 dígitos (11, 12, 31, 41...). */
+export async function darAlta(db: Db, ator: Ator, internacaoId: string, motivo: string, complemento: z.input<typeof altaSchema> = {}) {
   exigir(ator.perfil, "internacao:gerir");
-  const m = z.enum(MOTIVOS_ALTA).parse(motivo);
+  const sih = /^\d{2}$/.test(motivo) ? motivo : null;
+  if (sih && !SAIDAS_SIH[sih]) throw new Error("Tipo de saída inválido para alta (códigos de permanência não encerram a internação)");
+  const m = sih ? SAIDAS_SIH[sih] : z.enum(MOTIVOS_ALTA).parse(motivo);
+  const c = altaSchema.parse(complemento);
+  const obito = m === "OBITO";
+  if (obito && !c.cidCausaMorte) throw new Error("Óbito: informe o CID da causa da morte");
   return db.transaction(async (tx) => {
-    const [u] = await tx.update(internacao).set({ status: "ALTA", altaEm: new Date(), motivoAlta: m, atualizadoEm: new Date() })
-      .where(and(eq(internacao.id, internacaoId), eq(internacao.estabelecimentoId, ator.estabelecimentoId), eq(internacao.status, "INTERNADO"))).returning();
+    const [u] = await tx.update(internacao).set({
+      status: "ALTA", altaEm: new Date(), motivoAlta: m, motivoSaidaSih: sih, atualizadoEm: new Date(),
+      tipoObito: obito ? c.tipoObito ?? null : null, cidCausaMorte: obito ? c.cidCausaMorte ?? null : null, cidPrincipalAlta: c.cidPrincipal ?? null,
+      ...(c.cidSecundario ? { cidSecundario: c.cidSecundario } : {}), ...(c.cidCausasAssociadas ? { cidCausasAssociadas: c.cidCausasAssociadas } : {}), observacaoAlta: c.observacao ?? null,
+    }).where(and(eq(internacao.id, internacaoId), eq(internacao.estabelecimentoId, ator.estabelecimentoId), eq(internacao.status, "INTERNADO"))).returning();
     if (!u) throw new Error("Internação ativa não encontrada");
-    await tx.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "internacao", entidadeId: internacaoId, acao: "ALTERACAO", antes: { status: "INTERNADO" }, depois: { status: "ALTA", motivo: m } });
+    await tx.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "internacao", entidadeId: internacaoId, acao: "ALTERACAO", antes: { status: "INTERNADO" }, depois: { status: "ALTA", motivo: m, saidaSih: sih } });
     return u;
   });
 }

@@ -39,6 +39,17 @@ describe("internação hospitalar (PostgreSQL real)", () => {
     expect([i2.cidSecundario, i2.tipoAcidente, i2.clinica, i2.observacao]).toEqual(["I10", "TRANSITO", "03", null]);
     await m.i.darAlta(m.db, ator, i2.id, "CURADO");
   });
+  it("alta com tipo de saída do SIH: óbito exige causa; permanência não dá alta; grava diagnóstico da alta", async () => {
+    const i3 = await m.i.internar(m.db, ator, adm(ids.p2, ids.l2));
+    await expect(m.i.darAlta(m.db, ator, i3.id, "23")).rejects.toThrow(/permanência/);
+    await expect(m.i.darAlta(m.db, ator, i3.id, "41")).rejects.toThrow(/causa da morte/);
+    await expect(m.i.darAlta(m.db, ator, i3.id, "99")).rejects.toThrow(/inválido/);
+    const u = await m.i.darAlta(m.db, ator, i3.id, "41", { tipoObito: "2", cidCausaMorte: "i46.9", cidPrincipal: "J18.9", observacao: "" } as never);
+    expect([u.status, u.motivoAlta, u.motivoSaidaSih, u.tipoObito, u.cidCausaMorte, u.cidPrincipalAlta]).toEqual(["ALTA", "OBITO", "41", 2, "I46.9", "J18.9"]);
+    const i4 = await m.i.internar(m.db, ator, adm(ids.p2, ids.l2));
+    const v = await m.i.darAlta(m.db, ator, i4.id, "12", { tipoObito: "1", cidCausaMorte: "I46.9" } as never);
+    expect([v.motivoAlta, v.motivoSaidaSih, v.tipoObito, v.cidCausaMorte]).toEqual(["MELHORADO", "12", null, null]); // dados de óbito só valem em óbito
+  });
   it("mapa de leitos mostra a ocupação", async () => {
     const mapa = await m.i.mapaDeLeitos(m.db, ator);
     expect(mapa.find((x) => x.leitoId === ids.l1)?.ocupado).toBe(true);

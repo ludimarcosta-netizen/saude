@@ -295,6 +295,13 @@
       "when": 1797096635800,
       "tag": "0041_internacao_complemento",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1797096840850,
+      "tag": "0042_internacao_alta_sih",
+      "breakpoints": true
     }
   ]
 }

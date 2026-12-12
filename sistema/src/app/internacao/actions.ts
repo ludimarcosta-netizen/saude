@@ -38,8 +38,8 @@ export async function alta(_: Estado, fd: FormData): Promise<Estado> {
   const s = await exigirSessao();
   try {
     const motivo = txt(fd, "motivo");
-    if (!(MOTIVOS_ALTA as readonly string[]).includes(motivo)) return { erro: "Motivo de alta inválido." };
-    await darAlta(db, comoAtor(s), txt(fd, "internacaoId"), motivo as (typeof MOTIVOS_ALTA)[number]);
+    if (!(MOTIVOS_ALTA as readonly string[]).includes(motivo) && !/^\d{2}$/.test(motivo)) return { erro: "Tipo de saída inválido." };
+    await darAlta(db, comoAtor(s), txt(fd, "internacaoId"), motivo, { tipoObito: txt(fd, "tipoObito"), cidCausaMorte: txt(fd, "cidCausaMorte"), cidPrincipal: txt(fd, "cidPrincipal"), cidSecundario: txt(fd, "cidSecundario"), cidCausasAssociadas: txt(fd, "cidCausasAssociadas"), observacao: txt(fd, "observacao") } as never);
     revalidatePath("/internacao");
     return { ok: "Alta registrada." };
   } catch (e) { return { erro: msg(e) }; }

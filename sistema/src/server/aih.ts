@@ -20,7 +20,7 @@ export const dadosAihSchema = z.object({
   modalidade: z.enum(["02", "03", "04"]).default("02"),
   dataEmissao: z.iso.date(),
   procedimentoRealizado: dig(10, "Procedimento SIGTAP deve ter 10 dígitos"),
-  motivoSaida: dig(2, "Motivo de saída com 2 dígitos (tabela do SISAIH01)"),
+  motivoSaida: dig(2, "Motivo de saída com 2 dígitos (tabela do SISAIH01)").optional(), // em branco: usa o tipo de saída informado na alta
   docMedicoSolicitante: doc, docMedicoResponsavel: doc, docDiretorClinico: doc, docAutorizador: doc,
   racaCor: z.enum(["01", "02", "03", "04", "05"]),
   nacionalidade: dig(3, "Nacionalidade com 3 dígitos").default("010"),
@@ -46,10 +46,12 @@ const ymd = (d: string | Date) => (typeof d === "string" ? d : d.toISOString().s
 export async function salvarDadosAih(db: Db, ator: Ator, internacaoId: string, entrada: z.input<typeof dadosAihSchema>) {
   exigir(ator.perfil, "faturamento:gerar");
   const parsed = dadosAihSchema.parse({ ...entrada, numeroAih: entrada.numeroAih || undefined });
-  const [existente0] = await db.select({ n: aih.numeroAih }).from(aih).where(eq(aih.internacaoId, internacaoId));
-  const d = { ...parsed, numeroAih: parsed.numeroAih ?? existente0?.n ?? (await proximoNumeroAih(db, ator)) }; // reedição mantém o número já reservado
   const [i] = await db.select().from(internacao).where(and(eq(internacao.id, internacaoId), eq(internacao.estabelecimentoId, ator.estabelecimentoId), isNull(internacao.excluidoEm)));
   if (!i) throw new Error("Internação não encontrada neste estabelecimento");
+  const motivoSaida = parsed.motivoSaida ?? i.motivoSaidaSih;
+  if (!motivoSaida) throw new Error("Informe o motivo de saída (ou registre a alta com o tipo de saída)");
+  const [existente0] = await db.select({ n: aih.numeroAih }).from(aih).where(eq(aih.internacaoId, internacaoId));
+  const d = { ...parsed, motivoSaida, numeroAih: parsed.numeroAih ?? existente0?.n ?? (await proximoNumeroAih(db, ator)) }; // reedição mantém o número já reservado; só reserva depois de validar tudo
   const [existente] = await db.select().from(aih).where(eq(aih.internacaoId, internacaoId));
   if (existente) {
     const [r] = await db.update(aih).set({ ...d, atualizadoEm: new Date() }).where(eq(aih.id, existente.id)).returning();
@@ -96,7 +98,7 @@ export async function gerarLoteAih(db: Db, ator: Ator, competencia: string, nume
         IDENT_MED_RESP: ident(a.docMedicoResponsavel), DOC_MED_RESP: a.docMedicoResponsavel,
         IDENT_DIRCLINICO: ident(a.docDiretorClinico), DOC_DIRCLINICO: a.docDiretorClinico,
         IDENT_AUTORIZ: ident(a.docAutorizador), DOC_AUTORIZ: a.docAutorizador,
-        DIAG_PRIN: i.cidPrincipal.replace(".", ""), NU_CPF_PAC: c.cpf ?? "", NM_PACIENTE: c.nome, DT_NASC_PAC: ymd(c.nascimento), SEXO_PAC: c.sexo,
+        DIAG_PRIN: (i.cidPrincipalAlta ?? i.cidPrincipal).replace(".", ""), NU_CPF_PAC: c.cpf ?? "", NM_PACIENTE: c.nome, DT_NASC_PAC: ymd(c.nascimento), SEXO_PAC: c.sexo,
         RACA_COR: a.racaCor, NM_MAE_PAC: c.nomeMae, NM_RESP_PAC: a.nomeResponsavel, TP_DOC_PAC: "5", ETNIA_INDIGENA: "0000",
         NU_CNS: c.cns ?? "", NAC_PAC: a.nacionalidade, TP_LOGRADOURO: a.tipoLogradouro, LOGR_PAC: a.logradouro, NU_END_PAC: a.numeroEndereco,
         COMPL_END_PAC: a.complemento ?? "", BAIRRO_PAC: a.bairro, COD_MUN_END_PAC: a.municipioResidencia, UF_PAC: a.uf, CEP_PAC: a.cep ?? "", NU_PRONTUARIO: a.prontuario,

@@ -29,3 +29,8 @@ Correção: em mensagem anterior eu disse que o novo não tinha fila nem painel 
 3. ACS: registro de atividades.
 4. Internação: dados de parto/RN, CID secundário e causa externa.
 5. Conferir telas de procedimentos, odonto, laboratório, estoque e regulação.
+
+## Andamento (12/12/2026)
+Feito e testado: agenda do dia (chegou/risco/faltante/desmarcar/filtro por profissional), triagem (cintura, quadril, régua de dor, risco), ACS (campos da visita e painel `/acs`), internação (CID secundário, causas associadas, causa externa, clínica) e **alta com a tabela oficial de tipos de saída do SIH** (lida na tela de alta do SIGSS), com tipo de óbito, CID da causa da morte, CID final da alta, e o motivo de saída da AIH vindo da alta.
+Ainda não ligado à AIH: classificação dos CIDs secundários (`DIAG_SEC_n_CLASS`) e os dados de parto/recém-nascido (`tb_hosp_internacao` do antigo).
+Falta olhar: transferência entre leitos e de profissional responsável, evolução de enfermagem, atendimento médico/ambulatorial do hospital, despesas hospitalares, Cadastro/Emissão de AIH, laboratório, estoque, regulação, pré-natal, SIPNI, odontologia.

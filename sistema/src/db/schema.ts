@@ -279,6 +279,11 @@ export const internacao = pgTable(
     admitidoEm: timestamp("admitido_em", { withTimezone: true }).defaultNow().notNull(),
     altaEm: timestamp("alta_em", { withTimezone: true }),
     motivoAlta: text("motivo_alta"), // MELHORADO, CURADO, TRANSFERENCIA, EVASAO, OBITO, OUTROS
+    motivoSaidaSih: text("motivo_saida_sih"), // tipo de saída da tabela do SIH (2 dígitos), usado na AIH
+    tipoObito: integer("tipo_obito"), // 1 menos de 48 h, 2 mais de 48 h
+    cidCausaMorte: text("cid_causa_morte"),
+    cidPrincipalAlta: text("cid_principal_alta"), // diagnóstico principal definido na alta (vai para a AIH)
+    observacaoAlta: text("observacao_alta"),
     status: text("status").notNull().default("INTERNADO"), // INTERNADO, ALTA
     ...auditoria,
   },

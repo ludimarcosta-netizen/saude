@@ -4,7 +4,7 @@ import { db } from "@/db/client";
 import { comoAtor, exigirSessao } from "@/server/auth";
 import { listarDia } from "@/server/agenda";
 import { pode } from "@/server/rbac";
-import { situacao } from "./actions";
+import { situacao, transferir } from "./actions";
 import { FormGerar, FormMarcar } from "./Formularios";
 
 const hora = (d: Date) => d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
@@ -51,6 +51,10 @@ export default async function Agenda({ searchParams }: { searchParams: Promise<{
                         <button name="acao" value="CHEGOU" className="text-ok hover:underline">Chegou</button>
                         <button name="acao" value="FALTOU" className="text-muted hover:underline">Faltante</button>
                         <button name="acao" value="DESMARCAR" className="text-bad hover:underline">Desmarcar</button></form>)}
+                    {escreve && a.a.status === "AGENDADO" && itens.some((x) => !x.agendamento && x.h.id !== h.id) && (
+                      <form action={transferir} className="flex items-center gap-2"><input type="hidden" name="id" value={a.a.id} />
+                        <select name="novoHorarioId" aria-label="Transferir para" className="rounded-lg bg-black/[.06] px-2 py-1">{itens.filter((x) => !x.agendamento && x.h.id !== h.id).map((x) => <option key={x.h.id} value={x.h.id}>{hora(x.h.inicio)} · {x.profissional}</option>)}</select>
+                        <button className="text-accent hover:underline">Transferir</button></form>)}
                     {escreve && a.a.status === "CHEGOU" && (
                       <form action={situacao} className="flex items-center gap-2"><input type="hidden" name="id" value={a.a.id} />
                         <button name="acao" value="FALTOU" className="text-muted hover:underline">Faltante</button>

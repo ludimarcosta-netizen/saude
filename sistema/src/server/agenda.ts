@@ -94,3 +94,23 @@ export async function mudarSituacao(db: Db, ator: Ator, id: string, acao: "CHEGO
     await tx.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "agendamento", entidadeId: id, acao: "ALTERACAO", antes: { status: x.a.status }, depois: novo });
   });
 }
+
+/** Transfere um agendamento ainda não atendido para outro horário livre da mesma unidade (transferência de agenda do SIGSS). Auditada. */
+export async function transferirAgendamento(db: Db, ator: Ator, id: string, novoHorarioId: string) {
+  exigir(ator.perfil, "agenda:escrever");
+  z.object({ id: z.uuid(), novoHorarioId: z.uuid() }).parse({ id, novoHorarioId });
+  return db.transaction(async (tx) => {
+    const [a] = await tx.select().from(agendamento).where(and(eq(agendamento.id, id), eq(agendamento.status, "AGENDADO")));
+    if (!a) throw new Error("Agendamento não encontrado ou já finalizado");
+    if (a.horarioId === novoHorarioId) throw new Error("O agendamento já está neste horário");
+    const [h] = await tx.select().from(agendaHorario).where(and(eq(agendaHorario.id, novoHorarioId), eq(agendaHorario.estabelecimentoId, ator.estabelecimentoId), isNull(agendaHorario.excluidoEm)));
+    if (!h) throw new Error("Horário inexistente");
+    if (h.inicio.getTime() < Date.now()) throw new Error("Horário no passado");
+    try {
+      await tx.update(agendamento).set({ horarioId: novoHorarioId, atualizadoEm: new Date() }).where(eq(agendamento.id, id));
+    } catch {
+      throw new Error("Horário já ocupado");
+    }
+    await tx.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "agendamento", entidadeId: id, acao: "ALTERACAO", antes: { horarioId: a.horarioId }, depois: { horarioId: novoHorarioId } });
+  });
+}

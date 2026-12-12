@@ -43,6 +43,17 @@ describe("agenda (PostgreSQL real)", () => {
     await m.ag.cancelarAgendamento(m.db, ator, a1.id);
     await expect(m.ag.agendar(m.db, ator, { horarioId: h, cidadaoId: c2 })).resolves.toBeTruthy();
   });
+  it("transfere o agendamento para outro horário livre e recusa ocupado ou igual", async () => {
+    const dia = (await m.ag.listarDia(m.db, ator, longe)).filter((x) => x.h.profissionalId === profId);
+    const livre = dia.find((x) => !x.agendamento)!.h.id;
+    const ocupado = dia.find((x) => x.agendamento)!;
+    await expect(m.ag.transferirAgendamento(m.db, ator, ocupado.agendamento!.a.id, ocupado.h.id)).rejects.toThrow(/já está/);
+    await m.ag.transferirAgendamento(m.db, ator, ocupado.agendamento!.a.id, livre);
+    const depois = (await m.ag.listarDia(m.db, ator, longe)).filter((x) => x.h.profissionalId === profId);
+    expect(depois.find((x) => x.h.id === livre)?.agendamento?.a.id).toBe(ocupado.agendamento!.a.id);
+    expect(depois.find((x) => x.h.id === ocupado.h.id)?.agendamento).toBeNull();
+    await m.ag.transferirAgendamento(m.db, ator, ocupado.agendamento!.a.id, ocupado.h.id); // devolve ao horário original (outros testes dependem dele)
+  });
   it("chegada com risco, faltante e desmarcar; filtro por profissional", async () => {
     const dia = (await m.ag.listarDia(m.db, ator, longe, profId));
     const livres = dia.filter((x) => !x.agendamento);

@@ -32,6 +32,11 @@ describe("pedido de distribuição entre unidades (PostgreSQL real)", () => {
     const lotes = await m.db.select().from(m.s.loteEstoque).where(and(eq(m.s.loteEstoque.estabelecimentoId, sol.estabelecimentoId), eq(m.s.loteEstoque.produtoId, prod)));
     expect(lotes.map((l) => `${l.lote}:${l.quantidade}`).sort()).toEqual(["A:5", "B:3"]); // lote que vence primeiro sai primeiro
     await expect(m.d.atenderPedido(m.db, forn, p.id)).rejects.toThrow(/já atendido/);
+    // guia de transferência: lista o que saiu por lote, para as duas unidades; terceiros não veem
+    const g = await m.d.guiaTransferenciaParaImpressao(m.db, forn, p.id);
+    expect(g.saidas.map((x) => `${x.lote}:${x.quantidade}`)).toEqual(["A:5", "B:3"]);
+    expect((await m.d.guiaTransferenciaParaImpressao(m.db, sol, p.id)).saidas).toHaveLength(2);
+    await expect(m.d.guiaTransferenciaParaImpressao(m.db, { ...forn, estabelecimentoId: "00000000-0000-4000-8000-000000000000" }, p.id)).rejects.toThrow(/não encontrado/);
   });
   it("atende parcialmente quando falta estoque e recusa quando não há nada", async () => {
     const p = await m.d.solicitarPedido(m.db, sol, { fornecedorId: forn.estabelecimentoId, itens: [{ produtoId: prod, quantidade: 50 }] });

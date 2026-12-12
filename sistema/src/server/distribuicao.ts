@@ -91,3 +91,18 @@ export async function pedidosDaUnidade(db: Db, ator: Ator) {
   const unidades = new Map((await db.select({ id: estabelecimento.id, nome: estabelecimento.nome }).from(estabelecimento)).map((e) => [e.id, e.nome]));
   return ps.map((p) => ({ p, solicitante: unidades.get(p.solicitanteId) ?? "?", fornecedor: unidades.get(p.fornecedorId) ?? "?", itens: itens.filter((x) => x.i.pedidoId === p.id) }));
 }
+
+/** Guia de transferência de estoque (o que saiu de fato, por lote) para impressão. Vale para a unidade que pediu ou a que atendeu. Auditada. */
+export async function guiaTransferenciaParaImpressao(db: Db, ator: Ator, pedidoId: string) {
+  exigir(ator.perfil, "estoque:ler");
+  z.uuid().parse(pedidoId);
+  const [p] = await db.select().from(pedidoDistribuicao).where(and(eq(pedidoDistribuicao.id, pedidoId), or(eq(pedidoDistribuicao.solicitanteId, ator.estabelecimentoId), eq(pedidoDistribuicao.fornecedorId, ator.estabelecimentoId))));
+  if (!p) throw new Error("Pedido não encontrado");
+  if (!["ATENDIDO", "ATENDIDO_PARCIAL"].includes(p.status)) throw new Error("O pedido ainda não foi atendido");
+  const saidas = await db.select({ produto: produto.nome, unidade: produto.unidade, lote: loteEstoque.lote, validade: loteEstoque.validade, quantidade: movimentacaoEstoque.quantidade })
+    .from(movimentacaoEstoque).innerJoin(loteEstoque, eq(loteEstoque.id, movimentacaoEstoque.loteId)).innerJoin(produto, eq(produto.id, loteEstoque.produtoId))
+    .where(and(eq(movimentacaoEstoque.tipo, "TRANSFERENCIA_SAIDA"), eq(movimentacaoEstoque.motivo, `Pedido de distribuição ${pedidoId}`))).orderBy(asc(produto.nome), asc(loteEstoque.validade));
+  const nomes = new Map((await db.select({ id: estabelecimento.id, nome: estabelecimento.nome, cnes: estabelecimento.cnes }).from(estabelecimento).where(inArray(estabelecimento.id, [p.solicitanteId, p.fornecedorId]))).map((e) => [e.id, e]));
+  await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "pedido_distribuicao", entidadeId: pedidoId, acao: "LEITURA", depois: { impresso: "guia_transferencia" } });
+  return { p, origem: nomes.get(p.fornecedorId)!, destino: nomes.get(p.solicitanteId)!, saidas };
+}

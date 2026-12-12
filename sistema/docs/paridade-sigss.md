@@ -593,8 +593,8 @@ Impressos gerados no SIGSS: o que mais sai é o que não pode faltar.
 | Relatório de Consulta(s) | 1.395 | feito: `/relatorios` (por profissional) |
 | Relatório de Estoque | 1.080 | parcial: tela `/estoque` (saldo e movimentações), sem impressão |
 | Relatório de Exames | 381 | feito: `/relatorios` |
-| Transferência de agendamentos | 218 | **falta** |
-| Guia de transferência de estoque | 157 | **falta** (saída por transferência entre unidades) |
+| Transferência de agendamentos | 218 | feito: botão Transferir na `/agenda` |
+| Guia de transferência de estoque | 157 | feito: `/imprimir/guia-transferencia/[pedido]` |
 | Medicamentos controlados + termos de abertura/encerramento | 62 | parcial: `/relatorios` lista as movimentações; termos **faltam** |
 | e-SUS, SI-PNI, SINAN, SIA | ~330 | exportações do sistema novo cobrem e-SUS; SI-PNI e SINAN **faltam** |
 

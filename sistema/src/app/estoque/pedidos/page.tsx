@@ -35,6 +35,7 @@ export default async function Pedidos() {
                     {escreve && p.status === "SOLICITADO" && (meu
                       ? <form action={atender}><input type="hidden" name="id" value={p.id} /><button className={btn}>Atender</button></form>
                       : <form action={cancelar}><input type="hidden" name="id" value={p.id} /><button className={btn}>Cancelar</button></form>)}
+                    {p.status.startsWith("ATENDIDO") && <a href={`/imprimir/guia-transferencia/${p.id}`} target="_blank" className="text-[13px] text-accent">Imprimir guia</a>}
                   </div>
                   {itens.map(({ i, nome }) => <p key={i.id}>{nome} — pedido {i.quantidadeSolicitada}{p.status.startsWith("ATENDIDO") ? `, atendido ${i.quantidadeAtendida}` : ""}</p>)}
                   {p.observacao && <p className="text-muted">{p.observacao}</p>}

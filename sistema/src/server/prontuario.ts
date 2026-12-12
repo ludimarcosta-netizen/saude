@@ -17,6 +17,8 @@ export const soapSchema = z.object({
   encaminhamentosOdonto: codigos(10), vigilanciaBucal: codigos(6),
   procedimento: z.preprocess((v) => (typeof v === "string" && v.trim() === "" ? undefined : v), z.string().trim().regex(/^\d{10}$/, "Procedimento SIGTAP deve ter 10 dígitos").optional()),
   // Outros procedimentos feitos no mesmo atendimento (separados por vírgula/espaço); cada um vira uma linha de produção.
+  gestante: z.preprocess((v) => v === "on" || v === "true" || v === true, z.boolean()).default(false),
+  necessidadesEspeciais: z.preprocess((v) => v === "on" || v === "true" || v === true, z.boolean()).default(false),
   condutaEsus: z.preprocess((v) => (v === "" || v === null ? undefined : v), z.coerce.number().int().min(1).max(5).optional()),
   procedimentosAdicionais: z.preprocess((v) => (typeof v === "string" ? v.split(/[\s,;]+/).filter(Boolean) : v), z.array(z.string().trim().regex(/^\d{10}$/, "Procedimento SIGTAP adicional deve ter 10 dígitos")).max(20).optional()),
   cid10: z.preprocess((v) => (typeof v === "string" && v.trim() === "" ? undefined : v), z.string().trim().toUpperCase().regex(/^[A-Z]\d{2}(\.?\d{1,2})?$/, "CID-10 inválido").optional()),

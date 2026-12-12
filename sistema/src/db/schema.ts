@@ -168,6 +168,8 @@ export const atendimento = pgTable(
     condutaEsus: integer("conduta_esus"), // conduta do atendimento individual no e-SUS (1 a 5); sem ela o atendimento não entra no lote
     procedimentosAdicionais: text("procedimentos_adicionais").array(), // outros procedimentos SIGTAP do mesmo atendimento (cada um vira produção)
     // Atendimento odontológico (LEDI): códigos do domínio e-SUS, exigidos pelo PEC na ficha odontológica.
+    gestante: boolean("gestante").notNull().default(false), // atendimento odontológico (e-SUS)
+    necessidadesEspeciais: boolean("necessidades_especiais").notNull().default(false),
     encaminhamentosOdonto: integer("encaminhamentos_odonto").array(),
     vigilanciaBucal: integer("vigilancia_bucal").array(),
     status: text("status").notNull().default("RASCUNHO"), // RASCUNHO, FINALIZADO

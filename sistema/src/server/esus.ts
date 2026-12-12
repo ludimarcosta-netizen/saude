@@ -93,7 +93,7 @@ export async function gerarLoteAtendimentoIndividual(db: Db, ator: Ator, p: { de
     if (odonto) {
       const go = gruposOdonto.get(`${u.id}|${dia}`) ?? { u, itens: [] };
       go.itens.push({
-        ...identificacao, ...(usaCpf ? {} : { cnsCidadao: c.cns! }), numProntuario: c.id.slice(0, 8), dtNascimento: Date.parse(`${c.nascimento}T12:00:00Z`), gestante: false, necessidadesEspeciais: false,
+        ...identificacao, ...(usaCpf ? {} : { cnsCidadao: c.cns! }), numProntuario: c.id.slice(0, 8), dtNascimento: Date.parse(`${c.nascimento}T12:00:00Z`), gestante: a.gestante, necessidadesEspeciais: a.necessidadesEspeciais,
         localAtendimento: 1, tipoAtendimento: a.agendamentoId ? 2 : 5, tiposConsultaOdonto: [TIPO_CONSULTA_ODONTO_PADRAO], tiposEncamOdonto: encam, tiposVigilanciaSaudeBucal: vigil, procedimentosRealizados: a.procedimento ? [{ coMsProcedimento: a.procedimento, quantidade: 1 }] : undefined,
         sexo: SEXO[c.sexo] ?? 4, turno: turno(a.criadoEm), dataHoraInicialAtendimento: ini, dataHoraFinalAtendimento: fim, problemasCondicoes: problemas,
       });

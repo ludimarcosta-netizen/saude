@@ -97,6 +97,7 @@ export function FormAtendimento({ cidadaoId }: { cidadaoId: string }) {
         <fieldset className="mt-3 grid gap-1"><legend className="text-[13px] text-black/60">Vigilância em saúde bucal</legend>
           {VIGILANCIA_BUCAL.map(([c, n]) => <label key={c} className="flex items-center gap-2 text-[15px]"><input type="checkbox" name="vigilanciaBucal" value={c} />{n}</label>)}
         </fieldset>
+        <div className="mt-3 flex gap-6 text-[15px]"><label className="flex items-center gap-2"><input type="checkbox" name="gestante" />Paciente gestante</label><label className="flex items-center gap-2"><input type="checkbox" name="necessidadesEspeciais" />Necessidades especiais</label></div>
         <label className={`${rotulo} mt-3`}>Encaminhamento odontológico (código e-SUS, 1–10)<input name="encaminhamentosOdonto" inputMode="numeric" className={`${campo} sm:w-40`} placeholder="Ex.: 2" /></label>
       </details>
       <Msg e={e} />

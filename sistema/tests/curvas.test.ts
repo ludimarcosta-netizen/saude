@@ -41,6 +41,8 @@ describe("curvas de crescimento da OMS (PostgreSQL real)", () => {
     expect(p.pontos).toHaveLength(1);
     expect(p.pontos[0].mes).toBeGreaterThan(11); expect(p.pontos[0].mes).toBeLessThan(13);
     expect(Math.abs(p.pontos[0].z)).toBeLessThan(1); // 9,6 kg aos 12 meses é próximo da mediana masculina (9,6)
+    await m.t.registrarTriagem(m.db, ator, { cidadaoId: menino, pesoKg: "9,6" } as never); // mesma aferição gravada duas vezes no mesmo dia
+    expect((await m.c.curvaCrescimento(m.db, ator, menino, "peso")).pontos).toHaveLength(1);
     expect((await m.c.curvaCrescimento(m.db, ator, menino, "estatura")).pontos).toHaveLength(0);
     await m.t.registrarTriagem(m.db, ator, { cidadaoId: menino, alturaCm: "75" } as never);
     expect((await m.c.curvaCrescimento(m.db, ator, menino, "imc")).pontos).toHaveLength(0); // IMC precisa de peso e altura na mesma medida

@@ -35,11 +35,15 @@ export async function curvaCrescimento(db: Db, ator: Ator, cidadaoId: string, ti
   const ref = referencia(d.tipo, c.sexo);
   const maxMes = ref[ref.length - 1][0];
   const linhas = await db.select({ em: triagem.medidaEm, peso: triagem.pesoKg, altura: triagem.alturaCm }).from(triagem).where(and(eq(triagem.cidadaoId, d.id), isNull(triagem.excluidoEm))).orderBy(asc(triagem.medidaEm));
+  const vistos = new Set<string>(); // o SIGSS grava a mesma aferição na triagem e na antropometria: no gráfico vale uma por dia e valor
   const pontos = linhas.flatMap((l) => {
     const peso = l.peso ? Number(l.peso) : null, altura = l.altura ? Number(l.altura) : null;
     const valor = d.tipo === "peso" ? peso : d.tipo === "estatura" ? altura : peso && altura ? peso / Math.pow(altura / 100, 2) : null;
     const mes = idadeEmMeses(c.nascimento, l.em);
     if (valor == null || !(valor > 0) || mes < 0 || mes > maxMes) return [];
+    const chave = `${l.em.toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" })}|${valor.toFixed(2)}`;
+    if (vistos.has(chave)) return [];
+    vistos.add(chave);
     const r = ref[Math.min(ref.length - 1, Math.round(mes))];
     const zs = escoreZ(valor, r[1], r[2], r[3]);
     return [{ mes: Math.round(mes * 10) / 10, valor: Math.round(valor * 100) / 100, z: Math.round(zs * 100) / 100, classe: classeZ(zs), em: l.em }];

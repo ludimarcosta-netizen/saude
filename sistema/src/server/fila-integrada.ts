@@ -6,6 +6,7 @@ import type { Ator } from "./cidadao";
 import { exigir } from "./rbac";
 
 export const ORDEM_RISCO = ["EMERGENCIA", "MUITO_URGENTE", "URGENTE", "POUCO_URGENTE", "NORMAL"] as const;
+export type Etapa = "CONSULTA" | "TRIAGEM";
 export type Situacao = "AGUARDANDO" | "EM_ATENDIMENTO" | "ATENDIDO";
 
 /**
@@ -80,15 +81,15 @@ export async function chamarPaciente(db: Db, ator: Ator, cidadaoId: string, loca
 }
 
 /** Último local usado pelo profissional (o SIGSS reaproveita o local da chamada anterior) e as últimas chamadas da unidade para o painel, só com nome público. */
-export async function ultimoLocal(db: Db, ator: Ator) {
+export async function ultimoLocal(db: Db, ator: Ator, etapa: Etapa = "CONSULTA") {
   exigir(ator.perfil, "fila:chamar");
-  const [x] = await db.select({ local: chamadaAtendimento.local }).from(chamadaAtendimento).where(eq(chamadaAtendimento.chamadoPorId, ator.usuarioId)).orderBy(desc(chamadaAtendimento.chamadoEm)).limit(1);
+  const [x] = await db.select({ local: chamadaAtendimento.local }).from(chamadaAtendimento).where(and(eq(chamadaAtendimento.chamadoPorId, ator.usuarioId), eq(chamadaAtendimento.etapa, etapa))).orderBy(desc(chamadaAtendimento.chamadoEm)).limit(1);
   return x?.local ?? "";
 }
-export async function chamadasRecentes(db: Db, ator: Ator, limite = 4) {
+export async function chamadasRecentes(db: Db, ator: Ator, limite = 4, etapa: Etapa = "CONSULTA") {
   exigir(ator.perfil, "fila:ver");
   const ini = new Date(`${new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10)}T00:00:00-03:00`);
   const l = await db.select({ nome: cidadao.nome, local: chamadaAtendimento.local, em: chamadaAtendimento.chamadoEm }).from(chamadaAtendimento).innerJoin(cidadao, eq(cidadao.id, chamadaAtendimento.cidadaoId))
-    .where(and(eq(chamadaAtendimento.estabelecimentoId, ator.estabelecimentoId), gte(chamadaAtendimento.chamadoEm, ini))).orderBy(desc(chamadaAtendimento.chamadoEm)).limit(limite);
+    .where(and(eq(chamadaAtendimento.estabelecimentoId, ator.estabelecimentoId), gte(chamadaAtendimento.chamadoEm, ini), eq(chamadaAtendimento.etapa, etapa))).orderBy(desc(chamadaAtendimento.chamadoEm)).limit(limite);
   return l.map((x) => ({ nome: nomePublico(x.nome), local: x.local, em: x.em }));
 }

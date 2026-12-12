@@ -704,3 +704,6 @@ Botão "Imprimir" na Lista de Espera abre `/imprimir/lista-espera` com os mesmos
 
 ### Triagem: relatório por período
 `/triagem/relatorio` (link "Relatório" em Acolhimento/Triagem): por dia, chegadas, triados, aguardando, faltantes e saídas; espera média e maior da chegada até a primeira triagem; classificação de risco dos triados. Máximo de 92 dias. Só contagens, sem nome de paciente.
+
+### Triagem: chamar e painel
+Botão "Chamar" (local/sala preenchido com o da última chamada) para quem aguarda triagem; `/painel-triagem` (TV, atualiza a cada 5 s, nome e inicial do sobrenome). `chamada_atendimento` ganhou `etapa` (0059): CONSULTA (painel `/painel`) e TRIAGEM ficam separados. Exige `fila:chamar` para chamar e `fila:ver` para o painel.

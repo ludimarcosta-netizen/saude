@@ -1108,6 +1108,7 @@ export const chamadaAtendimento = pgTable("chamada_atendimento", {
   estabelecimentoId: uuid("estabelecimento_id").notNull().references(() => estabelecimento.id),
   chamadoPorId: uuid("chamado_por_id").notNull().references(() => usuario.id),
   local: text("local").notNull(),
+  etapa: text("etapa").notNull().default("CONSULTA"), // CONSULTA (Consulta Integrada) ou TRIAGEM (Acolhimento/Triagem)
   chamadoEm: timestamp("chamado_em", { withTimezone: true }).defaultNow().notNull(),
 }, (t) => [index("chamada_atendimento_unidade").on(t.estabelecimentoId, t.chamadoEm)]);
 

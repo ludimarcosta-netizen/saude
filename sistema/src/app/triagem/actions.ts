@@ -3,7 +3,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/db/client";
 import { comoAtor, exigirSessao } from "@/server/auth";
 import { buscarCidadaos } from "@/server/cidadao";
-import { marcarFaltante, registrarChegada, registrarSaida } from "@/server/chegada-triagem";
+import { chamarParaTriagem, marcarFaltante, registrarChegada, registrarSaida } from "@/server/chegada-triagem";
 import type { Estado } from "../pacientes/actions";
 
 export async function chegada(_: Estado, fd: FormData): Promise<Estado> {
@@ -26,4 +26,16 @@ export async function acao(fd: FormData): Promise<void> {
   if (fd.get("acao") === "faltante") await marcarFaltante(db, comoAtor(s), id);
   else if (fd.get("acao") === "saida") await registrarSaida(db, comoAtor(s), id);
   revalidatePath("/triagem");
+}
+
+export async function chamarTriagem(_: Estado, fd: FormData): Promise<Estado> {
+  const s = await exigirSessao();
+  try {
+    await chamarParaTriagem(db, comoAtor(s), String(fd.get("id") ?? ""), String(fd.get("local") ?? ""));
+    revalidatePath("/triagem");
+    return { ok: "Chamado." };
+  } catch (e) {
+    if (e && typeof e === "object" && "issues" in e) return { erro: (e as { issues: { message: string }[] }).issues.map((i) => i.message).join("; ") };
+    return { erro: e instanceof Error ? e.message : "Erro inesperado" };
+  }
 }

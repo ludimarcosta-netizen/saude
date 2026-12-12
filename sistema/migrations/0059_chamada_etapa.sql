@@ -1,0 +1,1 @@
+ALTER TABLE "chamada_atendimento" ADD COLUMN "etapa" text DEFAULT 'CONSULTA' NOT NULL;

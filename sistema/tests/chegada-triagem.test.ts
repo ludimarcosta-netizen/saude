@@ -65,4 +65,20 @@ describe("chegada para triagem (PostgreSQL real)", () => {
     await expect(m.c.relatorioTriagem(m.db, ator, dia, "2999-01-01")).rejects.toThrow(/92 dias/);
     await expect(m.c.relatorioTriagem(m.db, ator, "2020-02-02", "2020-02-01")).rejects.toThrow(/inválido/);
   });
+  it("chama para a triagem só quem aguarda, separa do painel da consulta e abrevia o nome", async () => {
+    const f = await import("@/server/fila-integrada");
+    const novo = (await m.cid.criarCidadao(m.db, ator, { nome: `Chamado Triagem ${suf}`, nascimento: "1992-02-02", sexo: "M", cns: cns("89830" + "55" + suf) })).id;
+    const ch = await m.c.registrarChegada(m.db, ator, { cidadaoId: novo });
+    await expect(m.c.chamarParaTriagem(m.db, ator, ch.id, "  ")).rejects.toThrow(/local/i);
+    await m.c.chamarParaTriagem(m.db, ator, ch.id, "Sala 2");
+    const tri = await f.chamadasRecentes(m.db, ator, 5, "TRIAGEM");
+    expect(tri[0]).toMatchObject({ local: "Sala 2" });
+    expect(tri[0].nome).toBe(`Chamado ${suf[0]}.`); // nome público: primeiro nome + inicial do último
+    expect((await f.chamadasRecentes(m.db, ator, 50, "CONSULTA")).some((x) => x.local === "Sala 2")).toBe(false);
+    expect(await f.ultimoLocal(m.db, ator, "TRIAGEM")).toBe("Sala 2");
+    await m.t.registrarTriagem(m.db, ator, { cidadaoId: novo, risco: "NORMAL", pesoKg: "70" } as never);
+    await expect(m.c.chamarParaTriagem(m.db, ator, ch.id, "Sala 2")).rejects.toThrow(/já foi triado/);
+    await expect(m.c.chamarParaTriagem(m.db, { ...ator, perfil: "FATURAMENTO" }, ch.id, "Sala 2")).rejects.toThrow(/negado/);
+    await expect(m.c.chamarParaTriagem(m.db, ator, crypto.randomUUID(), "Sala 2")).rejects.toThrow(/não encontrada/);
+  });
 });

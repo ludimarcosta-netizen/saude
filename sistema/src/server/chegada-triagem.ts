@@ -1,7 +1,7 @@
 import { and, asc, eq, gte, isNull, lt } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
-import { auditLog, cidadao, chegadaTriagem, triagem } from "@/db/schema";
+import { auditLog, chamadaAtendimento, cidadao, chegadaTriagem, triagem } from "@/db/schema";
 import type { Ator } from "./cidadao";
 import { exigir } from "./rbac";
 
@@ -91,4 +91,20 @@ export async function relatorioTriagem(db: Db, ator: Ator, de: string, ate: stri
     esperaMediaMin: todas.length ? Math.round(todas.reduce((a, b) => a + b, 0) / todas.length) : null, esperaMaxMin: todas.length ? Math.max(...todas) : null };
   await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "chegada_triagem", entidadeId: ator.estabelecimentoId, acao: "LEITURA", depois: { relatorio: [de, ate] } });
   return { dias: lista, total, riscos };
+}
+
+/** Chama para a triagem (SIGSS: Painel de Chamado Triagem): só quem registrou chegada hoje na unidade e ainda aguarda triagem. Aparece em /painel-triagem com nome público. */
+export async function chamarParaTriagem(db: Db, ator: Ator, chegadaId: string, local: string) {
+  exigir(ator.perfil, "fila:chamar");
+  const d = z.object({ id: z.uuid(), local: z.string().trim().min(1, "Informe o local de triagem").max(60) }).parse({ id: chegadaId, local });
+  const [c] = await db.select().from(chegadaTriagem).where(and(eq(chegadaTriagem.id, d.id), eq(chegadaTriagem.estabelecimentoId, ator.estabelecimentoId), isNull(chegadaTriagem.excluidoEm)));
+  if (!c) throw new Error("Chegada não encontrada");
+  const dia = diaBr(c.chegouEm);
+  if (dia !== diaBr(new Date())) throw new Error("A chegada não é de hoje");
+  if (c.faltante || c.saiuEm) throw new Error("Paciente já está encerrado na triagem");
+  const jaTriado = await db.select({ id: triagem.id }).from(triagem).where(and(eq(triagem.cidadaoId, c.cidadaoId), eq(triagem.estabelecimentoId, ator.estabelecimentoId), gte(triagem.medidaEm, c.chegouEm), isNull(triagem.excluidoEm))).limit(1);
+  if (jaTriado.length) throw new Error("Paciente já foi triado");
+  const [x] = await db.insert(chamadaAtendimento).values({ cidadaoId: c.cidadaoId, estabelecimentoId: ator.estabelecimentoId, chamadoPorId: ator.usuarioId, local: d.local, etapa: "TRIAGEM" }).returning();
+  await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "chamada_atendimento", entidadeId: x.id, acao: "INCLUSAO", depois: { etapa: "TRIAGEM", local: d.local } });
+  return x;
 }

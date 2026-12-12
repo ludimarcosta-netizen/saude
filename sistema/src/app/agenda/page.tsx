@@ -1,69 +1,75 @@
 import Link from "next/link";
-import { Card, Shell } from "@/components/Shell";
+import { eq } from "drizzle-orm";
+import { Shell } from "@/components/Shell";
 import { db } from "@/db/client";
+import { estabelecimento } from "@/db/schema";
 import { comoAtor, exigirSessao } from "@/server/auth";
 import { listarDia } from "@/server/agenda";
 import { pode } from "@/server/rbac";
 import { situacao, transferir } from "./actions";
 import { FormGerar, FormMarcar } from "./Formularios";
+import { GradeAgenda, type LinhaAgenda } from "./GradeAgenda";
 
 const hora = (d: Date) => d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
 const hoje = () => new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10);
-const somar = (dia: string, n: number) => new Date(new Date(`${dia}T12:00:00Z`).getTime() + n * 86400000).toISOString().slice(0, 10);
+const HH = /^\d{2}:\d{2}$/;
+const LISTAR: Record<string, string> = { TODOS: "Todo Agendamento", AGENDADO: "Aguardando chegada", CHEGOU: "Chegou", CONSULTADO: "Consultado", FALTOU: "Faltante" };
+const entrada = "border border-[#8aa3bb] bg-white px-1 py-0.5 text-[12px]";
+const RISCOS: [string, string, string][] = [["EMERGENCIA", "EMERGÊNCIA", "#d00000"], ["MUITO_URGENTE", "MUITO URGENTE", "#f59e0b"], ["URGENTE", "URGENTE", "#c9a800"], ["POUCO_URGENTE", "POUCO URGENTE", "#2f9e44"], ["NORMAL", "NORMAL", "#3b6fd4"]];
 
-export default async function Agenda({ searchParams }: { searchParams: Promise<{ dia?: string; prof?: string }> }) {
+/** Agenda de Atendimento de Consulta, na disposição do SIGSS: filtros, contadores de risco, grade e botões à direita. */
+export default async function Agenda({ searchParams }: { searchParams: Promise<{ dia?: string; prof?: string; de?: string; ate?: string; listar?: string }> }) {
   const s = await exigirSessao();
-  const q = (await searchParams).dia;
-  const dia = q && /^\d{4}-\d{2}-\d{2}$/.test(q) ? q : hoje();
-  const prof = (await searchParams).prof;
+  const sp = await searchParams;
+  const dia = sp.dia && /^\d{4}-\d{2}-\d{2}$/.test(sp.dia) ? sp.dia : hoje();
+  const de = sp.de && HH.test(sp.de) ? sp.de : "00:00", ate = sp.ate && HH.test(sp.ate) ? sp.ate : "23:59", listar = sp.listar && LISTAR[sp.listar] ? sp.listar : "TODOS";
+  const [unidade] = await db.select({ nome: estabelecimento.nome, cnes: estabelecimento.cnes }).from(estabelecimento).where(eq(estabelecimento.id, s.estabelecimentoId));
   const todos = await listarDia(db, comoAtor(s), dia);
   const profissionais = [...new Map(todos.map((x) => [x.h.profissionalId, x.profissional])).entries()];
-  const itens = prof ? todos.filter((x) => x.h.profissionalId === prof) : todos;
-  const contagem = (r: string) => itens.filter((x) => x.agendamento?.a.risco === r && x.agendamento.a.status === "CHEGOU").length;
+  const prof = sp.prof && profissionais.some(([id]) => id === sp.prof) ? sp.prof : "";
+  const noFiltro = todos.filter((x) => (!prof || x.h.profissionalId === prof) && hora(x.h.inicio) >= de && hora(x.h.inicio) <= ate);
+  const marcados = noFiltro.filter((x) => x.agendamento && (listar === "TODOS" || x.agendamento.a.status === listar));
+  const livres = noFiltro.filter((x) => !x.agendamento);
+  const contagem = (r: string) => noFiltro.filter((x) => x.agendamento?.a.risco === r && x.agendamento.a.status === "CHEGOU").length;
+  const linhas: LinhaAgenda[] = marcados.map((x) => ({ id: x.agendamento!.a.id, cidadaoId: x.agendamento!.a.cidadaoId, hora: hora(x.h.inicio), nome: x.agendamento!.nome, profissional: x.profissional, status: x.agendamento!.a.status, risco: x.agendamento!.a.risco, preparado: x.agendamento!.preparado }));
   const escreve = pode(s.perfil, "agenda:escrever");
   return (
-    <Shell titulo="Agenda">
-      <div className="mb-4 flex items-center gap-2 text-[14px]">
-        <Link className="rounded-full bg-black/5 px-3 py-1.5" href={`/agenda?dia=${somar(dia, -1)}`}>←</Link>
-        <b className="px-2 text-[17px]">{dia.split("-").reverse().join("/")}</b>
-        <Link className="rounded-full bg-black/5 px-3 py-1.5" href={`/agenda?dia=${somar(dia, 1)}`}>→</Link>
-        <Link className="ml-2 text-accent" href="/agenda">Hoje</Link>
-        {profissionais.length > 1 && <span className="ml-4 flex flex-wrap gap-1">{[["", "Todos"] as const, ...profissionais].map(([id, nome]) => <Link key={id} href={`/agenda?dia=${dia}${id ? `&prof=${id}` : ""}`} className={`rounded-full px-3 py-1.5 ${(prof ?? "") === id ? "bg-accent text-white" : "bg-black/5"}`}>{nome}</Link>)}</span>}
+    <Shell titulo="Agenda De Atendimento De Consulta">
+      <div className="janela">
+        <div className="flex gap-1 border-b border-[#9fb6cc] bg-gradient-to-b from-[#dbe8f5] to-[#bfd3e6] px-2 pt-1.5 text-[12px]">
+          <span className="border border-b-0 border-[#9fb6cc] bg-white px-3 py-1 font-semibold text-[#2f5b87]">Consulta</span>
+          <span className="cursor-not-allowed px-3 py-1 text-[#7c8b99]" title="Marque um paciente na grade e use o botão Atendimento">Atendimento</span>
+        </div>
+        <form className="grid gap-x-3 gap-y-2 p-3 text-[12px] sm:grid-cols-[1.3fr_auto_auto_1fr_auto]" aria-label="Filtros da agenda">
+          <label>Unidade *<select className={`${entrada} mt-0.5 block w-full`} disabled><option>{unidade ? `${unidade.cnes} — ${unidade.nome}` : ""}</option></select></label>
+          <label>Data *<input type="date" name="dia" defaultValue={dia} className={`${entrada} mt-0.5 block`} /></label>
+          <label>Período<span className="mt-0.5 flex items-center gap-1"><input type="time" name="de" defaultValue={de} className={entrada} /><input type="time" name="ate" defaultValue={ate} className={entrada} /></span></label>
+          <label>Listar<select name="listar" defaultValue={listar} className={`${entrada} mt-0.5 block w-full`}>{Object.entries(LISTAR).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+          <span />
+          <label className="sm:col-span-2">Profissional *<select name="prof" defaultValue={prof} className={`${entrada} mt-0.5 block w-full`}><option value="">...</option>{profissionais.map(([id, nome]) => <option key={id} value={id}>{nome}</option>)}</select></label>
+          <span className="sm:col-span-2" />
+          <button className="self-end border border-[#2f5b87] bg-gradient-to-b from-[#5a8fc2] to-[#3f74a8] px-4 py-1 text-[12px] text-white">Buscar</button>
+        </form>
+        <div className="flex flex-wrap items-center gap-4 border-t border-hairline px-3 py-1.5 text-[12px] font-bold" aria-label="Aguardando por risco">
+          {RISCOS.map(([k, nome, cor]) => <span key={k} style={{ color: cor }}>{nome}({contagem(k)})</span>)}
+          <span className="ml-auto flex items-center gap-2 font-normal text-[12px]"><Link className="text-accent" href={`/agenda?dia=${new Date(new Date(`${dia}T12:00:00Z`).getTime() - 86400000).toISOString().slice(0, 10)}`}>◀ dia anterior</Link><Link className="text-accent" href="/agenda">Hoje</Link><Link className="text-accent" href={`/agenda?dia=${new Date(new Date(`${dia}T12:00:00Z`).getTime() + 86400000).toISOString().slice(0, 10)}`}>próximo dia ▶</Link></span>
+        </div>
+        <div className="p-3"><GradeAgenda linhas={linhas} podeEscrever={escreve} situacao={situacao} /></div>
       </div>
-      {escreve && <Card className="mb-6"><h2 className="mb-3 text-[17px] font-semibold">Gerar horários (meus)</h2><FormGerar dia={dia} /></Card>}
-      <div className="mb-3 flex flex-wrap gap-3 text-[13px]" aria-label="Aguardando por risco">
-        {([["EMERGENCIA", "Emergência", "text-bad"], ["MUITO_URGENTE", "Muito urgente", "text-orange-600"], ["URGENTE", "Urgente", "text-yellow-600"], ["POUCO_URGENTE", "Pouco urgente", "text-ok"], ["NORMAL", "Normal", "text-accent"]] as const).map(([r, n, c]) => <span key={r} className={`font-medium ${c}`}>{n} ({contagem(r)})</span>)}
-      </div>
-      <Card>
-        {itens.length === 0 ? <p className="py-8 text-center text-muted">Nenhum horário neste dia.</p> : (
-          <ul className="divide-y divide-hairline">
-            {itens.map(({ h, profissional, agendamento: a }) => (
-              <li key={h.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
-                <div><span className="text-[17px] font-medium tabular-nums">{hora(h.inicio)}</span>
-                  <span className="ml-3 text-[14px] text-muted">{profissional} · {h.duracaoMin} min</span></div>
-                {a ? (
-                  <div className="flex flex-wrap items-center gap-3 text-[14px]">
-                    <Link href={`/pacientes/${a.a.cidadaoId}`} className="font-medium text-accent hover:underline">{a.nome}</Link>
-                    <span className="text-muted">({a.a.status === "CHEGOU" ? `chegou${a.a.risco ? ` · ${a.a.risco.replaceAll("_", " ").toLowerCase()}` : ""}` : a.a.status.toLowerCase()})</span>
-                    {escreve && a.a.status === "AGENDADO" && (
-                      <form action={situacao} className="flex items-center gap-2"><input type="hidden" name="id" value={a.a.id} />
-                        <select name="risco" defaultValue="NORMAL" aria-label="Risco" className="rounded-lg bg-black/[.06] px-2 py-1"><option value="EMERGENCIA">Emergência</option><option value="MUITO_URGENTE">Muito urgente</option><option value="URGENTE">Urgente</option><option value="POUCO_URGENTE">Pouco urgente</option><option value="NORMAL">Normal</option></select>
-                        <button name="acao" value="CHEGOU" className="text-ok hover:underline">Chegou</button>
-                        <button name="acao" value="FALTOU" className="text-muted hover:underline">Faltante</button>
-                        <button name="acao" value="DESMARCAR" className="text-bad hover:underline">Desmarcar</button></form>)}
-                    {escreve && a.a.status === "AGENDADO" && itens.some((x) => !x.agendamento && x.h.id !== h.id) && (
-                      <form action={transferir} className="flex items-center gap-2"><input type="hidden" name="id" value={a.a.id} />
-                        <select name="novoHorarioId" aria-label="Transferir para" className="rounded-lg bg-black/[.06] px-2 py-1">{itens.filter((x) => !x.agendamento && x.h.id !== h.id).map((x) => <option key={x.h.id} value={x.h.id}>{hora(x.h.inicio)} · {x.profissional}</option>)}</select>
-                        <button className="text-accent hover:underline">Transferir</button></form>)}
-                    {escreve && a.a.status === "CHEGOU" && (
-                      <form action={situacao} className="flex items-center gap-2"><input type="hidden" name="id" value={a.a.id} />
-                        <button name="acao" value="FALTOU" className="text-muted hover:underline">Faltante</button>
-                        <button name="acao" value="DESMARCAR" className="text-bad hover:underline">Desmarcar</button></form>)}
-                  </div>
-                ) : escreve ? <FormMarcar horarioId={h.id} /> : <span className="text-[14px] text-ok">Livre</span>}
-              </li>))}
-          </ul>)}
-      </Card>
+      {escreve && (
+        <details className="janela mt-3">
+          <summary className="janela-titulo cursor-pointer">Marcar consulta nos horários livres ({livres.length}) · transferir · gerar horários</summary>
+          <div className="space-y-3 p-3 text-[13px]">
+            <FormGerar dia={dia} />
+            <ul className="divide-y divide-hairline">{livres.map(({ h, profissional }) => (
+              <li key={h.id} className="flex flex-wrap items-center justify-between gap-2 py-1.5"><span><b className="tabular-nums">{hora(h.inicio)}</b> <span className="text-muted">{profissional} · {h.duracaoMin} min</span></span><FormMarcar horarioId={h.id} /></li>))}</ul>
+            {marcados.some((x) => x.agendamento?.a.status === "AGENDADO") && livres.length > 0 && (
+              <div><p className="mb-1 font-semibold">Transferir agendamento para outro horário</p>
+                <ul className="space-y-1">{marcados.filter((x) => x.agendamento?.a.status === "AGENDADO").map((x) => (
+                  <li key={x.agendamento!.a.id}><form action={transferir} className="flex flex-wrap items-center gap-2"><input type="hidden" name="id" value={x.agendamento!.a.id} /><span>{hora(x.h.inicio)} {x.agendamento!.nome}</span>
+                    <select name="novoHorarioId" aria-label="Transferir para" className={entrada}>{livres.map((l) => <option key={l.h.id} value={l.h.id}>{hora(l.h.inicio)} · {l.profissional}</option>)}</select><button className="text-accent">Transferir</button></form></li>))}</ul></div>)}
+          </div>
+        </details>)}
     </Shell>
   );
 }

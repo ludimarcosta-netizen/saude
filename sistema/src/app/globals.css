@@ -1,20 +1,26 @@
 @import "tailwindcss";
 
 @theme inline {
-  --color-canvas: #f5f5f7;
+  --color-canvas: #eeeeee;
   --color-card: #ffffff;
-  --color-ink: #1d1d1f;
-  --color-muted: #6e6e73;
-  --color-hairline: #e5e5ea;
-  --color-accent: #0071e3;
+  --color-ink: #1f1f1f;
+  --color-muted: #5f6b76;
+  --color-hairline: #c3d1de;
+  --color-accent: #3f74a8;
   --color-ok: #30a14e;
   --color-warn: #ff9f0a;
   --color-bad: #ff3b30;
-  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", system-ui, sans-serif;
-  --radius-card: 20px;
+  --font-sans: Tahoma, Verdana, "Segoe UI", Arial, sans-serif;
+  --radius-card: 3px;
 }
 
 body { background: var(--color-canvas); color: var(--color-ink); font-family: var(--font-sans);
-  letter-spacing: -0.011em; -webkit-font-smoothing: antialiased; }
+  font-size: 13px; }
 :focus-visible { outline: 3px solid color-mix(in srgb, var(--color-accent) 45%, transparent); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* Aparência do SIGSS: cantos retos, botões azuis sóbrios, janelas com barra de título azul. */
+.rounded-full, .rounded-xl, .rounded-2xl, .rounded-lg { border-radius: 3px; }
+button.bg-accent, a.bg-accent { background: linear-gradient(#5a8fc2, #3f74a8); border: 1px solid #2f5b87; box-shadow: none; }
+.janela { border: 1px solid #9fb6cc; background: #fff; }
+.janela-titulo { background: linear-gradient(#5d90c0, #3f74a8); color: #fff; font-weight: 700; font-size: 12px; padding: 3px 8px; }

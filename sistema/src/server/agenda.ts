@@ -1,7 +1,7 @@
 import { and, asc, eq, gte, inArray, isNull, lt } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
-import { agendaHorario, agendamento, auditLog, cidadao, usuario } from "@/db/schema";
+import { agendaHorario, agendamento, auditLog, cidadao, triagem, usuario } from "@/db/schema";
 import type { Ator } from "./cidadao";
 import { exigir } from "./rbac";
 
@@ -44,7 +44,9 @@ export async function listarDia(db: Db, ator: Ator, dia: string, profissionalId?
     ? await db.select({ a: agendamento, nome: cidadao.nome }).from(agendamento).innerJoin(cidadao, eq(cidadao.id, agendamento.cidadaoId))
         .where(and(inArray(agendamento.horarioId, ids), inArray(agendamento.status, ["AGENDADO", "CHEGOU", "CONSULTADO", "FALTOU"])))
     : [];
-  const porHorario = new Map(ags.map((x) => [x.a.horarioId, x]));
+  // "Preparado" no SIGSS = o paciente já passou pela triagem/preparo de enfermagem no dia
+  const preparados = ags.length ? new Set((await db.select({ c: triagem.cidadaoId }).from(triagem).where(and(inArray(triagem.cidadaoId, ags.map((x) => x.a.cidadaoId)), eq(triagem.estabelecimentoId, ator.estabelecimentoId), gte(triagem.medidaEm, ini), lt(triagem.medidaEm, fim), isNull(triagem.excluidoEm)))).map((x) => x.c)) : new Set<string>();
+  const porHorario = new Map(ags.map((x) => [x.a.horarioId, { ...x, preparado: preparados.has(x.a.cidadaoId) }]));
   return horarios.map((x) => ({ ...x, agendamento: porHorario.get(x.h.id) ?? null }));
 }
 

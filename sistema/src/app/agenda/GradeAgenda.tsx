@@ -1,0 +1,50 @@
+"use client";
+import Link from "next/link";
+import { useState } from "react";
+
+export type LinhaAgenda = { id: string; cidadaoId: string; hora: string; nome: string; profissional: string; status: string; risco: string | null; preparado: boolean };
+const COR: Record<string, string> = { EMERGENCIA: "#d00000", MUITO_URGENTE: "#f59e0b", URGENTE: "#e5c100", POUCO_URGENTE: "#2f9e44", NORMAL: "#3b6fd4" };
+const RISCOS = [["EMERGENCIA", "Emergência"], ["MUITO_URGENTE", "Muito urgente"], ["URGENTE", "Urgente"], ["POUCO_URGENTE", "Pouco urgente"], ["NORMAL", "Normal"]] as const;
+const btn = "flex w-full items-center gap-2 border border-[#9fb6cc] bg-gradient-to-b from-white to-[#dde8f3] px-2 py-1.5 text-left text-[12px] hover:from-[#eef5fb] disabled:opacity-40";
+
+/** Grade e botões da "Agenda de Atendimento de Consulta": marca-se a linha e age-se pelos botões da direita, como no SIGSS. */
+export function GradeAgenda({ linhas, podeEscrever, situacao }: { linhas: LinhaAgenda[]; podeEscrever: boolean; situacao: (fd: FormData) => Promise<void> }) {
+  const [sel, setSel] = useState<string | null>(null);
+  const [risco, setRisco] = useState("NORMAL");
+  const atual = linhas.find((l) => l.id === sel) ?? null;
+  return (
+    <div className="flex gap-2">
+      <div className="min-w-0 flex-1 border border-[#9fb6cc] bg-white">
+        <table className="w-full border-collapse text-[12px]">
+          <thead><tr className="bg-gradient-to-b from-[#f4f8fc] to-[#d5e2ef] text-left"><th className="w-6 border border-[#b9cadb] px-1" /><th className="border border-[#b9cadb] px-1">Risco</th><th className="border border-[#b9cadb] px-1">Hora</th><th className="border border-[#b9cadb] px-1">Nome do Usuário do Serviço</th><th className="border border-[#b9cadb] px-1">Profissional</th><th className="border border-[#b9cadb] px-1 text-center">Preparado</th><th className="border border-[#b9cadb] px-1 text-center">Consultado</th><th className="border border-[#b9cadb] px-1">Situação</th></tr></thead>
+          <tbody>
+            {linhas.length === 0 && <tr><td colSpan={8} className="px-3 py-10 text-center text-muted">Nenhum registro</td></tr>}
+            {linhas.map((l) => (
+              <tr key={l.id} onClick={() => setSel(l.id === sel ? null : l.id)} className={`cursor-pointer border-b border-[#dfe8f1] ${l.id === sel ? "bg-[#cfe3f7]" : "hover:bg-[#f2f7fc]"}`}>
+                <td className="px-1 text-center"><input type="checkbox" checked={l.id === sel} onChange={() => setSel(l.id === sel ? null : l.id)} aria-label={`Selecionar ${l.nome}`} /></td>
+                <td className="px-1">{l.risco ? <span title={l.risco} className="inline-block h-3 w-3 rounded-full" style={{ background: COR[l.risco] }} /> : null}</td>
+                <td className="px-1 tabular-nums">{l.hora}</td>
+                <td className="px-1 font-medium">{l.nome}</td>
+                <td className="px-1 text-muted">{l.profissional}</td>
+                <td className="px-1 text-center">{l.preparado ? "✔" : ""}</td>
+                <td className="px-1 text-center">{l.status === "CONSULTADO" ? "✔" : ""}</td>
+                <td className="px-1">{({ AGENDADO: "Agendado", CHEGOU: "Chegou", CONSULTADO: "Consultado", FALTOU: "Faltante" } as Record<string, string>)[l.status] ?? l.status}</td>
+              </tr>))}
+          </tbody>
+        </table>
+        <p className="border-t border-[#b9cadb] bg-[#eef3f8] px-2 py-1 text-right text-[11px] text-muted">{linhas.length === 0 ? "Nenhum registro" : `${linhas.length} registro(s)`}</p>
+      </div>
+      <form action={situacao} className="w-36 shrink-0 space-y-1.5">
+        <input type="hidden" name="id" value={sel ?? ""} />
+        {atual && atual.status === "AGENDADO" && podeEscrever && (
+          <select name="risco" value={risco} onChange={(e) => setRisco(e.target.value)} aria-label="Risco" className="w-full border border-[#9fb6cc] bg-white px-1 py-1 text-[12px]">{RISCOS.map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>)}
+        <button name="acao" value="CHEGOU" disabled={!atual || atual.status !== "AGENDADO" || !podeEscrever} className={btn}><span className="text-ok">✔</span>Chegou?</button>
+        <button name="acao" value="DESMARCAR" disabled={!atual || !["AGENDADO", "CHEGOU"].includes(atual.status) || !podeEscrever} className={btn}><span className="text-bad">✖</span>Desmarcar</button>
+        <button name="acao" value="FALTOU" disabled={!atual || !["AGENDADO", "CHEGOU"].includes(atual.status) || !podeEscrever} className={btn}><span>⊘</span>Faltante</button>
+        {atual ? <Link href={`/pacientes/${atual.cidadaoId}`} className={`${btn} justify-start`}><span>🩺</span>Atendimento</Link> : <span className={`${btn} opacity-40`}><span>🩺</span>Atendimento</span>}
+        {atual ? <Link href={`/regulacao`} className={`${btn} justify-start`}><span className="text-bad">✚</span>Regulação</Link> : <span className={`${btn} opacity-40`}><span>✚</span>Regulação</span>}
+        {atual ? <Link href={`/territorio`} className={`${btn} justify-start`}><span>⌂</span>Imóvel</Link> : <span className={`${btn} opacity-40`}><span>⌂</span>Imóvel</span>}
+      </form>
+    </div>
+  );
+}

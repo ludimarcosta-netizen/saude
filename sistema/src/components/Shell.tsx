@@ -6,6 +6,7 @@ import { db } from "@/db/client";
 import { estabelecimento } from "@/db/schema";
 import { pode } from "@/server/rbac";
 import { lerSessao } from "@/server/sessao";
+import { MenuLateral, type GrupoMenu } from "./MenuLateral";
 
 type Item = { href: string; rotulo: string; so?: "usuario:gerir" };
 type Grupo = { rotulo: string; secoes: { titulo?: string; itens: Item[] }[] };
@@ -26,58 +27,51 @@ const menu: Grupo[] = [
   { rotulo: "Relatórios", secoes: [{ itens: [{ href: "/relatorios", rotulo: "Consultas, exames e controlados" }] }] },
   { rotulo: "Sistema", secoes: [{ itens: [{ href: "/integracoes", rotulo: "Integrações" }] }] },
 ];
-const linkMenu = "block rounded-lg px-3 py-1.5 text-[14px] text-ink hover:bg-black/5";
+const ICONES: Record<string, string> = { Atendimento: "⚕", Cadastros: "✚", Relatórios: "▤", Sistema: "▣" };
 
 export async function Shell({ titulo, children }: { titulo: string; children: ReactNode }) {
   const s = await lerSessao();
   const [est] = s ? await db.select({ nome: estabelecimento.nome }).from(estabelecimento).where(eq(estabelecimento.id, s.estabelecimentoId)) : [];
+  const grupos: GrupoMenu[] = menu.map((g) => ({ rotulo: g.rotulo, icone: ICONES[g.rotulo] ?? "•", secoes: g.secoes.map((x) => ({ ...x, itens: x.itens.filter((i) => !i.so || (s && pode(s.perfil, i.so))) })).filter((x) => x.itens.length) })).filter((g) => g.secoes.length);
   return (
-    <div className="min-h-dvh">
-      <header className="sticky top-0 z-10 border-b border-hairline bg-white/70 backdrop-blur-xl">
-        <nav aria-label="Principal" className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-1 gap-y-0.5 px-4 py-2 [&>*]:whitespace-nowrap">
-          <span className="mr-3 text-[15px] font-semibold">Saúde Chapadão</span>
-          <Link href="/" className="rounded-full px-3 py-1.5 text-[14px] text-muted transition-colors hover:bg-black/5 hover:text-ink">Início</Link>
-          {menu.map((g) => {
-            const secoes = g.secoes.map((x) => ({ ...x, itens: x.itens.filter((i) => !i.so || (s && pode(s.perfil, i.so))) })).filter((x) => x.itens.length);
-            if (!secoes.length) return null;
-            return (
-              <div key={g.rotulo} className="group relative">
-                <button type="button" aria-haspopup="true" className="rounded-full px-3 py-1.5 text-[14px] text-muted transition-colors hover:bg-black/5 hover:text-ink group-focus-within:bg-black/5 group-focus-within:text-ink">{g.rotulo} ▾</button>
-                <div className="absolute left-0 top-full z-20 hidden min-w-56 rounded-2xl border border-hairline bg-white p-2 shadow-lg group-focus-within:block group-hover:block">
-                  {secoes.map((x, n) => (
-                    <div key={n} className={n ? "mt-1 border-t border-hairline pt-1" : ""}>
-                      {x.titulo && x.titulo !== x.itens[0].rotulo && <p className="px-3 pt-1 text-[12px] font-medium uppercase tracking-wide text-muted">{x.titulo}</p>}
-                      {x.itens.map((i) => <Link key={i.href} href={i.href} className={linkMenu}>{i.rotulo}</Link>)}
-                    </div>))}
-                </div>
-              </div>);
-          })}
-          {s && (
-            <div className="ml-auto flex items-center gap-1 text-[13px] text-muted">
-              <form action={trocarUnidade}><button title="Trocar unidade ou perfil" className="rounded-full px-3 py-1.5 hover:bg-black/5">{est?.nome ?? "Unidade"} · {s.perfil} ⇄</button></form>
-              <span>{s.nome}</span>
-              <form action={sair}><button className="rounded-full px-3 py-1.5 hover:bg-black/5">Sair</button></form>
-            </div>
-          )}
-        </nav>
+    <div className="min-h-dvh bg-canvas">
+      <header className="sticky top-0 z-10 flex h-10 items-center gap-3 bg-accent px-3 text-[12px] text-white shadow">
+        <Link href="/" className="text-[16px] font-bold tracking-wide">Saúde Chapadão</Link>
+        <span className="hidden text-white/80 sm:inline">Fundo Municipal de Saúde de Chapadão do Céu</span>
+        {s && (
+          <div className="ml-auto flex items-center gap-3 text-right leading-tight">
+            <span className="hidden sm:block"><span className="block">{s.nome} · {s.perfil}</span><span className="block text-white/80">{est?.nome ?? "Unidade"}</span></span>
+            <form action={trocarUnidade}><button title="Trocar unidade ou perfil" className="rounded px-2 py-1 hover:bg-white/15">Trocar unidade ⇄</button></form>
+            <Link href="/" title="Início" className="rounded px-2 py-1 hover:bg-white/15">Início</Link>
+            <form action={sair}><button title="Sair" className="rounded px-2 py-1 hover:bg-white/15">Sair ⏻</button></form>
+          </div>
+        )}
       </header>
-      <main className="mx-auto max-w-6xl px-4 pb-16 pt-8">
-        <h1 className="mb-6 text-[34px] font-semibold leading-tight tracking-tight">{titulo}</h1>
-        {children}
-      </main>
+      <div className="lg:flex">
+        <aside className="border-r border-hairline bg-[#e4e9ee] p-2 lg:min-h-[calc(100dvh-2.5rem)] lg:w-60 lg:shrink-0">
+          <details className="lg:hidden"><summary className="cursor-pointer py-1 text-[14px] font-semibold">Menu</summary><MenuLateral grupos={grupos} /></details>
+          <div className="hidden lg:block"><MenuLateral grupos={grupos} /></div>
+        </aside>
+        <main className="min-w-0 flex-1 px-4 pb-16 pt-3">
+          <div className="mx-auto max-w-[1100px]">
+            <div className="janela mb-3"><div className="janela-titulo">{titulo}</div></div>
+            {children}
+          </div>
+        </main>
+      </div>
     </div>
   );
 }
 
 export function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
-  return <section className={`rounded-card bg-card p-5 shadow-[0_1px_2px_rgba(0,0,0,.04)] ${className}`}>{children}</section>;
+  return <section className={`janela p-3 ${className}`}>{children}</section>;
 }
 
 /** Cartão recolhível para formulários de lançamento: a página fica curta e cada ação abre quando é preciso. */
 export function Acao({ titulo, children, aberto = false, className = "mb-6" }: { titulo: string; children: ReactNode; aberto?: boolean; className?: string }) {
   return (
-    <details open={aberto} className={`group rounded-card bg-card p-5 shadow-[0_1px_2px_rgba(0,0,0,.04)] ${className}`}>
-      <summary className="flex cursor-pointer list-none items-center justify-between text-[21px] font-semibold [&::-webkit-details-marker]:hidden">
+    <details open={aberto} className={`group janela p-3 ${className}`}>
+      <summary className="flex cursor-pointer list-none items-center justify-between text-[15px] font-bold text-[#2f5b87] [&::-webkit-details-marker]:hidden">
         {titulo}<span aria-hidden className="text-[15px] font-normal text-muted transition group-open:rotate-90">›</span>
       </summary>
       <div className="mt-4">{children}</div>

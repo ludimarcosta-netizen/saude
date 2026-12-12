@@ -37,6 +37,8 @@ export default async function PreNatal() {
                 {escreve && <td><form action={acao} className="flex flex-wrap items-center gap-2"><input type="hidden" name="id" value={l.id} />
                   <button name="risco" value={l.risco === "ALTO" ? "HABITUAL" : "ALTO"} className="text-accent hover:underline">{l.risco === "ALTO" ? "Risco habitual" : "Alto risco"}</button>
                   <select name="desfecho" defaultValue="" className="rounded-lg bg-black/[.06] px-2 py-1" aria-label="Desfecho"><option value="">Encerrar…</option><option value="PARTO_VAGINAL">Parto vaginal</option><option value="PARTO_CESAREO">Parto cesáreo</option><option value="ABORTO">Aborto</option><option value="OUTRO">Outro</option></select>
+                  <select name="localParto" defaultValue="" className="rounded-lg bg-black/[.06] px-2 py-1" aria-label="Local do parto"><option value="">Local do parto…</option><option value="HOSPITAL">Hospital</option><option value="DOMICILIO">Domicílio</option><option value="OUTRO">Outro local</option></select>
+                  {["FEBRE", "HEMORRAGIA", "INFECCAO", "PROBLEMA_MAMA"].map((c) => <label key={c} className="text-[12px]"><input type="checkbox" name="intercorrencias" value={c} /> {c.replace("_", " ").toLowerCase()}</label>)}
                   <button className="text-bad hover:underline">Confirmar</button></form></td>}</tr>))}</tbody></table></div>)}
       </Card>
     </Shell>

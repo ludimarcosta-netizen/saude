@@ -47,6 +47,15 @@ describe("pré-natal: gestação e painel (PostgreSQL real)", () => {
     expect(p.risco.ALTO).toBeGreaterThanOrEqual(1);
     expect(p.faixas.reduce((a, f) => a + f.n, 0)).toBe(p.ativas);
   });
+  it("guarda antecedentes, fatores de risco e dados do parto", async () => {
+    const m2 = await m.cid.criarCidadao(m.db, ator, { nome: `Gestante B ${suf}`, nascimento: "1995-03-03", sexo: "F", cns: cns("89806" + "35" + suf) });
+    const g = await m.g.registrarGestacao(m.db, ator, { cidadaoId: m2.id, dum: dias(40), antecedentes: ["DIABETES"], fatoresRisco: ["HIV", "CIGARRO"] } as never);
+    expect([g.antecedentes, g.fatoresRisco]).toEqual([["DIABETES"], ["HIV", "CIGARRO"]]);
+    await expect(m.g.registrarGestacao(m.db, ator, { cidadaoId: m2.id, dum: dias(40), fatoresRisco: ["XYZ"] } as never)).rejects.toThrow();
+    await m.g.encerrarGestacao(m.db, ator, g.id, { desfecho: "PARTO_VAGINAL", localParto: "HOSPITAL", intercorrencias: ["FEBRE"] });
+    const [r] = await m.g.gestacoesDoCidadao(m.db, ator, m2.id);
+    expect([r.localParto, r.intercorrenciasParto]).toEqual(["HOSPITAL", ["FEBRE"]]);
+  });
   it("altera o risco, encerra com desfecho e libera nova gestação", async () => {
     const p = await m.g.painelPreNatal(m.db, ator);
     const id = p.linhas.find((x) => x.cidadaoId === mulher)!.id;

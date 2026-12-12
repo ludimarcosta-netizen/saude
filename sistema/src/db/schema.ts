@@ -879,6 +879,10 @@ export const gestacao = pgTable("gestacao", {
   abortos: integer("abortos").notNull().default(0),
   desfecho: text("desfecho"), // PARTO_VAGINAL, PARTO_CESAREO, ABORTO, OUTRO
   desfechoEm: date("desfecho_em"),
+  antecedentes: text("antecedentes").array().notNull().default(sql`'{}'::text[]`), // cardiopatia, diabetes, hipertensão... (SISPRENATAL prna_ac_*)
+  fatoresRisco: text("fatores_risco").array().notNull().default(sql`'{}'::text[]`), // alcool, cigarro, hiv, ciur... (prna_ga_*)
+  localParto: text("local_parto"), // HOSPITAL, DOMICILIO, OUTRO
+  intercorrenciasParto: text("intercorrencias_parto").array().notNull().default(sql`'{}'::text[]`), // febre, hemorragia, infeccao, problema_mama
   observacao: text("observacao"),
   ...auditoria,
 }, (t) => [

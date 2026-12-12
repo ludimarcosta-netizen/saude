@@ -7,6 +7,10 @@ import { exigir } from "./rbac";
 
 export const RISCOS_GESTACIONAIS = ["HABITUAL", "INTERMEDIARIO", "ALTO"] as const;
 export const DESFECHOS = ["PARTO_VAGINAL", "PARTO_CESAREO", "ABORTO", "OUTRO"] as const;
+export const ANTECEDENTES = ["CARDIOPATIA", "DIABETES", "DOENCA_MENTAL", "ECLAMPSIA", "HIPERTENSAO", "PRE_ECLAMPSIA", "TROMBOEMBOLISMO"] as const;
+export const FATORES_RISCO = ["ALCOOL", "CIGARRO", "DROGAS", "VIOLENCIA_DOMESTICA", "CARDIOPATIA", "DIABETES_GESTACIONAL", "ECLAMPSIA", "HIPERTENSAO", "PRE_ECLAMPSIA", "HIV", "CIUR", "ISOIMUNIZACAO", "OLIGO_POLIDRAMNIO", "INCONTINENCIA_CERVICAL", "INFECCAO_URINARIA", "POSDATISMO", "ROTURA_MEMBRANAS", "PARTO_PREMATURO", "USO_INSULINA"] as const;
+export const INTERCORRENCIAS = ["FEBRE", "HEMORRAGIA", "INFECCAO", "PROBLEMA_MAMA"] as const;
+const lista = <T extends readonly [string, ...string[]]>(v: T) => z.preprocess((x) => (x === "" || x == null ? [] : Array.isArray(x) ? x : [x]), z.array(z.enum(v)).default([]));
 const vazio = (v: unknown) => (v === "" || v === null || v === undefined ? undefined : v);
 const cont = z.preprocess((v) => (v === "" || v === null || v === undefined ? 0 : v), z.coerce.number().int().min(0).max(30));
 
@@ -15,6 +19,7 @@ export const gestacaoSchema = z.object({
   dum: z.iso.date(),
   risco: z.preprocess(vazio, z.enum(RISCOS_GESTACIONAIS).default("HABITUAL")),
   gestacoesPrevias: cont, partosVaginais: cont, cesareas: cont, abortos: cont,
+  antecedentes: lista(ANTECEDENTES), fatoresRisco: lista(FATORES_RISCO),
   observacao: z.preprocess(vazio, z.string().trim().max(1000).optional()),
 });
 
@@ -42,17 +47,19 @@ export async function registrarGestacao(db: Db, ator: Ator, entrada: z.input<typ
   }
 }
 
-export async function encerrarGestacao(db: Db, ator: Ator, id: string, entrada: { desfecho: string; data?: string }) {
+export async function encerrarGestacao(db: Db, ator: Ator, id: string, entrada: { desfecho: string; data?: string; localParto?: string; intercorrencias?: string[] }) {
   exigir(ator.perfil, "prontuario:escrever");
   z.uuid().parse(id);
   const desfecho = z.enum(DESFECHOS).parse(entrada.desfecho);
+  const localParto = z.preprocess(vazio, z.enum(["HOSPITAL", "DOMICILIO", "OUTRO"]).optional()).parse(entrada.localParto);
+  const intercorrencias = lista(INTERCORRENCIAS).parse(entrada.intercorrencias);
   const data = z.preprocess(vazio, z.iso.date().optional()).parse(entrada.data) ?? hojeBr();
   if (data > hojeBr()) throw new Error("Data do desfecho no futuro");
   await db.transaction(async (tx) => {
     const [g] = await tx.select().from(gestacao).where(and(eq(gestacao.id, id), eq(gestacao.estabelecimentoId, ator.estabelecimentoId), eq(gestacao.status, "ATIVA")));
     if (!g) throw new Error("Gestação ativa não encontrada");
     if (data < g.dum) throw new Error("Desfecho antes da DUM");
-    await tx.update(gestacao).set({ status: "FINALIZADA", desfecho, desfechoEm: data, atualizadoEm: new Date() }).where(eq(gestacao.id, id));
+    await tx.update(gestacao).set({ status: "FINALIZADA", desfecho, desfechoEm: data, localParto: localParto ?? null, intercorrenciasParto: intercorrencias, atualizadoEm: new Date() }).where(eq(gestacao.id, id));
     await tx.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "gestacao", entidadeId: id, acao: "ALTERACAO", antes: { status: "ATIVA" }, depois: { status: "FINALIZADA", desfecho, data } });
   });
 }

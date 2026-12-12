@@ -622,3 +622,14 @@ Impressos gerados no SIGSS: o que mais sai é o que não pode faltar.
 - Frequência na prescrição (SIGSS grava dose, frequência e duração em campos): no sistema novo vão na posologia em texto livre da receita, que sai no impresso. Não há campos separados.
 - Puericultura (6 registros em 90 dias) e plano de cuidados (46): uso muito baixo; ficam para depois dos itens de maior uso.
 - Telas conferidas no navegador (login de teste local): menu agrupado, prontuário com problemas, atestados e receitas importados, impresso do atestado.
+
+## Cadastros auxiliares: uso real no SIGSS (linhas no banco / criadas nos últimos 90 dias)
+| Função | Total | 90 dias | Decisão |
+|---|---|---|---|
+| Veículos | 13 | 0 | sem uso; não portar agora |
+| Viagem / passageiros (TFD) | 9 / 8 | 0 | sem uso; o encaminhamento TFD já está na Regulação |
+| Cotas (cota geral) | 0 | 0 | vazio; não portar |
+| Ouvidoria | 1 | 0 | sem uso |
+| Convênios | 10 | 1 | cadastro de referência; portar só se o faturamento por convênio for retomado |
+| SINAN (notificações) | 3.836 | 38 | notificação de agravos já existe em `/vigilancia`; falta o relatório/ficha no layout do SINAN e importar o histórico |
+Conclusão: não há função de uso corrente nesses grupos que o sistema novo deixe de ter, exceto a ficha SINAN, o formulário de risco de saúde bucal (aguardando a captura da edição 3) e o alinhamento fino de campos tela a tela.

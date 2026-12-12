@@ -649,3 +649,6 @@ O código do backup (`MV.tar.gz`) é mais antigo que o SIGSS em produção em ao
 
 ## Veículos e viagens — feitos
 `/transporte` (menu Atendimento > Regulação > Veículos e viagens): cadastro de veículo (placa, modelo, ano, lugares, terceirizado, ativo) e viagem (veículo, saída, destino, retorno, km, passageiros e acompanhante, com limite de lugares), migração 0052. Os 13 veículos e 9 viagens antigos não foram importados (sem uso nos últimos 90 dias).
+
+## Serviço social e PPDC: sem uso
+`tb_atendimento_social`, `tb_estudo_social`, `tb_enc_social`, `tb_parecer_social`, `tb_agendamento_social` e `tb_atividade_coletiva_social` têm **0 linhas**; `tb_ppdc_cadastro` tem 5, nenhuma no último ano. Não há dado nem rotina a preservar; portar só se a secretaria passar a usar.

@@ -22,7 +22,7 @@ async function main() {
   const lote: (typeof triagem.$inferInsert)[] = [];
   for (const l of linhas) {
     if (jaTem.has(String(l.chave))) { r.jaExistiam++; continue; }
-    const peso = l.peso && l.peso > 0 && l.peso < 500 ? l.peso : null, altura = l.altura && l.altura > 20 && l.altura < 260 ? l.altura : null;
+    const peso = l.peso && l.peso > 0 && l.peso < 500 ? l.peso : null, alt = l.altura && l.altura < 3 ? l.altura * 100 : l.altura, altura = alt && alt > 20 && alt < 260 ? alt : null; // o SIGSS grava a altura em metros (1,70) ou em cm
     if (!peso && !altura) { r.semMedida++; continue; }
     const cid = (l.cpf && porCpf.get(l.cpf)) || (l.cns && porCns.get(l.cns)); if (!cid) { r.semPaciente++; continue; }
     const pid = l.cnsProf ? porCnsProf.get(l.cnsProf) : undefined; if (!pid) { r.semProfissional++; continue; }

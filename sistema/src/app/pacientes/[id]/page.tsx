@@ -216,7 +216,7 @@ export default async function Paciente({ params }: { params: Promise<{ id: strin
             </ul>)}
           {pode(s.perfil, "prontuario:escrever") && <div className="mt-4"><FormAnexo cidadaoId={p.id} /></div>}
         </Card>)}
-      {pode(s.perfil, "prontuario:escrever") && (<Acao titulo="Registrar medidas"><FormTriagem cidadaoId={p.id} /></Acao>)}
+      {pode(s.perfil, "prontuario:escrever") && (<Acao titulo="Registrar medidas" id="medidas"><FormTriagem cidadaoId={p.id} /></Acao>)}
       {pode(s.perfil, "evolucao:escrever") && (<Acao titulo="Registrar procedimento realizado"><FormProcedimento cidadaoId={p.id} /></Acao>)}
       {pode(s.perfil, "evolucao:escrever") && (<Acao titulo="Registro de enfermagem"><FormRegistroEnfermagem cidadaoId={p.id} /></Acao>)}
       {pode(s.perfil, "prontuario:escrever") && (<Acao titulo="Prescrever medicação (pronto-atendimento)"><FormMedicacao cidadaoId={p.id} /></Acao>)}

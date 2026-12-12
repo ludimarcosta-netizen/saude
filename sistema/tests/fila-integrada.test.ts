@@ -1,0 +1,44 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { eq } from "drizzle-orm";
+
+process.loadEnvFile(".env");
+const ator = { usuarioId: "", estabelecimentoId: "", perfil: "ADMIN" as const };
+function cns(b13: string) {
+  for (let v = 0; v < 10; v++) { const b = b13 + v; const s = [...b].reduce((a, d, i) => a + Number(d) * (15 - i), 0);
+    for (let d = 0; d < 10; d++) if ((s + d) % 11 === 0) return b + d; }
+  throw new Error("x");
+}
+const suf = String(Date.now()).slice(-6);
+const hoje = new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10);
+
+describe("fila do dia por risco (PostgreSQL real)", () => {
+  let m: { db: typeof import("@/db/client")["db"]; f: typeof import("@/server/fila-integrada"); t: typeof import("@/server/triagem"); cid: typeof import("@/server/cidadao") };
+  let a = "", b = "";
+  beforeAll(async () => {
+    const { db } = await import("@/db/client");
+    const s = await import("@/db/schema");
+    m = { db, f: await import("@/server/fila-integrada"), t: await import("@/server/triagem"), cid: await import("@/server/cidadao") };
+    const [u] = await db.select().from(s.usuario).where(eq(s.usuario.login, "admin"));
+    const [ac] = await db.select().from(s.acesso).where(eq(s.acesso.usuarioId, u.id));
+    ator.usuarioId = u.id; ator.estabelecimentoId = ac.estabelecimentoId;
+    a = (await m.cid.criarCidadao(db, ator, { nome: `Fila A ${suf}`, nascimento: "1980-04-04", sexo: "F", cns: cns("89806" + "55" + suf) })).id;
+    b = (await m.cid.criarCidadao(db, ator, { nome: `Fila B ${suf}`, nascimento: "1990-01-01", sexo: "M", cns: cns("89807" + "55" + suf) })).id;
+  });
+  afterAll(async () => { (await import("@/db/client")).pool.end(); });
+
+  it("ordena por risco, usa a última triagem (reclassificação) e começa em AGUARDANDO", async () => {
+    await m.t.registrarTriagem(m.db, ator, { cidadaoId: a, risco: "NORMAL", pesoKg: "70" } as never);
+    await m.t.registrarTriagem(m.db, ator, { cidadaoId: b, risco: "URGENTE", pesoKg: "80" } as never);
+    await m.t.registrarTriagem(m.db, ator, { cidadaoId: a, risco: "EMERGENCIA", pesoKg: "70" } as never); // reclassificado
+    const fila = await m.f.filaDoDia(m.db, ator, hoje);
+    const ia = fila.findIndex((x) => x.cidadaoId === a), ib = fila.findIndex((x) => x.cidadaoId === b);
+    expect(ia).toBeGreaterThanOrEqual(0);
+    expect(fila[ia].risco).toBe("EMERGENCIA");
+    expect(ia).toBeLessThan(ib);
+    expect(fila[ia].situacao).toBe("AGUARDANDO");
+  });
+  it("recusa data inválida e perfil sem leitura de prontuário", async () => {
+    await expect(m.f.filaDoDia(m.db, ator, "ontem")).rejects.toThrow(/Data/);
+    await expect(m.f.filaDoDia(m.db, { ...ator, perfil: "FATURAMENTO" }, hoje)).rejects.toThrow(/negado/);
+  });
+});

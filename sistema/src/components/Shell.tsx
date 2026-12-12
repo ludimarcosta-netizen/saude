@@ -13,7 +13,7 @@ type Grupo = { rotulo: string; secoes: { titulo?: string; itens: Item[] }[] };
 /** Menu na mesma ordem e agrupamento do SIGSS: Atendimento, Cadastros, Relatórios, Sistema. */
 const menu: Grupo[] = [
   { rotulo: "Atendimento", secoes: [
-    { titulo: "Agendamentos", itens: [{ href: "/agenda", rotulo: "Atendimento Consulta" }, { href: "/fila", rotulo: "Fila" }] },
+    { titulo: "Agendamentos", itens: [{ href: "/agenda", rotulo: "Atendimento Consulta" }, { href: "/integrada", rotulo: "Consulta Integrada" }, { href: "/fila", rotulo: "Fila" }] },
     { titulo: "Hospitalar", itens: [{ href: "/internacao", rotulo: "Internação" }, { href: "/cirurgia", rotulo: "Cirurgia eletiva" }, { href: "/uti", rotulo: "UTI" }] },
     { titulo: "Laboratório", itens: [{ href: "/laboratorio", rotulo: "Resultado de Exames" }] },
     { titulo: "Movimentação Estoque", itens: [{ href: "/estoque", rotulo: "Estoque e farmácia" }, { href: "/estoque/balanco", rotulo: "Balanço de estoque" }] },
@@ -68,9 +68,9 @@ export function Card({ children, className = "" }: { children: ReactNode; classN
 }
 
 /** Cartão recolhível para formulários de lançamento: a página fica curta e cada ação abre quando é preciso. */
-export function Acao({ titulo, children, aberto = false, className = "mb-6" }: { titulo: string; children: ReactNode; aberto?: boolean; className?: string }) {
+export function Acao({ titulo, children, aberto = false, className = "mb-6", id }: { titulo: string; children: ReactNode; aberto?: boolean; className?: string; id?: string }) {
   return (
-    <details open={aberto} className={`group janela p-3 ${className}`}>
+    <details id={id} open={aberto} className={`group janela p-3 ${className}`}>
       <summary className="flex cursor-pointer list-none items-center justify-between text-[15px] font-bold text-[#2f5b87] [&::-webkit-details-marker]:hidden">
         {titulo}<span aria-hidden className="text-[15px] font-normal text-muted transition group-open:rotate-90">›</span>
       </summary>

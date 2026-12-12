@@ -5,15 +5,35 @@ import { exameDoDia, hojeBr, listarExames } from "@/server/laboratorio";
 import { exigir, pode } from "@/server/rbac";
 import { FormCancelar, FormColeta, FormEntrega, FormPedido, FormResultado } from "./Formularios";
 
-export default async function Laboratorio() {
+export default async function Laboratorio({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
   const s = await exigirSessao();
   exigir(s.perfil, "lab:ler");
   const itens = await listarExames(db, comoAtor(s), { pendentes: true });
   const hoje = hojeBr();
   const [dia, entregar] = await Promise.all([exameDoDia(db, comoAtor(s), hoje), listarExames(db, comoAtor(s), { aEntregar: true })]);
+  const q = ((await searchParams).q ?? "").trim().toLowerCase();
+  const aEntregar = q ? entregar.filter((x) => x.paciente.toLowerCase().includes(q) || x.e.nomeExame.toLowerCase().includes(q)) : entregar;
   const processa = pode(s.perfil, "lab:processar");
   return (
     <Shell titulo="Laboratório">
+      <div className="janela mb-3">
+        <div className="janela-titulo">Entrega De Resultados E Confirmação De Entrega</div>
+        <form className="flex flex-wrap items-end gap-3 p-3 text-[12px]" aria-label="Buscar resultados">
+          <label className="min-w-64 flex-1">Usuário do Serviço / Exame<input name="q" defaultValue={q} placeholder="Nome do paciente ou do exame" className="mt-0.5 block w-full border border-[#8aa3bb] bg-yellow-100 px-1.5 py-1 text-[13px]" /></label>
+          <button className="border border-[#2f5b87] bg-gradient-to-b from-[#5a8fc2] to-[#3f74a8] px-4 py-1 text-white">Buscar</button>
+        </form>
+        <div className="px-3 pb-3">
+          <table className="w-full border-collapse text-[12px]">
+            <thead><tr className="bg-gradient-to-b from-[#f4f8fc] to-[#d5e2ef] text-left"><th className="border border-[#b9cadb] px-1">Usuário do Serviço / Exame</th><th className="border border-[#b9cadb] px-1">Data</th><th className="border border-[#b9cadb] px-1">Status</th><th className="border border-[#b9cadb] px-1">Resultado</th><th className="border border-[#b9cadb] px-1 text-center">Laudo</th><th className="border border-[#b9cadb] px-1 text-center">Entrega</th></tr></thead>
+            <tbody>
+              {aEntregar.length === 0 && <tr><td colSpan={6} className="px-3 py-8 text-center text-muted">Nenhum registro</td></tr>}
+              {aEntregar.map(({ e, paciente }) => (
+                <tr key={e.id} className="border-b border-[#dfe8f1] hover:bg-[#f2f7fc]"><td className="px-1"><b>{paciente}</b><br /><span className="text-muted">{e.nomeExame}</span></td><td className="px-1 tabular-nums">{e.criadoEm.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}</td><td className="px-1">Confirmado e liberado</td><td className="px-1">{e.resultado} {e.unidade}</td><td className="px-1 text-center"><a href={`/imprimir/laudo/${e.id}`} target="_blank" className="text-accent">Imprimir</a></td><td className="px-1 text-center">{processa && <FormEntrega id={e.id} />}</td></tr>))}
+            </tbody>
+          </table>
+          <p className="mt-1 text-right text-[11px] text-muted">{aEntregar.length} resultado(s) aguardando entrega</p>
+        </div>
+      </div>
       {pode(s.perfil, "lab:solicitar") && <Card className="mb-6"><h2 className="mb-3 text-[17px] font-semibold">Solicitar exame</h2><FormPedido /></Card>}
       <Card>
         <h2 className="mb-3 text-[17px] font-semibold">Fila ({itens.length})</h2>
@@ -25,12 +45,6 @@ export default async function Laboratorio() {
               {processa && <span className="flex flex-wrap items-center gap-2">{e.status === "SOLICITADO" ? <FormColeta id={e.id} /> : <FormResultado id={e.id} />}<FormCancelar id={e.id} /></span>}
             </li>))}
         </ul>
-      </Card>
-      <Card className="mt-6">
-        <h2 className="mb-3 text-[17px] font-semibold">Resultados a entregar ({entregar.length})</h2>
-        {entregar.length === 0 && <p className="text-muted">Nenhum resultado aguardando entrega.</p>}
-        <ul className="divide-y divide-hairline text-[14px]">{entregar.map(({ e, paciente }) => (
-          <li key={e.id} className="flex flex-wrap items-center justify-between gap-2 py-3"><span><span className="font-medium">{e.nomeExame}</span> · {paciente} · {e.resultado} {e.unidade}</span><span className="flex items-center gap-3"><a href={`/imprimir/laudo/${e.id}`} target="_blank" className="text-accent">Imprimir laudo</a>{processa && <FormEntrega id={e.id} />}</span></li>))}</ul>
       </Card>
       <Card className="mt-6">
         <h2 className="mb-3 text-[17px] font-semibold">Pedidos de hoje por paciente</h2>

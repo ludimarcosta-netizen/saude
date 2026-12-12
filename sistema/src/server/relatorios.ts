@@ -1,7 +1,7 @@
 import { and, asc, eq, gte, isNull, lt, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
-import { atendimento, auditLog, cidadao, exameLab, loteEstoque, movimentacaoEstoque, produto, usuario } from "@/db/schema";
+import { atendimento, auditLog, cidadao, estabelecimento, exameLab, loteEstoque, movimentacaoEstoque, produto, usuario } from "@/db/schema";
 import type { Ator } from "./cidadao";
 import { exigir } from "./rbac";
 
@@ -39,4 +39,17 @@ export async function relatorioControlados(db: Db, ator: Ator, periodo: { de: st
     .where(and(eq(loteEstoque.estabelecimentoId, ator.estabelecimentoId), eq(produto.controlado, true), gte(movimentacaoEstoque.em, ini), lt(movimentacaoEstoque.em, fim))).orderBy(asc(produto.nome), asc(movimentacaoEstoque.em));
   await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "relatorio", entidadeId: ator.estabelecimentoId, acao: "LEITURA", depois: { relatorio: "controlados" } });
   return r;
+}
+
+/** Termo de abertura ou encerramento do livro de controlados (Portaria 344/98): unidade, responsável e saldo de cada controlado na data. Auditado. */
+export async function termoControlados(db: Db, ator: Ator, tipo: string) {
+  exigir(ator.perfil, "estoque:ler");
+  const t = z.enum(["ABERTURA", "ENCERRAMENTO"]).parse(tipo);
+  const [u] = await db.select({ nome: estabelecimento.nome, cnes: estabelecimento.cnes }).from(estabelecimento).where(eq(estabelecimento.id, ator.estabelecimentoId));
+  const [resp] = await db.select({ nome: usuario.nome, cns: usuario.cns, cbo: usuario.cbo }).from(usuario).where(eq(usuario.id, ator.usuarioId));
+  const itens = await db.select({ produto: produto.nome, unidade: produto.unidade, saldo: sql<number>`coalesce(sum(${loteEstoque.quantidade}), 0)::int` })
+    .from(produto).leftJoin(loteEstoque, and(eq(loteEstoque.produtoId, produto.id), eq(loteEstoque.estabelecimentoId, ator.estabelecimentoId)))
+    .where(eq(produto.controlado, true)).groupBy(produto.id).orderBy(asc(produto.nome));
+  await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "relatorio", entidadeId: ator.estabelecimentoId, acao: "LEITURA", depois: { relatorio: `termo_controlados_${t}` } });
+  return { tipo: t, unidade: u, responsavel: resp, itens, data: new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10) };
 }

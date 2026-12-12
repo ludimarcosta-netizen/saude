@@ -39,4 +39,11 @@ describe("relatórios: consultas, exames e controlados (PostgreSQL real)", () =>
     expect(c.map((x) => [x.tipo, x.quantidade, x.lote, x.paciente?.startsWith("Relatorio") ?? false])).toEqual([["ENTRADA", 10, "C1", false], ["DISPENSACAO", 2, "C1", true]]);
     await expect(m.r.relatorioControlados(m.db, { ...ator, perfil: "RECEPCAO" }, { de: hoje, ate: hoje })).rejects.toThrow(/negado/);
   });
+  it("termo de abertura/encerramento lista o saldo dos controlados e valida o tipo", async () => {
+    const t = await m.r.termoControlados(m.db, ator, "ENCERRAMENTO");
+    expect(t.tipo).toBe("ENCERRAMENTO");
+    expect(t.itens.every((x) => Number.isInteger(x.saldo))).toBe(true);
+    expect(t.responsavel.nome.length).toBeGreaterThan(0);
+    await expect(m.r.termoControlados(m.db, ator, "XX")).rejects.toThrow();
+  });
 });

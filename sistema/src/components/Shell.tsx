@@ -8,7 +8,7 @@ import { pode } from "@/server/rbac";
 import { lerSessao } from "@/server/sessao";
 import { MenuLateral, type GrupoMenu } from "./MenuLateral";
 
-type Item = { href: string; rotulo: string; so?: "usuario:gerir" };
+type Item = { href: string; rotulo: string; so?: "usuario:gerir" | "cidadao:excluir" };
 type Grupo = { rotulo: string; secoes: { titulo?: string; itens: Item[] }[] };
 /** Menu na mesma ordem e agrupamento do SIGSS: Atendimento, Cadastros, Relatórios, Sistema. */
 const menu: Grupo[] = [
@@ -23,7 +23,7 @@ const menu: Grupo[] = [
     { titulo: "Vigilância em Saúde", itens: [{ href: "/vigilancia", rotulo: "Vigilância" }] },
     { titulo: "Faturamento", itens: [{ href: "/faturamento", rotulo: "Faturamento" }] },
   ] },
-  { rotulo: "Cadastros", secoes: [{ itens: [{ href: "/pacientes", rotulo: "Pacientes" }, { href: "/territorio", rotulo: "Imóveis e Domicílios" }, { href: "/convenios", rotulo: "Convênios" }, { href: "/usuarios", rotulo: "Profissionais", so: "usuario:gerir" }] }] },
+  { rotulo: "Cadastros", secoes: [{ itens: [{ href: "/pacientes", rotulo: "Pacientes" }, { href: "/territorio", rotulo: "Imóveis e Domicílios" }, { href: "/convenios", rotulo: "Convênios" }, { href: "/usuarios", rotulo: "Profissionais", so: "usuario:gerir" }, { href: "/pacientes/unificar", rotulo: "Unificação de código", so: "cidadao:excluir" }] }] },
   { rotulo: "Relatórios", secoes: [{ itens: [{ href: "/relatorios", rotulo: "Consultas, exames e controlados" }] }] },
   { rotulo: "Sistema", secoes: [{ itens: [{ href: "/integracoes", rotulo: "Integrações" }] }] },
 ];

@@ -56,7 +56,7 @@ Gerado do menu real do SIGSS (`def_menus`, todas as ramificações, inclusive as
 | Sistema › Correio Interno | correioInterno.jsp | infra/legado ou fora do escopo (confirmar) | — |
 | Sistema › CNAB › Gerador CNAB | cnab.jsp | infra/legado ou fora do escopo (confirmar) | — |
 | Sistema › Configuração de Relatórios | relatorio.jsp | lacuna (avaliar uso) | — |
-| Sistema › Unifica&ccedil;&atilde;o de C&oacute;digo | unificacaoDeCodigo.jsp | infra/legado ou fora do escopo (confirmar) | — |
+| Sistema › Unifica&ccedil;&atilde;o de C&oacute;digo | unificacaoDeCodigo.jsp | portado: /pacientes/unificar | 0060 |
 | Sistema › Importador DNE | importadorDNE.jsp | infra/legado ou fora do escopo (confirmar) | — |
 | Sistema › Trocar Senha Mobile | senhaUsuarioMobile.jsp | infra/legado ou fora do escopo (confirmar) | — |
 | Sistema › Configuração de Sincronização | mobileConfiguracaoImportacao.jsp | infra/legado ou fora do escopo (confirmar) | — |
@@ -66,7 +66,7 @@ Gerado do menu real do SIGSS (`def_menus`, todas as ramificações, inclusive as
 | Sistema › Flow | flow.jsp | infra/legado ou fora do escopo (confirmar) | — |
 | Sistema › Hórus SI-BNAFAR › Exportador Hórus SI-BNAFAR | exportadorHorusBNAFAR.jsp | infra/legado ou fora do escopo (confirmar) | — |
 | Sistema › Editor / Flow › URL Documento | urlDocumento.jsp | infra/legado ou fora do escopo (confirmar) | — |
-| Sistema › Reverter Unificação de Código | desunificacaoDeCodigo.jsp | infra/legado ou fora do escopo (confirmar) | — |
+| Sistema › Reverter Unificação de Código | desunificacaoDeCodigo.jsp | portado: Desfazer no histórico de /pacientes/unificar | 0060 |
 | Sistema › REDFM › Exportador Dados REDFM | exportadorREDFM.jsp | infra/legado ou fora do escopo (confirmar) | — |
 | Sistema › RAC › Exportador Dados RAC | exportadorRAC.jsp | infra/legado ou fora do escopo (confirmar) | — |
 | Sistema › SIGAF › Exportador Dados SIGAF | exportadorSIGAF.jsp | infra/legado ou fora do escopo (confirmar) | — |
@@ -710,3 +710,6 @@ Botão "Chamar" (local/sala preenchido com o da última chamada) para quem aguar
 
 ### Agenda: MDC (mapa diário de consultas)
 Menu "MDC" na agenda (com profissional escolhido) abre `/imprimir/mdc` com os horários do profissional no dia e na janela de horário da tela: Modelo 1 (com coluna de assinatura), Modelo 2 (sem), Modelo 3 (com endereço do paciente) e Em branco (só os horários, sem dados de paciente). Exige `agenda:ler`; leitura auditada. No SIGSS o relatório é gerado no servidor (`mdc/imprimirMDC`, não há o código no backup): o leiaute aqui segue os nomes e parâmetros do menu e do JS.
+
+### Unificação de cadastros (portada)
+Uso real no SIGSS: 1.519 pacientes unificados desde 2018 (2.121 linhas de histórico nos últimos 90 dias, até 03/12/2026) e 579 desunificações. `/pacientes/unificar` (menu Cadastros › Unificação de código, só quem tem `cidadao:excluir`, ou seja, ADMIN): escolhe destino e duplicado (CPF, CNS, nome ou id), mostra a prévia com a contagem por tabela e confirma com motivo. Numa transação, move para o destino os registros de todas as tabelas com FK para `cidadao` (descobertas no catálogo, hoje 31; tabela nova entra sozinha), copia CPF/CNS que faltarem no destino e inativa o duplicado (exclusão lógica). `unificacao_cidadao` (0060) guarda os ids movidos: "Desfazer" devolve só eles e reativa o duplicado, sem tocar no que o destino ganhou depois. Conflito de unicidade (duas gestações ativas, duas internações em aberto) cancela tudo com mensagem. O histórico antigo do SIGSS (36.877 linhas em `tb_historico_unificacao`) não foi importado nem reaplicado. No SIGSS os cadastros duplicados unificados seguem com status ATIVO (317 só bloqueados), e a migração de cidadãos só deduplica por CPF/CNS; portanto duplicados sem documento em comum podem ter vindo para cá como cadastros separados e devem ser unificados nesta tela. Reaplicar o histórico antigo (origem → destino por CPF/CNS/nome) fica como decisão pendente.

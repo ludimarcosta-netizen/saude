@@ -1124,3 +1124,22 @@ export const interacaoUsuario = pgTable("interacao_usuario", {
   listaEsperaId: uuid("lista_espera_id").references(() => listaEspera.id),
   ...auditoria,
 }, (t) => [index("interacao_usuario_cidadao").on(t.cidadaoId, t.criadoEm), uniqueIndex("interacao_usuario_protocolo").on(t.protocolo)]);
+
+/**
+ * Unificação de cadastros (SIGSS: Unificação de Código / Reverter Unificação): os registros do cadastro duplicado (origem) passam ao cadastro destino.
+ * `movidos` guarda, por tabela e coluna, os ids movidos, o que permite desfazer sem tocar no que o destino ganhou depois.
+ */
+export const unificacaoCidadao = pgTable("unificacao_cidadao", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  destinoId: uuid("destino_id").notNull().references(() => cidadao.id),
+  origemId: uuid("origem_id").notNull().references(() => cidadao.id),
+  estabelecimentoId: uuid("estabelecimento_id").notNull().references(() => estabelecimento.id),
+  feitoPorId: uuid("feito_por_id").notNull().references(() => usuario.id),
+  motivo: text("motivo").notNull(),
+  documentosCopiados: jsonb("documentos_copiados").$type<{ cpf?: string; cns?: string }>().notNull().default({}),
+  movidos: jsonb("movidos").$type<{ tabela: string; coluna: string; ids: string[] }[]>().notNull().default([]),
+  totalMovidos: integer("total_movidos").notNull().default(0),
+  criadoEm: timestamp("criado_em", { withTimezone: true }).defaultNow().notNull(),
+  desfeitoEm: timestamp("desfeito_em", { withTimezone: true }),
+  desfeitoPorId: uuid("desfeito_por_id").references(() => usuario.id),
+}, (t) => [index("unificacao_destino").on(t.destinoId), index("unificacao_origem").on(t.origemId)]);

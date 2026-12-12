@@ -274,6 +274,13 @@
       "when": 1797096176520,
       "tag": "0038_agendamento_chegada_risco",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1797096318422,
+      "tag": "0039_triagem_campos_sigss",
+      "breakpoints": true
     }
   ]
 }

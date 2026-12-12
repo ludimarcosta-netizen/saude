@@ -36,6 +36,13 @@ describe("triagem / sinais vitais (PostgreSQL real)", () => {
     const l = await m.t.triagensDoCidadao(m.db, ator, pac);
     expect(l.some((x) => Number(x.pesoKg) === 70.5 && Number(x.temperaturaC) === 36.5)).toBe(true);
   });
+  it("guarda cintura, quadril, régua de dor e classificação de risco; rejeita dor fora de 0-10", async () => {
+    await m.t.registrarTriagem(m.db, ator, { cidadaoId: pac, cinturaCm: "88,5", quadrilCm: "100", reguaDor: "7", risco: "URGENTE" } as never);
+    const l = await m.t.triagensDoCidadao(m.db, ator, pac);
+    expect(l.some((x) => Number(x.cinturaCm) === 88.5 && Number(x.quadrilCm) === 100 && x.reguaDor === 7 && x.risco === "URGENTE")).toBe(true);
+    await expect(m.t.registrarTriagem(m.db, ator, { cidadaoId: pac, reguaDor: "11" } as never)).rejects.toThrow(/0 e 10/);
+    await expect(m.t.registrarTriagem(m.db, ator, { cidadaoId: pac, risco: "ROXO" } as never)).rejects.toThrow();
+  });
   it("rejeita valores absurdos, PA incompleta/invertida, vazio e perfil sem permissão", async () => {
     await expect(m.t.registrarTriagem(m.db, ator, { cidadaoId: pac, pesoKg: "800" } as never)).rejects.toThrow();
     await expect(m.t.registrarTriagem(m.db, ator, { cidadaoId: pac, paSistolica: "120" } as never)).rejects.toThrow();

@@ -134,7 +134,7 @@ export function FormReceita({ cidadaoId, produtos = [] }: { cidadaoId: string; p
 
 const MEDIDAS: [string, string, string][] = [
   ["pesoKg", "Peso (kg)", "70,5"], ["alturaCm", "Altura (cm)", "170"], ["temperaturaC", "Temp. (°C)", "36,5"], ["paSistolica", "PA sistólica", "120"], ["paDiastolica", "PA diastólica", "80"],
-  ["frequenciaCardiaca", "FC (bpm)", "72"], ["frequenciaRespiratoria", "FR (irpm)", "16"], ["saturacaoO2", "SpO₂ (%)", "98"], ["glicemia", "Glicemia (mg/dL)", "100"], ["perimetroCefalicoCm", "Perím. cefálico (cm)", ""],
+  ["frequenciaCardiaca", "FC (bpm)", "72"], ["frequenciaRespiratoria", "FR (irpm)", "16"], ["saturacaoO2", "SpO₂ (%)", "98"], ["glicemia", "Glicemia (mg/dL)", "100"], ["perimetroCefalicoCm", "Perím. cefálico (cm)", ""], ["cinturaCm", "Cintura (cm)", ""], ["quadrilCm", "Quadril (cm)", ""], ["reguaDor", "Régua de dor (0-10)", "0"],
 ];
 export function FormTriagem({ cidadaoId }: { cidadaoId: string }) {
   const [e, acao, p] = useActionState<Estado, FormData>(triar, {});
@@ -144,6 +144,7 @@ export function FormTriagem({ cidadaoId }: { cidadaoId: string }) {
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
         {MEDIDAS.map(([n, r, ph]) => <label key={n} className={rotulo}>{r}<input name={n} inputMode="decimal" className={campo} placeholder={ph} /></label>)}
       </div>
+      <label className={rotulo}>Classificação de risco<select name="risco" defaultValue="" className={campo}><option value="">Não classificar</option><option value="EMERGENCIA">Emergência</option><option value="MUITO_URGENTE">Muito urgente</option><option value="URGENTE">Urgente</option><option value="POUCO_URGENTE">Pouco urgente</option><option value="NORMAL">Normal</option></select></label>
       <label className={rotulo}>Observação<input name="observacao" className={campo} /></label>
       <Msg e={e} />
       <div><button disabled={p} className={botao}>Registrar medidas</button></div>

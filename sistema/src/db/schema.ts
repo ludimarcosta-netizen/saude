@@ -556,6 +556,10 @@ export const triagem = pgTable(
     saturacaoO2: integer("saturacao_o2"),
     glicemia: integer("glicemia"),
     perimetroCefalicoCm: numeric("perimetro_cefalico_cm", { precision: 4, scale: 1 }),
+    cinturaCm: numeric("cintura_cm", { precision: 5, scale: 1 }),
+    quadrilCm: numeric("quadril_cm", { precision: 5, scale: 1 }),
+    reguaDor: integer("regua_dor"), // 0 a 10
+    risco: text("risco"), // classificação de risco da triagem: EMERGENCIA, MUITO_URGENTE, URGENTE, POUCO_URGENTE, NORMAL
     observacao: text("observacao"),
     ...auditoria,
   },

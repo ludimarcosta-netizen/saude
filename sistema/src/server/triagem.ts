@@ -23,10 +23,14 @@ export const triagemSchema = z.object({
   saturacaoO2: inteiro(30, 100, "Saturação entre 30 e 100"),
   glicemia: inteiro(10, 1500, "Glicemia entre 10 e 1500"),
   perimetroCefalicoCm: num(15, 70, "Perímetro cefálico entre 15 e 70 cm"),
+  cinturaCm: num(20, 300, "Cintura entre 20 e 300 cm"),
+  quadrilCm: num(20, 300, "Quadril entre 20 e 300 cm"),
+  reguaDor: inteiro(0, 10, "Régua de dor entre 0 e 10"),
+  risco: z.preprocess(vazio, z.enum(["EMERGENCIA", "MUITO_URGENTE", "URGENTE", "POUCO_URGENTE", "NORMAL"]).optional()),
   observacao: z.string().trim().max(1000).optional(),
 }).refine((d) => (d.paSistolica === undefined) === (d.paDiastolica === undefined), { message: "Informe as duas pressões (sistólica e diastólica)" })
   .refine((d) => d.paSistolica === undefined || d.paDiastolica === undefined || d.paSistolica > d.paDiastolica, { message: "Sistólica deve ser maior que a diastólica" })
-  .refine((d) => Object.entries(d).some(([k, v]) => !["cidadaoId", "atendimentoId", "observacao"].includes(k) && v !== undefined), { message: "Informe ao menos uma medida" });
+  .refine((d) => Object.entries(d).some(([k, v]) => !["cidadaoId", "atendimentoId", "observacao", "risco"].includes(k) && v !== undefined), { message: "Informe ao menos uma medida" });
 
 export async function registrarTriagem(db: Db, ator: Ator, entrada: z.input<typeof triagemSchema>) {
   exigir(ator.perfil, "prontuario:escrever");
@@ -39,7 +43,7 @@ export async function registrarTriagem(db: Db, ator: Ator, entrada: z.input<type
       cidadaoId: d.cidadaoId, atendimentoId: d.atendimentoId, profissionalId: ator.usuarioId, estabelecimentoId: ator.estabelecimentoId, medidaEm: new Date(),
       pesoKg: s(d.pesoKg), alturaCm: s(d.alturaCm), temperaturaC: s(d.temperaturaC), paSistolica: d.paSistolica ?? null, paDiastolica: d.paDiastolica ?? null,
       frequenciaCardiaca: d.frequenciaCardiaca ?? null, frequenciaRespiratoria: d.frequenciaRespiratoria ?? null, saturacaoO2: d.saturacaoO2 ?? null, glicemia: d.glicemia ?? null,
-      perimetroCefalicoCm: s(d.perimetroCefalicoCm), observacao: d.observacao || null,
+      perimetroCefalicoCm: s(d.perimetroCefalicoCm), cinturaCm: s(d.cinturaCm), quadrilCm: s(d.quadrilCm), reguaDor: d.reguaDor ?? null, risco: d.risco ?? null, observacao: d.observacao || null,
     }).returning();
     await tx.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "triagem", entidadeId: t.id, acao: "INCLUSAO", depois: { id: t.id, cidadaoId: d.cidadaoId } });
     return t;

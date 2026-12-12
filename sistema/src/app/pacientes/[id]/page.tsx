@@ -79,7 +79,7 @@ export default async function Paciente({ params }: { params: Promise<{ id: strin
           {medidas.length === 0 ? <p className="text-muted">Nenhuma medida registrada.</p> : (
             <ul className="divide-y divide-hairline">
               {medidas.map((t) => {
-                const itens = [t.pesoKg && `${Number(t.pesoKg)} kg`, t.alturaCm && `${Number(t.alturaCm)} cm`, imc(t.pesoKg, t.alturaCm) && `IMC ${imc(t.pesoKg, t.alturaCm)}`, t.paSistolica && `PA ${t.paSistolica}/${t.paDiastolica}`, t.temperaturaC && `${Number(t.temperaturaC)} °C`, t.frequenciaCardiaca && `FC ${t.frequenciaCardiaca}`, t.frequenciaRespiratoria && `FR ${t.frequenciaRespiratoria}`, t.saturacaoO2 && `SpO₂ ${t.saturacaoO2}%`, t.glicemia && `Glicemia ${t.glicemia}`].filter(Boolean);
+                const itens = [t.pesoKg && `${Number(t.pesoKg)} kg`, t.alturaCm && `${Number(t.alturaCm)} cm`, imc(t.pesoKg, t.alturaCm) && `IMC ${imc(t.pesoKg, t.alturaCm)}`, t.paSistolica && `PA ${t.paSistolica}/${t.paDiastolica}`, t.temperaturaC && `${Number(t.temperaturaC)} °C`, t.frequenciaCardiaca && `FC ${t.frequenciaCardiaca}`, t.frequenciaRespiratoria && `FR ${t.frequenciaRespiratoria}`, t.saturacaoO2 && `SpO₂ ${t.saturacaoO2}%`, t.glicemia && `Glicemia ${t.glicemia}`, t.cinturaCm && `Cintura ${Number(t.cinturaCm)} cm`, t.quadrilCm && `Quadril ${Number(t.quadrilCm)} cm`, t.reguaDor !== null && `Dor ${t.reguaDor}/10`, t.risco && `Risco ${t.risco.replaceAll("_", " ").toLowerCase()}`].filter(Boolean);
                 return <li key={t.id} className="py-2 text-[15px]"><span className="text-[13px] text-muted">{t.medidaEm.toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}</span><p>{itens.join(" · ")}</p></li>;
               })}
             </ul>)}

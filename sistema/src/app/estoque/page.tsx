@@ -3,14 +3,14 @@ import { Card, Shell } from "@/components/Shell";
 import { db } from "@/db/client";
 import { comoAtor, exigirSessao } from "@/server/auth";
 import { pode } from "@/server/rbac";
-import { lotesDoEstabelecimento, movimentacoes, saldo } from "@/server/estoque";
+import { hoje as hojeBr, lotesDoEstabelecimento, movimentacoes, saldo } from "@/server/estoque";
 import { FormAcerto, FormDispensa, FormEntrada, FormProduto } from "./Formularios";
 
 export default async function Estoque({ searchParams }: { searchParams: Promise<{ q?: string; de?: string; ate?: string }> }) {
   const s = await exigirSessao();
   const sp = await searchParams;
   const q = (sp.q ?? "").trim();
-  const hoje = new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10);
+  const hoje = hojeBr();
   const de = /^\d{4}-\d{2}-\d{2}$/.test(sp.de ?? "") ? sp.de! : hoje, ate = /^\d{4}-\d{2}-\d{2}$/.test(sp.ate ?? "") ? sp.ate! : hoje;
   const [movs, lotes] = await Promise.all([movimentacoes(db, comoAtor(s), { de, ate }), lotesDoEstabelecimento(db, comoAtor(s))]);
   const todos = await saldo(db, comoAtor(s));

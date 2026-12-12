@@ -1,7 +1,7 @@
 import { Card, Shell } from "@/components/Shell";
 import { db } from "@/db/client";
 import { comoAtor, exigirSessao } from "@/server/auth";
-import { exameDoDia, listarExames } from "@/server/laboratorio";
+import { exameDoDia, hojeBr, listarExames } from "@/server/laboratorio";
 import { exigir, pode } from "@/server/rbac";
 import { FormCancelar, FormColeta, FormEntrega, FormPedido, FormResultado } from "./Formularios";
 
@@ -9,7 +9,7 @@ export default async function Laboratorio() {
   const s = await exigirSessao();
   exigir(s.perfil, "lab:ler");
   const itens = await listarExames(db, comoAtor(s), { pendentes: true });
-  const hoje = new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10);
+  const hoje = hojeBr();
   const [dia, entregar] = await Promise.all([exameDoDia(db, comoAtor(s), hoje), listarExames(db, comoAtor(s), { aEntregar: true })]);
   const processa = pode(s.perfil, "lab:processar");
   return (

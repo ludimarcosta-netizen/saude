@@ -5,7 +5,7 @@ import { auditLog, cidadao, loteEstoque, movimentacaoEstoque, produto, usuario }
 import type { Ator } from "./cidadao";
 import { exigir } from "./rbac";
 
-const hoje = () => new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10); // data em Brasília
+export const hoje = () => new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10); // data em Brasília
 
 export const produtoSchema = z.object({ nome: z.string().trim().min(2).max(200), unidade: z.string().trim().min(1).max(10), controlado: z.coerce.boolean().default(false) });
 

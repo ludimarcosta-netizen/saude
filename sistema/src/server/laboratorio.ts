@@ -30,6 +30,7 @@ export async function solicitarExame(db: Db, ator: Ator, entrada: z.input<typeof
   });
 }
 
+export const hojeBr = () => new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10);
 export const MATERIAIS = ["SANGUE", "URINA", "FEZES", "ESCARRO", "SECRECAO", "SORO", "SWAB", "OUTRO"] as const;
 
 export async function registrarColeta(db: Db, ator: Ator, id: string, material?: string) {

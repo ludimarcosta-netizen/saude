@@ -45,6 +45,7 @@ export function GradeAgenda({ linhas, podeEscrever, situacao }: { linhas: LinhaA
         <button name="acao" value="FALTOU" disabled={!atual || !["AGENDADO", "CHEGOU"].includes(atual.status) || !podeEscrever} className={btn}><span>⊘</span>Faltante</button>
         {marcados.length > 0 ? <a href={`/imprimir/faa?ids=${marcados.join(",")}`} target="_blank" rel="noreferrer" className={`${btn} justify-start`}><span>🖨</span>Imp. FAAs{marcados.length > 1 ? ` (${marcados.length})` : ""}</a> : <span className={`${btn} opacity-40`}><span>🖨</span>Imp. FAAs</span>}
         {atual ? <Link href={`/pacientes/${atual.cidadaoId}`} className={`${btn} justify-start`}><span>🩺</span>Atendimento</Link> : <span className={`${btn} opacity-40`}><span>🩺</span>Atendimento</span>}
+        {atual ? <Link href={`/pacientes/${atual.cidadaoId}/curvas`} className={`${btn} justify-start leading-tight`}><span>📈</span>Curvas de crescimento</Link> : <span className={`${btn} leading-tight opacity-40`}><span>📈</span>Curvas de crescimento</span>}
         {atual ? <Link href={`/regulacao`} className={`${btn} justify-start`}><span className="text-bad">✚</span>Regulação</Link> : <span className={`${btn} opacity-40`}><span>✚</span>Regulação</span>}
         {atual ? <Link href={`/territorio`} className={`${btn} justify-start`}><span>⌂</span>Imóvel</Link> : <span className={`${btn} opacity-40`}><span>⌂</span>Imóvel</span>}
       </form>

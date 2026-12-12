@@ -686,3 +686,6 @@ O SIGSS monta o gráfico (peso, estatura e IMC por idade em meses, com as curvas
 
 ### Consulta Integrada: faltantes
 A opção "Mostrar faltantes" lista quem registrou chegada na triagem e foi marcado como faltante no dia.
+
+### Curvas de crescimento (portadas)
+`/pacientes/[id]/curvas` (peso, estatura e IMC por idade em meses) com as curvas de -3 a +3 desvios e as medidas da triagem do paciente, escore Z e classificação. Dados: tabelas oficiais de z-score da OMS (Child Growth Standards 0-5 anos e Growth Reference 2007 5-19 anos, baixadas de who.int com autorização do usuário em 12/12/2026), convertidas por `scripts/gerar-curvas-oms.py` em `src/data/oms-curvas.json`. Até 60 meses vale o padrão 0-5 anos; depois a referência 5-19; o peso por idade só existe até 120 meses (limite da própria OMS). Sexo diferente de M/F usa a curva masculina e avisa na tela. Botão "Curvas de crescimento" na agenda de consulta.

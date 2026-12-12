@@ -646,3 +646,6 @@ Plano de cuidados (tipo, letramento funcional, adesão, autocuidado, estágio mo
 
 ## Aviso sobre o backup do código
 O código do backup (`MV.tar.gz`) é mais antigo que o SIGSS em produção em ao menos um módulo: o risco de saúde bucal em uso (edição 3, colunas `rsbu_cs_*`, `rsbu_co_biofilme_*`) não existe nos JSPs/classes do backup, que só trazem a edição anterior. Por isso os rótulos das respostas dessa edição só podem ser conferidos na tela do SIGSS em produção; as regras de pontuação foram deduzidas e validadas contra os dados. Outros módulos podem ter o mesmo descompasso; o oráculo confiável é sempre o banco.
+
+## Veículos e viagens — feitos
+`/transporte` (menu Atendimento > Regulação > Veículos e viagens): cadastro de veículo (placa, modelo, ano, lugares, terceirizado, ativo) e viagem (veículo, saída, destino, retorno, km, passageiros e acompanhante, com limite de lugares), migração 0052. Os 13 veículos e 9 viagens antigos não foram importados (sem uso nos últimos 90 dias).

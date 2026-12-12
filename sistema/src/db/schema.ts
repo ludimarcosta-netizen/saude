@@ -1001,3 +1001,39 @@ export const acompanhamentoPrograma = pgTable("acompanhamento_programa", {
   fimEm: date("fim_em"),
   ...auditoria,
 }, (t) => [index("acomp_programa_cidadao").on(t.cidadaoId, t.programa), uniqueIndex("acomp_programa_aberto").on(t.cidadaoId, t.programa).where(sql`fim_em is null and excluido_em is null`)]);
+
+/** Frota (SIGSS: tb_veiculo). A viagem leva pacientes (TFD, transporte sanitário) e guarda saída, retorno e quilometragem. */
+export const veiculo = pgTable("veiculo", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  placa: text("placa").notNull(),
+  modelo: text("modelo").notNull(),
+  ano: integer("ano"),
+  lugares: integer("lugares"),
+  terceirizado: boolean("terceirizado").notNull().default(false),
+  ativo: boolean("ativo").notNull().default(true),
+  observacao: text("observacao"),
+  ...auditoria,
+}, (t) => [uniqueIndex("veiculo_placa").on(t.placa).where(sql`excluido_em is null`)]);
+
+export const viagem = pgTable("viagem", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  estabelecimentoId: uuid("estabelecimento_id").notNull().references(() => estabelecimento.id),
+  veiculoId: uuid("veiculo_id").notNull().references(() => veiculo.id),
+  motoristaId: uuid("motorista_id").references(() => usuario.id),
+  localSaida: text("local_saida").notNull(),
+  destino: text("destino").notNull(),
+  dataSaida: date("data_saida").notNull(),
+  horaSaida: text("hora_saida"),
+  dataRetorno: date("data_retorno"),
+  kmSaida: integer("km_saida"),
+  kmRetorno: integer("km_retorno"),
+  observacao: text("observacao"),
+  ...auditoria,
+}, (t) => [index("viagem_data").on(t.estabelecimentoId, t.dataSaida)]);
+
+export const passageiroViagem = pgTable("passageiro_viagem", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  viagemId: uuid("viagem_id").notNull().references(() => viagem.id),
+  cidadaoId: uuid("cidadao_id").notNull().references(() => cidadao.id),
+  acompanhante: boolean("acompanhante").notNull().default(false),
+}, (t) => [uniqueIndex("passageiro_viagem_unico").on(t.viagemId, t.cidadaoId), index("passageiro_viagem_viagem").on(t.viagemId)]);

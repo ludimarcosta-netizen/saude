@@ -14,6 +14,7 @@ export default async function ImprimirAtestado({ params }: { params: Promise<{ i
   const a = r.a;
   const emitido = a.criadoEm.toISOString().slice(0, 10);
   const hora = a.criadoEm.toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" });
+  const obs = a.observacao?.replace(/\s*\[SIGSS [\d-]+\]\s*$/, "").trim(); // a marca da importação não vai para o papel
   const tipo = TIPOS_ATESTADO.includes(a.tipo as never) ? ROTULO_ATESTADO[a.tipo as keyof typeof ROTULO_ATESTADO] : a.tipo;
   const endereco = [r.logradouro && `${r.logradouro}${r.numeroEnd ? `, ${r.numeroEnd}` : ""}`, r.bairro].filter(Boolean).join(" - ");
   return (
@@ -42,7 +43,7 @@ export default async function ImprimirAtestado({ params }: { params: Promise<{ i
           <p>Compareceu neste consultório para consulta{a.horaInicial ? <> no período das <b>{a.horaInicial}</b>{a.horaFinal ? <> às <b>{a.horaFinal}</b></> : null}</> : null}.</p>
           {a.acompanhante && <p className="mt-2">Acompanhante: <b>{a.acompanhante}</b></p>}
         </div>)}
-      {a.observacao && <p className="mt-4">OBS: {a.observacao}</p>}
+      {obs && <p className="mt-4">OBS: {obs}</p>}
       <Assinatura nome={r.profissional} cns={r.cnsProf} cbo={r.cbo} data={br(emitido)} />
     </Folha>
   );

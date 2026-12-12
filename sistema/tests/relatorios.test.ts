@@ -46,4 +46,9 @@ describe("relatórios: consultas, exames e controlados (PostgreSQL real)", () =>
     expect(t.responsavel.nome.length).toBeGreaterThan(0);
     await expect(m.r.termoControlados(m.db, ator, "XX")).rejects.toThrow();
   });
+  it("relatório de vacinas agrupa por imunobiológico e dose e rejeita período invertido", async () => {
+    const r = await m.r.relatorioVacinas(m.db, ator, { de: "2000-01-01", ate: "2099-12-31" });
+    expect(r.doses.reduce((a, x) => a + x.total, 0)).toBeGreaterThanOrEqual(r.pessoas);
+    await expect(m.r.relatorioVacinas(m.db, ator, { de: "2026-02-01", ate: "2026-01-01" })).rejects.toThrow(/invertido/);
+  });
 });

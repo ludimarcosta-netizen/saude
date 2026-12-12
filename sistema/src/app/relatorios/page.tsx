@@ -2,7 +2,7 @@ import { Card, Shell } from "@/components/Shell";
 import { db } from "@/db/client";
 import { comoAtor, exigirSessao } from "@/server/auth";
 import { hoje } from "@/server/estoque";
-import { relatorioConsultas, relatorioControlados, relatorioExames } from "@/server/relatorios";
+import { relatorioConsultas, relatorioControlados, relatorioVacinas, relatorioExames } from "@/server/relatorios";
 import { pode } from "@/server/rbac";
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
@@ -14,10 +14,11 @@ export default async function Relatorios({ searchParams }: { searchParams: Promi
   const h = hoje();
   const de = ISO.test(q.de ?? "") ? q.de! : h.slice(0, 8) + "01", ate = ISO.test(q.ate ?? "") ? q.ate! : h;
   const ator = comoAtor(s);
-  const [consultas, exames, controlados] = await Promise.all([
+  const [consultas, exames, controlados, vacinas] = await Promise.all([
     pode(s.perfil, "prontuario:ler") ? relatorioConsultas(db, ator, { de, ate }) : null,
     pode(s.perfil, "lab:ler") ? relatorioExames(db, ator, { de, ate }) : null,
     pode(s.perfil, "estoque:ler") ? relatorioControlados(db, ator, { de, ate }) : null,
+    pode(s.perfil, "prontuario:ler") ? relatorioVacinas(db, ator, { de, ate }) : null,
   ]);
   return (
     <Shell titulo="Relatórios">
@@ -37,6 +38,13 @@ export default async function Relatorios({ searchParams }: { searchParams: Promi
           {exames.porSituacao.length === 0 ? <p className="text-muted">Nenhum pedido no período.</p> : (
             <><p className="mb-2 text-[14px]">{exames.porSituacao.map((x) => <span key={x.situacao} className="mr-4">{x.situacao.toLowerCase()}: <b>{x.total}</b></span>)}</p>
               <p className="text-[13px] text-muted">Mais pedidos: {exames.maisPedidos.map((x) => `${x.exame} (${x.total})`).join(" · ")}</p></>)}</Card>)}
+      {vacinas && (
+        <Card className="mb-6"><h2 className="mb-3 text-[17px] font-semibold">Vacinação (SI-PNI)</h2>
+          {vacinas.doses.length === 0 ? <p className="text-muted">Nenhuma dose aplicada no período.</p> : (
+            <><p className="mb-2 text-[14px] text-muted">{vacinas.pessoas} pessoa(s) vacinada(s)</p>
+              <table className="w-full text-left text-[14px]"><thead className="text-muted"><tr><th className="py-1">Imunobiológico</th><th>Dose</th><th className="text-right">Doses aplicadas</th></tr></thead>
+                <tbody className="divide-y divide-hairline">{vacinas.doses.map((x, i) => <tr key={i}><td className="py-2">{x.imunobiologico}</td><td>{x.dose}</td><td className="text-right tabular-nums">{x.total}</td></tr>)}</tbody></table></>)}
+        </Card>)}
       {controlados && (
         <Card><div className="mb-3 flex items-center justify-between"><h2 className="text-[17px] font-semibold">Medicamentos controlados</h2><span className="flex gap-3 text-[13px]"><a className="text-accent" target="_blank" href="/imprimir/termo-controlados?tipo=ABERTURA">Termo de abertura</a><a className="text-accent" target="_blank" href="/imprimir/termo-controlados?tipo=ENCERRAMENTO">Termo de encerramento</a></span></div>
           {controlados.length === 0 ? <p className="text-muted">Nenhuma movimentação de controlado no período.</p> : (

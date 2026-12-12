@@ -1,7 +1,7 @@
 import { and, asc, eq, gte, isNull, lt, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
-import { atendimento, auditLog, cidadao, estabelecimento, exameLab, loteEstoque, movimentacaoEstoque, produto, usuario } from "@/db/schema";
+import { atendimento, auditLog, cidadao, estabelecimento, exameLab, vacinacao, loteEstoque, movimentacaoEstoque, produto, usuario } from "@/db/schema";
 import type { Ator } from "./cidadao";
 import { exigir } from "./rbac";
 
@@ -52,4 +52,15 @@ export async function termoControlados(db: Db, ator: Ator, tipo: string) {
     .where(eq(produto.controlado, true)).groupBy(produto.id).orderBy(asc(produto.nome));
   await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "relatorio", entidadeId: ator.estabelecimentoId, acao: "LEITURA", depois: { relatorio: `termo_controlados_${t}` } });
   return { tipo: t, unidade: u, responsavel: resp, itens, data: new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10) };
+}
+
+/** Vacinação (SI-PNI): doses aplicadas no período por imunobiológico e dose, e total de pessoas vacinadas. */
+export async function relatorioVacinas(db: Db, ator: Ator, periodo: { de: string; ate: string }) {
+  exigir(ator.perfil, "prontuario:ler");
+  const p = periodoSchema.parse(periodo);
+  const filtro = and(eq(vacinacao.estabelecimentoId, ator.estabelecimentoId), isNull(vacinacao.excluidoEm), gte(vacinacao.aplicadaEm, p.de), sql`${vacinacao.aplicadaEm} <= ${p.ate}`);
+  const doses = await db.select({ imunobiologico: vacinacao.imunobiologico, dose: vacinacao.dose, total: sql<number>`count(*)::int` }).from(vacinacao).where(filtro).groupBy(vacinacao.imunobiologico, vacinacao.dose).orderBy(vacinacao.imunobiologico, vacinacao.dose);
+  const [{ pessoas }] = await db.select({ pessoas: sql<number>`count(distinct ${vacinacao.cidadaoId})::int` }).from(vacinacao).where(filtro);
+  await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "relatorio", entidadeId: ator.estabelecimentoId, acao: "LEITURA", depois: { relatorio: "vacinas" } });
+  return { doses, pessoas };
 }

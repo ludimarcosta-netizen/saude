@@ -596,7 +596,7 @@ Impressos gerados no SIGSS: o que mais sai é o que não pode faltar.
 | Transferência de agendamentos | 218 | feito: botão Transferir na `/agenda` |
 | Guia de transferência de estoque | 157 | feito: `/imprimir/guia-transferencia/[pedido]` |
 | Medicamentos controlados + termos de abertura/encerramento | 62 | parcial: `/relatorios` lista as movimentações; termos **faltam** |
-| e-SUS, SI-PNI, SINAN, SIA | ~330 | exportações do sistema novo cobrem e-SUS; SI-PNI e SINAN **faltam** |
+| e-SUS, SI-PNI, SINAN, SIA | ~330 | e-SUS e SIA: exportações do sistema novo; SI-PNI: relatório de doses em `/relatorios`; SINAN **falta** |
 
 ## Dados históricos já importados para `saude_migrado`
 - Gestações: 135 ativas (risco 85/9/41, igual ao painel do SIGSS) + 287 encerradas desde 2025.
@@ -619,3 +619,6 @@ Impressos gerados no SIGSS: o que mais sai é o que não pode faltar.
 - Lista de problemas/condições: feito, com 3.402 problemas importados.
 - Antropometria histórica: 38.835 medições (peso/altura, desde 01/12/2025) importadas para a triagem; 8.073 ficaram de fora por falta de profissional com o mesmo CNS.
 - **Risco de saúde bucal**: bloqueado. As 692 avaliações do último ano usam a edição 3 do formulário, cujas perguntas e pesos não estão no backup (o JSP presente é a edição anterior, com colunas que ficam nulas nos dados atuais). Precisa do formulário atual do SIGSS para reproduzir a pontuação.
+- Frequência na prescrição (SIGSS grava dose, frequência e duração em campos): no sistema novo vão na posologia em texto livre da receita, que sai no impresso. Não há campos separados.
+- Puericultura (6 registros em 90 dias) e plano de cuidados (46): uso muito baixo; ficam para depois dos itens de maior uso.
+- Telas conferidas no navegador (login de teste local): menu agrupado, prontuário com problemas, atestados e receitas importados, impresso do atestado.

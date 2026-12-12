@@ -680,3 +680,9 @@ Fluxo do SIGSS: a recepção registra a **chegada** (`tb_agendamento_triagem_enf
 
 ### Agenda de consulta: Imp. FAAs
 `/imprimir/faa?ids=a,b,c` imprime a Ficha de Atendimento Ambulatorial (paciente, profissional, horário, quadros de medidas, queixa/anamnese, exame físico, CID, conduta, assinatura), uma folha por paciente, na ordem escolhida. A grade da agenda aceita marcar várias linhas; as ações de situação (Chegou?, Desmarcar, Faltante) continuam valendo para uma linha. O MDC do SIGSS é o menu de modelos de impressão (FAA individual, receituário comum/2 vias/especial, modelos em branco): a receita já imprime; os modelos em branco ficam pendentes.
+
+### Curvas de crescimento: bloqueio de dados
+O SIGSS monta o gráfico (peso, estatura e IMC por idade em meses, com as curvas de -3 a +3 desvios) pelo serviço `antropometria/carregaZScorePadrao`. As tabelas de referência não estão no banco (`tb_puericultura_medicao` tem 0 linhas e nenhuma tabela traz as colunas de escore) e o código que as serve está compilado. Portar exige as tabelas oficiais de referência de crescimento da OMS (0 a 19 anos); não foram digitadas de memória para não gerar curva clínica errada. Pendente de decisão: baixar as tabelas públicas da OMS.
+
+### Consulta Integrada: faltantes
+A opção "Mostrar faltantes" lista quem registrou chegada na triagem e foi marcado como faltante no dia.

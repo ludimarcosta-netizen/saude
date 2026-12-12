@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, isNull, lte, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
 import { atendimento, auditLog, cidadao, gestacao } from "@/db/schema";
@@ -84,13 +84,20 @@ export async function painelPreNatal(db: Db, ator: Ator) {
     .where(and(eq(gestacao.estabelecimentoId, ator.estabelecimentoId), eq(gestacao.status, "ATIVA"), isNull(gestacao.excluidoEm))).orderBy(gestacao.dpp);
   const hoje = hojeBr();
   const linhas: LinhaPreNatal[] = [];
+  // uma consulta só para todas as gestantes (evita N+1): atendimentos finalizados desde a menor DUM, agrupados por paciente
+  const consultasPor = new Map<string, string[]>();
+  if (ativas.length) {
+    const desde = ativas.reduce((m, x) => (x.g.dum < m ? x.g.dum : m), ativas[0].g.dum);
+    const todas = await db.select({ cidadaoId: atendimento.cidadaoId, dia: sql<string>`(${atendimento.finalizadoEm} at time zone 'America/Sao_Paulo')::date::text` }).from(atendimento)
+      .where(and(inArray(atendimento.cidadaoId, ativas.map((x) => x.g.cidadaoId)), eq(atendimento.status, "FINALIZADO"), gte(atendimento.finalizadoEm, new Date(`${desde}T00:00:00-03:00`))));
+    for (const t of todas) consultasPor.set(t.cidadaoId, [...(consultasPor.get(t.cidadaoId) ?? []), t.dia]);
+  }
   for (const x of ativas) {
-    const consultas = await db.select({ dia: sql<string>`(${atendimento.finalizadoEm} at time zone 'America/Sao_Paulo')::date::text` }).from(atendimento)
-      .where(and(eq(atendimento.cidadaoId, x.g.cidadaoId), eq(atendimento.status, "FINALIZADO"), gte(atendimento.finalizadoEm, new Date(`${x.g.dum}T00:00:00-03:00`))));
+    const consultas = (consultasPor.get(x.g.cidadaoId) ?? []).filter((d) => d >= x.g.dum);
     const limite = somarDias(x.g.dum, 97); // 13 semanas e 6 dias
     const semanas = Math.floor((new Date(`${hoje}T12:00:00Z`).getTime() - new Date(`${x.g.dum}T12:00:00Z`).getTime()) / (7 * 86400000));
     const idade = Math.floor((new Date(`${hoje}T12:00:00Z`).getTime() - new Date(`${x.nascimento}T12:00:00Z`).getTime()) / (365.25 * 86400000));
-    linhas.push({ id: x.g.id, cidadaoId: x.g.cidadaoId, nome: x.nome, dum: x.g.dum, dpp: x.g.dpp, risco: x.g.risco, semanas, idade, consultas: consultas.length, primeiroTrimestre: consultas.some((c) => c.dia <= limite) });
+    linhas.push({ id: x.g.id, cidadaoId: x.g.cidadaoId, nome: x.nome, dum: x.g.dum, dpp: x.g.dpp, risco: x.g.risco, semanas, idade, consultas: consultas.length, primeiroTrimestre: consultas.some((c) => c <= limite) });
   }
   const risco = Object.fromEntries(RISCOS_GESTACIONAIS.map((r) => [r, linhas.filter((l) => l.risco === r).length]));
   const faixas = FAIXAS.map(([rotulo, a, b]) => ({ rotulo, n: linhas.filter((l) => l.idade >= a && l.idade <= b).length }));

@@ -88,7 +88,7 @@ export default async function Paciente({ params }: { params: Promise<{ id: strin
         </Card>)}
       {pa && (pa.medicacoes.length > 0 || pa.registros.length > 0) && (
         <Card className="mb-6">
-          <h2 className="mb-3 text-[21px] font-semibold">Pronto-atendimento: medicação e enfermagem</h2>
+          <div className="mb-3 flex items-baseline justify-between"><h2 className="text-[21px] font-semibold">Pronto-atendimento: medicação e enfermagem</h2>{pa.registros.length > 0 && <a href={`/imprimir/evolucao-enfermagem/${p.id}`} target="_blank" className="text-[14px] text-accent">Imprimir evolução de enfermagem</a>}</div>
           <ul className="divide-y divide-hairline">
             {pa.medicacoes.map(({ m, doses }) => (
               <li key={m.id} className="flex items-center justify-between gap-3 py-2 text-[15px]">

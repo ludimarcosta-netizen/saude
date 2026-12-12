@@ -1,0 +1,580 @@
+# Paridade SIGSS × sistema novo
+
+Gerado do menu real do SIGSS (`def_menus`, todas as ramificações, inclusive as que a interface nova do SIGSS não mostra e a antiga 17.12 sim). Cada linha é um item de menu com link. "coberto" = existe rota equivalente (a profundidade de cada tela está em `rotinas-sigss.md`); "lacuna" = ainda sem equivalente e precisa de decisão por uso real; "infra/legado" = administração da tecnologia antiga, a confirmar.
+
+- **infra/legado ou fora do escopo (confirmar)**: 52
+- **lacuna (avaliar uso)**: 480
+- **coberto**: 37
+- total de itens: 569
+
+| Menu | JSP | Status | Rota nova |
+|---|---|---|---|
+| Sistema › SigACS - Imp. / Exp. | siabImportExportSigSaudeACS.jsp | infra/legado ou fora do escopo (confirmar) | — |
+| Sistema › Programa(s) / Protocolo(s) | recepcaoAtendimentoPrestarInfo.jsp | lacuna (avaliar uso) | — |
+| Sistema › Sisprenatal Exportador | exportadorSisprenatal.jsp | lacuna (avaliar uso) | — |
+| Sistema › Transfer&ecirc;ncia de Permiss&atilde;o | transferenciaPontoAcesso.jsp | lacuna (avaliar uso) | — |
+| Sistema › SAMU | samuIndex.jsp | lacuna (avaliar uso) | — |
+| Sistema › Histórico Registro | historicoRegistro.jsp | lacuna (avaliar uso) | — |
+| Sistema › Brasindice Importador | brasindiceImportador.jsp | lacuna (avaliar uso) | — |
+| Sistema › Usuário Sistema | usuarioSistema.jsp | coberto | /usuarios |
+| Sistema › Envio de SMS | smsMensagem.jsp | infra/legado ou fora do escopo (confirmar) | — |
+| Sistema › Hórus › Exportador Hórus | exportadorHorus.jsp | infra/legado ou fora do escopo (confirmar) | — |
+| Sistema › Hórus › Consultar Dados Hórus | consultarDadosHorus.jsp | infra/legado ou fora do escopo (confirmar) | — |
+| Sistema › Liberar Recurso | retirarLock.jsp | infra/legado ou fora do escopo (confirmar) | — |
+| Sistema › E-SUS › E-SUS Exportador (CDS/RAS) | esusNovoExp20.jsp | lacuna (avaliar uso) | — |
+| Sistema › E-SUS › Importar Cadastro Domiciliar | esusImportaCadDomicilio.jsp | lacuna (avaliar uso) | — |
+| Sistema › SESA MV › Controle Administrativo | sesaws.jsp | infra/legado ou fora do escopo (confirmar) | — |
+| Sistema › Importador SIPNI | pniImportador.jsp | lacuna (avaliar uso) | — |
+| Sistema › SMS Configuração | smsConfig.jsp | infra/legado ou fora do escopo (confirmar) | — |
+| Sistema › Ponto de Acesso | pontoDeAcesso.jsp | infra/legado ou fora do escopo (confirmar) | — |
+| Sistema › Sala de Situação | mapsTela.jsp | infra/legado ou fora do escopo (confirmar) | — |
+| Sistema › Auditoria de Usuários do Serviço | auditoria.jsp | lacuna (avaliar uso) | — |
+| Sistema › Cadastro de Configuração de Email | configuracaoEmail.jsp | lacuna (avaliar uso) | — |
+| Sistema › Configurações do Sistema › Configurações | configuracaoSistema.jsp | lacuna (avaliar uso) | — |
+| Sistema › Configurações do Sistema › Webservice | configuracaoWebservice.jsp | lacuna (avaliar uso) | — |
+| Sistema › Configurações do Sistema › Conf. Enc. Especialidade | configuracaoEncaminhamento.jsp | lacuna (avaliar uso) | — |
+| Sistema › Configurações do Sistema › Conf. Enc. Hospitalar | configuracaoEncaminhamentoHospitalar.jsp | lacuna (avaliar uso) | — |
+| Sistema › Configurações do Sistema › Conf. Solicitação Exame | configuracaoSolicitacaoExame.jsp | lacuna (avaliar uso) | — |
+| Sistema › Configurações do Sistema › Conf. Intervalo Consulta | configIntervaloConsulta.jsp | lacuna (avaliar uso) | — |
+| Sistema › Configurações do Sistema › Configura&ccedil;&atilde;o de Gravidade/Prioridade | configuracaoGravidade.jsp | lacuna (avaliar uso) | — |
+| Sistema › Configurações do Sistema › Conf. Agendamento Externo | configuracaoAgendamentoExterno.jsp | lacuna (avaliar uso) | — |
+| Sistema › Configurações do Sistema › Conf. Agendamento Externo Padr&otilde;es | configuracaoAgendamentoExternoPadroes.jsp | lacuna (avaliar uso) | — |
+| Sistema › CTMGEO Importador | ctmgeoImportador.jsp | infra/legado ou fora do escopo (confirmar) | — |
+| Sistema › Menu - Sistema - SigACS › SigACS Auditoria | sigacsAuditoria.jsp | infra/legado ou fora do escopo (confirmar) | — |
+| Sistema › Menu - Sistema - SigACS › SigACS Exportador | sigacsExportador.jsp | infra/legado ou fora do escopo (confirmar) | — |
+| Sistema › Menu - Sistema - SigACS › SigACS Importador | sigacsImportador.jsp | infra/legado ou fora do escopo (confirmar) | — |
+| Sistema › Menu - Sistema - SigACS › SigACS Backup | sigacsBackup.jsp | infra/legado ou fora do escopo (confirmar) | — |
+| Sistema › Grupo Acesso Inf. Sigilosa | grupoAcessoInfoSigilosa.jsp | lacuna (avaliar uso) | — |
+| Sistema › Trocar Senha | senhaUsuario.jsp | coberto | /login (troca de senha) |
+| Sistema › Gerador de Relat&oacute;rio | geradorRelatorio.jsp | infra/legado ou fora do escopo (confirmar) | — |
+| Sistema › H&oacute;rus BNDAF › Exportador H&oacute;rus BNDAF | exportadorHorusBNDAF.jsp | lacuna (avaliar uso) | — |
+| Sistema › H&oacute;rus BNDAF › Consultar Dados H&oacute;rus BNDAF | consultarDadosHorusBNDAF.jsp | lacuna (avaliar uso) | — |
+| Sistema › Log de Erros | errosSistema.jsp | infra/legado ou fora do escopo (confirmar) | — |
+| Sistema › Cadastro de Arquivo com Agenda de Profissionais | cadastroArquivoAgendaProfissionais.jsp | lacuna (avaliar uso) | — |
+| Sistema › Conf. Envio Acertos | configEnvioAcertos.jsp | infra/legado ou fora do escopo (confirmar) | — |
+| Sistema › Auditoria | auditoria2.jsp | coberto | audit_log (sem tela) |
+| Sistema › Correio Interno | correioInterno.jsp | infra/legado ou fora do escopo (confirmar) | — |
+| Sistema › CNAB › Gerador CNAB | cnab.jsp | infra/legado ou fora do escopo (confirmar) | — |
+| Sistema › Configuração de Relatórios | relatorio.jsp | lacuna (avaliar uso) | — |
+| Sistema › Unifica&ccedil;&atilde;o de C&oacute;digo | unificacaoDeCodigo.jsp | infra/legado ou fora do escopo (confirmar) | — |
+| Sistema › Importador DNE | importadorDNE.jsp | infra/legado ou fora do escopo (confirmar) | — |
+| Sistema › Trocar Senha Mobile | senhaUsuarioMobile.jsp | infra/legado ou fora do escopo (confirmar) | — |
+| Sistema › Configuração de Sincronização | mobileConfiguracaoImportacao.jsp | infra/legado ou fora do escopo (confirmar) | — |
+| Sistema › Configuração de Painel de Chamado | configPainelChamadaUnico.jsp | infra/legado ou fora do escopo (confirmar) | — |
+| Sistema › Editor 3.0 | editor3.jsp | infra/legado ou fora do escopo (confirmar) | — |
+| Sistema › Menus | cadMenu.jsp | infra/legado ou fora do escopo (confirmar) | — |
+| Sistema › Flow | flow.jsp | infra/legado ou fora do escopo (confirmar) | — |
+| Sistema › Hórus SI-BNAFAR › Exportador Hórus SI-BNAFAR | exportadorHorusBNAFAR.jsp | infra/legado ou fora do escopo (confirmar) | — |
+| Sistema › Editor / Flow › URL Documento | urlDocumento.jsp | infra/legado ou fora do escopo (confirmar) | — |
+| Sistema › Reverter Unificação de Código | desunificacaoDeCodigo.jsp | infra/legado ou fora do escopo (confirmar) | — |
+| Sistema › REDFM › Exportador Dados REDFM | exportadorREDFM.jsp | infra/legado ou fora do escopo (confirmar) | — |
+| Sistema › RAC › Exportador Dados RAC | exportadorRAC.jsp | infra/legado ou fora do escopo (confirmar) | — |
+| Sistema › SIGAF › Exportador Dados SIGAF | exportadorSIGAF.jsp | infra/legado ou fora do escopo (confirmar) | — |
+| Sistema › Sist. Min. da Sa&uacute;de › Importador SIGTAP | datasusImportadorSIGTAP.jsp | infra/legado ou fora do escopo (confirmar) | — |
+| Sistema › Sist. Min. da Sa&uacute;de › Relat&oacute;rio SSA2 | siabSsa2.jsp | infra/legado ou fora do escopo (confirmar) | — |
+| Sistema › Sist. Min. da Sa&uacute;de › Exp. HIPERDIA | hiperdiaExportador.jsp | infra/legado ou fora do escopo (confirmar) | — |
+| Sistema › Sist. Min. da Sa&uacute;de › Exportador SIAB | siabExportador.jsp | infra/legado ou fora do escopo (confirmar) | — |
+| Sistema › Sist. Min. da Sa&uacute;de › PNI Exportador | pniExportador.jsp | infra/legado ou fora do escopo (confirmar) | — |
+| Sistema › Sist. Min. da Sa&uacute;de › Ficha D Complementar | siabFichaDComplementar.jsp | infra/legado ou fora do escopo (confirmar) | — |
+| Sistema › Sist. Min. da Sa&uacute;de › Faturamento SIA - Ajustes e Configurações | normalizacaoDadosFaturamento.jsp | infra/legado ou fora do escopo (confirmar) | — |
+| Sistema › Sist. Min. da Sa&uacute;de › Importador Cnes | importadorCnes.jsp | infra/legado ou fora do escopo (confirmar) | — |
+| Sistema › Sist. Min. da Sa&uacute;de › Exportador RAAS | raasExportador.jsp | infra/legado ou fora do escopo (confirmar) | — |
+| Sistema › Sist. Min. da Sa&uacute;de › Ajuste de Exames para Faturamento | ajusteExameFaturamento.jsp | infra/legado ou fora do escopo (confirmar) | — |
+| Sistema › Sist. Min. da Sa&uacute;de › Importador CNES (E-SUS) | importadorCnesESUS.jsp | infra/legado ou fora do escopo (confirmar) | — |
+| Sistema › Sist. Min. da Sa&uacute;de › Faturamento | faturamento.jsp | infra/legado ou fora do escopo (confirmar) | — |
+| Sistema › Sist. Min. da Sa&uacute;de › PMA2 | PMA2.jsp | infra/legado ou fora do escopo (confirmar) | — |
+| Sistema › Sist. Min. da Sa&uacute;de › PMA2 › Ajustar Cbo - Faturamento | ajustarCboExames.jsp | infra/legado ou fora do escopo (confirmar) | — |
+| Atendimento › Serviço Social › Atendimento Social | atendimentoSocial.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Serviço Social › Lista de Espera | listaEspera.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Serviço Social › Parecer Social | parecerSocial.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Serviço Social › Controle de Benefício | controleBeneficios.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Serviço Social › Atividades Socio-Educativas › Cadastro de Atividades | oficinasCursos.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Serviço Social › Importador Questionário Sócio-Econômico | importaCadEcoIndividual.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Serviço Social › Agendamento Social | agendamentoSocial.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Serviço Social › Atendimento Social | atendimentoSocial.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Serviço Social › Atividade Coletiva Social | atividadeColetivaSocial.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Ouvidoria › Solicita&ccedil;&atilde;o | ouvidoriaSolicitacao.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Ouvidoria › Ouvidor | ouvidoriaOuvidor.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Interação com Usuário do Serviço | interacao.jsp | lacuna (avaliar uso) | — |
+| Atendimento › P.P.D.C › Cadastro P.P.D.C | ppdc.jsp | lacuna (avaliar uso) | — |
+| Atendimento › SISVAN | sisvan.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Odontologia › Agendamento Consulta | agendamentoConsulta.jsp?is_odonto=true | lacuna (avaliar uso) | — |
+| Atendimento › Odontologia › Proced. Odontol&oacute;gico | procedimentoOdontologico.jsp | coberto | /pacientes (odonto) |
+| Atendimento › Odontologia › Atendimento Odonto | atendimentoOdontoAgenda.jsp | coberto | /pacientes (odonto) |
+| Atendimento › Odontologia › Ficha de Atendimento Odont&oacute;logico Individual | fichaAtendimentoOdontologicoIndividual.jsp | lacuna (avaliar uso) | — |
+| Atendimento › ACS › Registro de Atividades | atividadesACS.jsp | coberto | /acs |
+| Atendimento › ACS › Análise Rotas | analiseRotas.jsp | lacuna (avaliar uso) | — |
+| Atendimento › ACS › Cadastro de Ocorrências | ocorrencia.jsp | lacuna (avaliar uso) | — |
+| Atendimento › ACS › Mapa de Atendimento | mapaAtendimentoDomi.jsp | lacuna (avaliar uso) | — |
+| Atendimento › ACS › Mapa de Visitas | mapaVisitas.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Serviços › Entrada de Serviços | servicosEntrada.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Recepção | recepcaoAgendamento.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Recepção › Agendamento | recepcaoAgendamento.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Recepção › Atendimento | recepcaoAtendimento.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Recepção › Programa(s) / Protocolo(s) | recepcaoAtendimentoPrestarInfo.jsp | lacuna (avaliar uso) | — |
+| Atendimento › APAC › Cadastro de APAC | producaoAPAC.jsp | lacuna (avaliar uso) | — |
+| Atendimento › APAC › Emissão APAC | emissaoAPAC.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Financeiro › Créditos e Débitos | creditoDebito.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Financeiro › Competências do Faturamento | competenciaFaturamento.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Financeiro › Tipos de Lançamento | tipoLancamento.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Financeiro › Tipos de Serviço | lancamentoTipoServico.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Financeiro › Outros Serviços | lancamentoServico.jsp | lacuna (avaliar uso) | — |
+| Atendimento › SOS › Chamado | sosChamado.jsp | lacuna (avaliar uso) | — |
+| Atendimento › SOS › Supervisor | sosSupervisor.jsp | lacuna (avaliar uso) | — |
+| Atendimento › SOS › Departamento | sosDepartamento.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Atividades › Inclus&atilde;o de Usu&aacute;rio na Turma | cadastroUsuarioTurma.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Atividades › Cadastro de Turmas | cadastroTurmas.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Atividades › Controle de Presen&ccedil;as | controlePresencaTurma.jsp | lacuna (avaliar uso) | — |
+| Atendimento › SIPNI › Registro de Vacina | pni.jsp | coberto | /pacientes (vacina) |
+| Atendimento › SIPNI › Movimento de Imunobiológico | pniMovimentoImunobiologico.jsp | lacuna (avaliar uso) | — |
+| Atendimento › SIPNI › Mapeamento Imuno | mavaImuno.jsp | lacuna (avaliar uso) | — |
+| Atendimento › SIPNI › Exportador SIPNI | pniExportador.jsp | lacuna (avaliar uso) | — |
+| Atendimento › SIPNI › Faixa Etária | faixaEtaria.jsp | lacuna (avaliar uso) | — |
+| Atendimento › SIPNI › Grupo de Faixa Etária | faixaEtariaGrupo.jsp | lacuna (avaliar uso) | — |
+| Atendimento › RAAS › Atendimento | raasAtendimento.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Pré-Natal › Cadastro de Gestação | sisprenatal.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Pré-Natal › Interrupção de Gestação | interrupcaoGestacao.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Pré-Natal › Pré-Natal | acompanhamentoPreNatal.jsp | coberto | /prenatal |
+| Atendimento › Regulação › Controle de Solicitações | regulacaoControleSolicitacao.jsp | coberto | /regulacao |
+| Atendimento › Regulação › Regulador | regulacaoRegulador.jsp | coberto | /regulacao |
+| Atendimento › Público › Gerar Senha | gerarSenha.jsp | coberto | /fila |
+| Atendimento › Público › Chamar Senha | gerarChamado.jsp | coberto | /fila |
+| Atendimento › Público › Painel de Senha | #?painelChamado | lacuna (avaliar uso) | — |
+| Atendimento › Siscan › Unidade › Exames | siscanExame.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Siscan › Unidade › Diagnósticos | siscanDiagnostico.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Siscan › Prestador › Laudos | siscanExameLaudo.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Siscan › Prestador › Tratamentos | siscanTratamento.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Siscan › Exportador Siscan | exportadorSiscan.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Agendamentos › Consulta Integrada | atendimentoConsultaAgendaIntegrada.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Agendamentos › Consulta Int. Público | #?agendaIntegradaPublico | lacuna (avaliar uso) | — |
+| Atendimento › Agendamentos › Exame Requisitado | agendamentoExameRequisitado.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Agendamentos › Atendimento Consulta | atendimentoConsultaAgenda2.jsp | coberto | /agenda |
+| Atendimento › Agendamentos › Consulta | agendamentoConsulta.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Agendamentos › Imagem Exame | conversorDicom.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Agendamentos › Consulta R&aacute;pida | consultaRapida.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Agendamentos › Consulta Requisitada | agendamentoConsultaReq.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Agendamentos › Exame | agendamentoExame.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Agendamentos › Painel de Chamado Atendimento | #?painelChamadoConsulta | lacuna (avaliar uso) | — |
+| Atendimento › Agendamentos › Exame Requisitado | agendamentoExameRequisitado.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Agendamentos › Acompanhamento P.A. | acompanhamentoPa.jsp | coberto | /pacientes (PA) |
+| Atendimento › Agendamentos › Recepção | resumoCompromisso.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Agendamentos › Acolhimento/Agendamento de Triagem | agendamentoTriagem.jsp | coberto | /agenda |
+| Atendimento › Agendamentos › Acolhimento/Atendimento de Triagem | atendimentoTriagemAgenda.jsp | coberto | /pacientes (triagem) |
+| Atendimento › Agendamentos › Acolhimento P.A. | acolhimentoPA.jsp | coberto | /pacientes (PA) |
+| Atendimento › Agendamentos › Painel de Chamado Triagem | #?painelChamadoTriagem | lacuna (avaliar uso) | — |
+| Atendimento › Agendamentos › Solicita&ccedil;&atilde;o de Consulta (Totem) | solicitacaoConsultaTotem.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Agendamentos › Configura&ccedil;&atilde;o Totem Solicita&ccedil;&atilde;o | totem-usuario.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Agendamentos › Lista de Espera | listaEspera.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Agendamentos › Transfer&ecirc;ncia de Agenda | transferenciaAgendaConsulta.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Agendamentos › Painel de Confirma&ccedil;&atilde;o de Presen&ccedil;a | painelConfirmacaoPresenca.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Agendamentos › Resumo de Compromissos | resumoCompromisso.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Agendamentos › Transferência de Exames | transferenciaAgendaExame.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Agendamentos › Agendamento em Grupo | agendamentoGrupo.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Agendamentos › Calend&aacute;rio de Agendamento | calendarioAgendamento.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Agendamentos › Puericultura | acompanhamentoPuericultura.jsp | lacuna (avaliar uso) | — |
+| Atendimento › E-SUS | esus.jsp | infra/legado ou fora do escopo (confirmar) | — |
+| Atendimento › Movimenta&ccedil;&atilde;o Estoque › Ped. Online (Dispensação) | estoquePedidoOnLineDistribuicao.jsp | coberto | /estoque/pedidos |
+| Atendimento › Movimenta&ccedil;&atilde;o Estoque › Ped. Online (Solicitação) | estoquePedidoOnLineSolicitacao.jsp | coberto | /estoque/pedidos |
+| Atendimento › Movimenta&ccedil;&atilde;o Estoque › Sa&iacute;da Estoque (Receita) | estoqueSaidaFarmacia.jsp?is_receita=true | coberto | /estoque |
+| Atendimento › Movimenta&ccedil;&atilde;o Estoque › Entrada de Estoque | estoqueEntrada.jsp | coberto | /estoque |
+| Atendimento › Movimenta&ccedil;&atilde;o Estoque › Confirma&ccedil;&atilde;o de Entrada | estoqueEntradaConfirmacao.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Movimenta&ccedil;&atilde;o Estoque › Sa&iacute;da Estoque (Transf.) | estoqueSaidaTransferencia.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Movimenta&ccedil;&atilde;o Estoque › Acerto de Estoque | estoqueAcerto.jsp | coberto | /estoque |
+| Atendimento › Movimenta&ccedil;&atilde;o Estoque › Sa&iacute;da Estoque (Farm&aacute;cia) | estoqueSaidaFarmacia.jsp | coberto | /estoque |
+| Atendimento › Movimenta&ccedil;&atilde;o Estoque › Confirma&ccedil;&atilde;o de recebimento | confirmacaoRecebimento.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Movimenta&ccedil;&atilde;o Estoque › Invent&aacute;rio › Abertura | aberturaContagem.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Movimenta&ccedil;&atilde;o Estoque › Invent&aacute;rio › Digita&ccedil;&atilde;o dos produtos | digitacaoInventario.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Movimenta&ccedil;&atilde;o Estoque › Balan&ccedil;o de estoque | balancoDeEstoque.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Movimenta&ccedil;&atilde;o Estoque › Zerar Estoque | zeraEstoque.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Procedimentos › Aplica&ccedil;&atilde;o Medicamentos | aplicacaoMedicamento.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Procedimentos › Coletivos | procedimentoColetivo.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Procedimentos › Ambulatoriais | procedimentoAmbulatorial.jsp | coberto | /pacientes (procedimento) |
+| Atendimento › Procedimentos › Odontol&oacute;gicos | procedimentoOdontologico.jsp | coberto | /pacientes (odonto) |
+| Atendimento › TFD › Laudo TFD | tfdSolicitacao.jsp | lacuna (avaliar uso) | — |
+| Atendimento › TFD › Controle TFD | tfdAnalise.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Recepção › Cadastro de Fila | atbaFila.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Recepção › Fila | recepcaoFila.jsp | coberto | /fila |
+| Atendimento › Recepção › Recepção | atbaRecepcao.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Recepção › Painel de Chamado Fila | #?painelChamadoFila | lacuna (avaliar uso) | — |
+| Atendimento › Recepção › Recepcão SIGRAH | atbaRecepcaoChamado.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Hospitalar › Despesas Interna&ccedil;&atilde;o | hospitalarInternacaoDespesas.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Hospitalar › Evolu&ccedil;&atilde;o Enfermagem | hospitalarEvolucaoEnfermagem.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Hospitalar › Transf. Prof. Resp. | hospitalarTransferenciaProfissional.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Hospitalar › A.I.H. Faturamento | hospitalarAIHFaturamento.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Hospitalar › Recepção Convênio | hospitalarRecepcaoConvenio.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Hospitalar › Atendimento Ambulatorial | hospitalarAtendimentoAmbulatorial.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Hospitalar › Despesas Hospitalares | hospitalarDespesas.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Hospitalar › Atendimento M&eacute;dico | hospitalarAtendimentoAgenda.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Hospitalar › Solicita&ccedil;&atilde;o de cirurgia eletiva | solicitacaoCirurgia.jsp | coberto | /cirurgia |
+| Atendimento › Hospitalar › Atendimento de cirurgia eletiva | atendimentoCirurgia.jsp | coberto | /cirurgia |
+| Atendimento › Hospitalar › Cadastro de A.I.H. | hospitalarAIH.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Hospitalar › Emiss&atilde;o de A.I.H. | hospitalarEmissaoAIH.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Hospitalar › Fila de Internação | filaInternacao.jsp | coberto | /internacao (parcial) |
+| Atendimento › Hospitalar › Internação Hospitalar | hospitalarInternacao.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Hospitalar › Alta de Interna&ccedil;&atilde;o | hospitalarAlta.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Hospitalar › Transf. Entre Leitos | hospitalarTransferencia.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Ouvidoria › Ouvidor | ouvidoriaOuvidor.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Ouvidoria › Solicita&ccedil;&atilde;o | ouvidoriaSolicitacao.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Visualizador Unico › Personal Health | personalHealth.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Vigil&acirc;ncia em Sa&uacute;de › Vigil&acirc;ncia Sanit&aacute;ria › Atendimento - Visita de Agentes | vigilanciaSanitariaVisitaAgente.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Vigil&acirc;ncia em Sa&uacute;de › Vigil&acirc;ncia Sanit&aacute;ria › Emiss&atilde;o de Licen&ccedil;as | vigilanciaSanitariaEmissaoLicencas.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Vigil&acirc;ncia em Sa&uacute;de › Vigil&acirc;ncia Sanit&aacute;ria › Multa e Infrações | vigilanciaSanitariaAplicacaoMulta.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Vigil&acirc;ncia em Sa&uacute;de › Vigil&acirc;ncia Sanit&aacute;ria › Emiss&atilde;o de Licen&ccedil;as | vigilanciaSanitariaEmissaoLicencas.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Vigil&acirc;ncia em Sa&uacute;de › Vigil&acirc;ncia Sanit&aacute;ria › Renovação de Licenças | vigilanciaSanitariaRenovacaoLicenca.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Vigil&acirc;ncia em Sa&uacute;de › Vigil&acirc;ncia Ambiental › Zoonozes e Animais | vigilanciaAmbientalZoonoze.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Vigil&acirc;ncia em Sa&uacute;de › Vigil&acirc;ncia Epidemiol&oacute;gica › Aplica&ccedil;&atilde;o de Vacina | vigilanciaEpidemioAplicacaoVacina.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Vigil&acirc;ncia em Sa&uacute;de › Vigil&acirc;ncia Epidemiol&oacute;gica › Declaração de Óbito | vigilanciaEpidemioDeclaracaoObito.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Vigil&acirc;ncia em Sa&uacute;de › Vigil&acirc;ncia Epidemiol&oacute;gica › Declaração de Nascido Vivo | nascidoVivo.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Vigil&acirc;ncia em Sa&uacute;de › Vigil&acirc;ncia Epidemiol&oacute;gica › Not. Doen&ccedil;as (SINAN) | vigilanciaEpidemioSinan.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Tele Orientação › Tele Orientação Procedimento | teleOrientacao.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Tele Orientação › Monitoramento | monitoramentoTeleOrientacao.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Veiculos › Agendamento de Viagem | agendamentoViagem.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Laborat&oacute;rio › Coleta de Material | laboratorioColetaMaterial.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Laborat&oacute;rio › Resultado de Exames | laboratorioEntregaResultado.jsp | coberto | /laboratorio |
+| Atendimento › Laborat&oacute;rio › Resultados de Exames Restrito | atendimentoImpressaoResultado.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Laborat&oacute;rio › Emiss&atilde;o / Entrega de Resultado | labVisualizarImprimirLaudos.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Faturamento › Profissional Faturamento | profissionalFaturamento.jsp | coberto | /faturamento |
+| Atendimento › Faturamento › Autenticação | listaCodeBar.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Prestador › Lista Presen&ccedil;a › Atendimento Exame | atendimentoExame.jsp | coberto | /laboratorio |
+| Atendimento › Prestador › Lista Presen&ccedil;a › Confirmação Resultado | confirmaResultadoExame.jsp | coberto | /laboratorio |
+| Atendimento › Prestador › Lista Presen&ccedil;a › Consulta | atendimentoConsulta.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Prestador › Lista Presen&ccedil;a › Exame | atendimentoExame.jsp | coberto | /laboratorio |
+| Atendimento › Plano Terapêutico Individual | planoTerapeutico.jsp | lacuna (avaliar uso) | — |
+| Relat&oacute;rios › Social | relatorioSocial.jsp | lacuna (avaliar uso) | — |
+| Relat&oacute;rios › Sisvan | relatorioServicoSocial.jsp | lacuna (avaliar uso) | — |
+| Relat&oacute;rios › Ouvidoria | relatorioOuvidoria.jsp | lacuna (avaliar uso) | — |
+| Relat&oacute;rios › Odontol&oacute;gico | relatorioOdonto.jsp | lacuna (avaliar uso) | — |
+| Relat&oacute;rios › Relatório Pré-Natal | relatorioSisprenatal.jsp | lacuna (avaliar uso) | — |
+| Relat&oacute;rios › Vigil&acirc;ncia › Vigil&acirc;ncia Sanit&aacute;ria | relatorioVigilanciaSanitaria.jsp | lacuna (avaliar uso) | — |
+| Relat&oacute;rios › P.P.D.C. | relatorioPPDC.jsp | lacuna (avaliar uso) | — |
+| Relat&oacute;rios › Ordem de Servi&ccedil;o | relatorioOrdemServico.jsp | lacuna (avaliar uso) | — |
+| Relat&oacute;rios › Cadastrais | relatorioCadastrais.jsp | lacuna (avaliar uso) | — |
+| Relat&oacute;rios › Serviços | relatorioServicos.jsp | lacuna (avaliar uso) | — |
+| Relat&oacute;rios › Extrato de Custo | relatorioExtratoCusto.jsp | lacuna (avaliar uso) | — |
+| Relat&oacute;rios › Oficinas e Cursos | relatorioOficinasCursos.jsp | lacuna (avaliar uso) | — |
+| Relat&oacute;rios › Recepção | relatorioRecepcao.jsp | lacuna (avaliar uso) | — |
+| Relat&oacute;rios › Contratos | relatorioContratos.jsp | lacuna (avaliar uso) | — |
+| Relat&oacute;rios › Associados | relatorioAssociados.jsp | lacuna (avaliar uso) | — |
+| Relat&oacute;rios › Financeiro | relatorioFinanceiro.jsp | lacuna (avaliar uso) | — |
+| Relat&oacute;rios › P.P.D.C | relatorioPPDC.jsp | lacuna (avaliar uso) | — |
+| Relat&oacute;rios › SISVAN | relatorioServicoSocial.jsp | lacuna (avaliar uso) | — |
+| Relat&oacute;rios › Atividades das ACS | relatorioACS.jsp | lacuna (avaliar uso) | — |
+| Relat&oacute;rios › S&oacute;cio Econ&ocirc;mico Domiciliar | relatorioSocioEcoDomiciliar.jsp | lacuna (avaliar uso) | — |
+| Relat&oacute;rios › S&oacute;cio Econ&ocirc;mico Individual | relatorioSocioEcoIndividual.jsp | lacuna (avaliar uso) | — |
+| Relat&oacute;rios › Consultas | relatorioConsulta.jsp | lacuna (avaliar uso) | — |
+| Relat&oacute;rios › APAC | relatorioAPAC.jsp | lacuna (avaliar uso) | — |
+| Relat&oacute;rios › SOS | relatorioSos.jsp | lacuna (avaliar uso) | — |
+| Relat&oacute;rios › SIPNI | relatorioVacinaSIPNI.jsp | lacuna (avaliar uso) | — |
+| Relat&oacute;rios › Faturamento SUS | relatorioFaturamentoSUS.jsp | lacuna (avaliar uso) | — |
+| Relat&oacute;rios › Planejamento Famíliar | relatorioPlanejamentoFamiliar.jsp | lacuna (avaliar uso) | — |
+| Relat&oacute;rios › PMAQ | relatorioPmaq.jsp | lacuna (avaliar uso) | — |
+| Relat&oacute;rios › SIAB | relatorioSIAB.jsp | lacuna (avaliar uso) | — |
+| Relat&oacute;rios › RAAS | relatorioRAAS.jsp | lacuna (avaliar uso) | — |
+| Relat&oacute;rios › Siscan | relatorioSiscan.jsp | lacuna (avaliar uso) | — |
+| Relat&oacute;rios › Correspondência | relatorioCorrespondencia.jsp | lacuna (avaliar uso) | — |
+| Relat&oacute;rios › E-SUS | relatorioESUS.jsp | infra/legado ou fora do escopo (confirmar) | — |
+| Relat&oacute;rios › Gestão | relatorioGestor.jsp | lacuna (avaliar uso) | — |
+| Relat&oacute;rios › Vigilância em Saúde › Vigilância Ambiental | relatorioVigilanciaAmbiental.jsp | lacuna (avaliar uso) | — |
+| Relat&oacute;rios › Vigilância em Saúde › SINAN | relatorioVigilanciaEpidemiologicaSinan.jsp | lacuna (avaliar uso) | — |
+| Relat&oacute;rios › Atestados | relatorioAtestado.jsp | lacuna (avaliar uso) | — |
+| Relat&oacute;rios › Importação de Visitas | relatorioImportAcs.jsp | lacuna (avaliar uso) | — |
+| Relat&oacute;rios › Exames | relatorioExame.jsp | lacuna (avaliar uso) | — |
+| Relat&oacute;rios › TFD | relatorioTFD.jsp | lacuna (avaliar uso) | — |
+| Relat&oacute;rios › Vacinas | relatorioVacinas.jsp | lacuna (avaliar uso) | — |
+| Relat&oacute;rios › Proced. Realizados › Proced. Ambulatoriais | relatorioProcedimento.jsp | lacuna (avaliar uso) | — |
+| Relat&oacute;rios › Proced. Realizados › Proced. Coletivos | relatorioProcedimentoColetivo.jsp | lacuna (avaliar uso) | — |
+| Relat&oacute;rios › PMAQ | relatorioPMAQ.jsp | lacuna (avaliar uso) | — |
+| Relat&oacute;rios › Fila/Recep&ccedil;&atilde;o | relatorioAtbaRecepcao.jsp | lacuna (avaliar uso) | — |
+| Relat&oacute;rios › Estoque | relatorioEstoque.jsp | lacuna (avaliar uso) | — |
+| Relat&oacute;rios › Relatorio SMS | relatorioSMS.jsp | infra/legado ou fora do escopo (confirmar) | — |
+| Relat&oacute;rios › Prontu&aacute;rio | relatorioProntuario.jsp | lacuna (avaliar uso) | — |
+| Relat&oacute;rios › Processos Judiciais | relatorioProcessosJudiciais.jsp | lacuna (avaliar uso) | — |
+| Relat&oacute;rios › Totem | relatorioTotem.jsp | lacuna (avaliar uso) | — |
+| Relat&oacute;rios › Hospitalar › Convênio | relatorioHospitalarPrivado.jsp | lacuna (avaliar uso) | — |
+| Relat&oacute;rios › Hospitalar › A.I.H. | relatorioHospitalarAIH.jsp | lacuna (avaliar uso) | — |
+| Relat&oacute;rios › Hospitalar › Interna&ccedil;&atilde;o | relatorioHospitalarInternacao.jsp | lacuna (avaliar uso) | — |
+| Relat&oacute;rios › CID e CIAP 2 | relatorioCID.jsp | lacuna (avaliar uso) | — |
+| Relat&oacute;rios › Ouvidoria | relatorioOuvidoria.jsp | lacuna (avaliar uso) | — |
+| Relat&oacute;rios › Relatório de Interações com Usuários do Serviço | relatorioInteracaoUsuario.jsp | lacuna (avaliar uso) | — |
+| Relat&oacute;rios › Notifica&ccedil;&atilde;o de Doen&ccedil;as | relatorioNotificacaoDoencas.jsp | lacuna (avaliar uso) | — |
+| Relat&oacute;rios › Med. Controlado | relatorioPsicotropicos.jsp | lacuna (avaliar uso) | — |
+| Relat&oacute;rios › Gerenc. Operadores | relatorioOperadores.jsp | lacuna (avaliar uso) | — |
+| Relat&oacute;rios › Viagem | relatorioViagem.jsp | lacuna (avaliar uso) | — |
+| Relat&oacute;rios › Acolhimento/Triagem | relatorioTriagem.jsp | lacuna (avaliar uso) | — |
+| Relat&oacute;rios › Lista&nbsp;de&nbsp;Espera | relatorioListaEspera.jsp | lacuna (avaliar uso) | — |
+| Relat&oacute;rios › Conv&ecirc;nio | relatorioConvenio.jsp | lacuna (avaliar uso) | — |
+| Relat&oacute;rios › Faturamento | relatorioFaturamento.jsp | lacuna (avaliar uso) | — |
+| Relat&oacute;rios › Relatórios de Plano Terapêutico | relatorioPlanoTerapeutico.jsp | lacuna (avaliar uso) | — |
+| Relat&oacute;rios › Ordem Judicial | relatorioOrdemJudicial.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Plano Diagnóstico | planoDiagnosticoCadastro.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Im&oacute;veis e Domic&iacute;lios › Imóveis e Domicílios | imobiliarioFamiliar.jsp | coberto | /territorio |
+| Cadastros › Im&oacute;veis e Domic&iacute;lios › Controle Familiar | controleFamiliar.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Im&oacute;veis e Domic&iacute;lios › Controle Membros Familiares | controleMembrosFamiliares.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Im&oacute;veis e Domic&iacute;lios › Situação de Moradia | situacaoMoradia.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Im&oacute;veis e Domic&iacute;lios › Zona / Localiza&ccedil;&atilde;o | zonaLocalidade.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Im&oacute;veis e Domic&iacute;lios › Cadastro de Condição de Posse / Uso da Terra | tipoCondicaoPosse.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Im&oacute;veis e Domic&iacute;lios › Tipo de Domicilio | tipoDomicilio.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Im&oacute;veis e Domic&iacute;lios › Tipo de Acesso ao Domicílio | tipoAcessoDomicilio.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Im&oacute;veis e Domic&iacute;lios › Tipo de Material de Construção | tipoMaterialConstrucao.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Im&oacute;veis e Domic&iacute;lios › Tipo de Escoamento Sanitário | tipoEscoamentoSanitario.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Im&oacute;veis e Domic&iacute;lios › Cadastro de Tipo de Tratamento de Água | tipoTratamentoAgua.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Im&oacute;veis e Domic&iacute;lios › Tipo de Abastecimento de Água | tipoAbastecimentoAgua.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Im&oacute;veis e Domic&iacute;lios › Tipo de Destino do Lixo | tipoDestinoLixo.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Im&oacute;veis e Domic&iacute;lios › Tipo de imovel | tipoImovel.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Procedimento › Procedimento | procedimentos.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Procedimento › Procedimento Configuração | procedimentoConfiguracao.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Vigil&acirc;ncia em Sa&uacute;de › Vigil&acirc;ncia Sanit&aacute;ria › Cad. Estabelecimento Visa (Contribuinte) | vigilanciaSanitariaContribuinte.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Vigil&acirc;ncia em Sa&uacute;de › Vigil&acirc;ncia Sanit&aacute;ria › Região Sanitária | regiaoSanitaria.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Vigil&acirc;ncia em Sa&uacute;de › Vigil&acirc;ncia Sanit&aacute;ria › Valores | vigilanciaSanitariaRegiaoValor.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Vigil&acirc;ncia em Sa&uacute;de › Vigil&acirc;ncia Sanit&aacute;ria › Perguntas Vigil&acirc;ncia | vigilanciaSanitariaPergunta.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Vigil&acirc;ncia em Sa&uacute;de › Vigil&acirc;ncia Sanit&aacute;ria › CNAE | vigilanciaSanitariaCnae.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Vigil&acirc;ncia em Sa&uacute;de › Vigil&acirc;ncia Sanit&aacute;ria › Question&aacute;rio Vigil&acirc;ncia | vigilanciaSanitariaQuestionarioCad.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Vigil&acirc;ncia em Sa&uacute;de › Vigil&acirc;ncia Sanit&aacute;ria › Tipo de Estabelecimento | tipoEstabelecimento.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Vigil&acirc;ncia em Sa&uacute;de › Vigil&acirc;ncia Sanit&aacute;ria › Motivo de Atendimento | motivoAtendimentoVisa.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Vigil&acirc;ncia em Sa&uacute;de › Vigil&acirc;ncia Sanit&aacute;ria › Cadastro de Perguntas | perguntaVisa.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Vigil&acirc;ncia em Sa&uacute;de › Vigil&acirc;ncia Sanit&aacute;ria › Cadastro de Questionarios | questionarioVisa.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Vigil&acirc;ncia em Sa&uacute;de › Vigil&acirc;ncia Ambiental › Animal | vigilanciaAmbientalAnimal.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Vigil&acirc;ncia em Sa&uacute;de › Vigil&acirc;ncia Ambiental › Esp&eacute;cie | vigilanciaAmbientalEspecie.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Vigil&acirc;ncia em Sa&uacute;de › Vigil&acirc;ncia Ambiental › Raças | vigilanciaAmbientalRaca.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Vigil&acirc;ncia em Sa&uacute;de › Vigil&acirc;ncia Ambiental › Vacinas | vigilanciaAmbientalVacina.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Vigil&acirc;ncia em Sa&uacute;de › Vigil&acirc;ncia Ambiental › Pelagens | vigilanciaAmbientalPelagem.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Vigil&acirc;ncia em Sa&uacute;de › Vigil&acirc;ncia Ambiental › Porte do Animal | vigilanciaAmbientalPorteAnimal.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Vigil&acirc;ncia em Sa&uacute;de › Vigil&acirc;ncia Ambiental › Adoção Animal | vigilanciaAmbientalAdocaoAnimal.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Vigil&acirc;ncia em Sa&uacute;de › Vigil&acirc;ncia Ambiental › Reg. Proc. Animal | viasProcedimentoRealizado.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Vigil&acirc;ncia em Sa&uacute;de › Vigil&acirc;ncia Ambiental › Motivo de Óbito Animal | motivoObitoAnimal.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Vigil&acirc;ncia em Sa&uacute;de › Tipo de Notificacao de Receita | tipoNotificacaoReceita.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Vigil&acirc;ncia em Sa&uacute;de › Requisição de Notificação de Receita | requisicaoNotificacaoReceita.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Fornecedor | estoqueFornecedor.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Cadastro de Feriados e Recessos | feriado.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Unidade de Serviço | unidadeServicoCadastro.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Serviços › Grupos | servicosGrupo.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Serviços › Serviços Contratados | servicosContratados.jsp | lacuna (avaliar uso) | — |
+| Cadastros › CNES › Micro-&Aacute;rea | cnesMicroArea.jsp | lacuna (avaliar uso) | — |
+| Cadastros › CNES › &Aacute;rea | cnesArea.jsp | lacuna (avaliar uso) | — |
+| Cadastros › CNES › Equipe | cnesEquipe.jsp | lacuna (avaliar uso) | — |
+| Cadastros › CNES › Cadastro de Segmento | cadastroSegmento.jsp | lacuna (avaliar uso) | — |
+| Cadastros › CNES › Equipe Equivalente | cadastroEquipeEquivalente.jsp | lacuna (avaliar uso) | — |
+| Cadastros › CNES › Ajuste Profissional Im&oacute;vel | cnesAjusteProfissionalImovel.jsp | lacuna (avaliar uso) | — |
+| Cadastros › CNES › Ajuste Im&oacute;vel | cnesAjusteImovel.jsp | lacuna (avaliar uso) | — |
+| Cadastros › CNES › Esfera Administrativa | esferaAdministrativaCnes.jsp | lacuna (avaliar uso) | — |
+| Cadastros › CNES › Natureza da Organiza&ccedil;&atilde;o | naturezaOrganizacaoCnes.jsp | lacuna (avaliar uso) | — |
+| Cadastros › CNES › Convenio CNES | convenioCnes.jsp | lacuna (avaliar uso) | — |
+| Cadastros › CNES › Grupo de Tipo Equipe CNES | grupoTipoEquipe.jsp | lacuna (avaliar uso) | — |
+| Cadastros › CNES › Tipo de Equipe CNES | tipoEquipe.jsp | lacuna (avaliar uso) | — |
+| Cadastros › CNES › Habilitação CNES/SIGTAP | habilitacao.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Recepção › Programa(s)/Protocolo(s) | recepcaoProtocolo.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Recepção › Assunto(s) | recepcaoAssunto.jsp | lacuna (avaliar uso) | — |
+| Cadastros › P.P.I. | ppi.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Bul&aacute;rio | consultaBula.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Automatiza Vaga e Cota | automatizaVaga.jsp | lacuna (avaliar uso) | — |
+| Cadastros › FPO | fpo.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Prestadores e Contratos | prestadoresContratos.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Brasindice | brasindiceCadastro.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Plano Receituário | planoReceituarioCadastro.jsp | lacuna (avaliar uso) | — |
+| Cadastros › SOS › Assunto | sosAssunto.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Serviço Social › Cadastro de Benefício | cadastroBeneficio.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Serviço Social › Modalidade de Benefício | socialModalidadeBeneficio.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Serviço Social › Tipo de Atendimento Social | cadastroTipoAtendimentoSocial.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Ligação Modular | ligacaoModularCadastro.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Convênio › Cad. Conv&ecirc;nio | cadastroConvenio.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Convênio › Conf. Cota Automatizada | configuracaoCota.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Convênio › Gerar Cotas Automatizada | cotaGeradaAutomatica.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Convênio › Tipo QUALICIS | tipoConsusSaude.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Convênio › Subtipo QUALICIS | cadastroSubtipoComsus.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Profissional › Profissionais | profissionalSaude.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Profissional › CBO › Conf. CBO | configuracaoCBO.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Profissional › CBO › Cadastro de CBO | cadastroCBO.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Profissional › CBO › Cadastro de CBO | cadastroCBO.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Profissional › CBO › Config. CBO | configuracaoCBO.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Profissional › Órgão de Classe | profissionalOrgaoClasse.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Profissional › Escala | escala.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Profissional › Especialidade CNES | cadastroEspecialidade.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Profissional › Configura&ccedil;&atilde;o Turno | configuracaoTurno.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Profissional › Configuração de Agenda Profissional | configuracaoAgenda.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Profissional › Tipo de Profissional | tipoProfissionalSaude.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Público › Guichê | guicheAtendimentoPublico.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Público › Tipo de Atendimento | tipoAtendimentoPublico.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Público › Configuração da Sigla de Prioridades | configuracaoPrioridades.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Call Center Identificação | identificacaoUsuario.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Correspondência › Mensagens para Correspondência | correspondencia.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Configura&ccedil;&atilde;o de Protocolos e Pr&eacute;-requisitos | confProtocolo.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Cadastros B&aacute;sicos › Competências SUS | competenciaSus.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Cadastros B&aacute;sicos › Unidade de Medida | unidadeMedida.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Cadastros B&aacute;sicos › Tipo de Telefone | tipoTelefone.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Cadastros B&aacute;sicos › Mantenedora | mantenedoraCnes.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Cadastros B&aacute;sicos › Dietas | dieta.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Cadastros B&aacute;sicos › Distrito Sanitario | distritoSanitario.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Cadastros B&aacute;sicos › Perguntas | pergunta.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Cadastros B&aacute;sicos › Funcionalidade | cadastroDeFuncionalidade.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Cadastros B&aacute;sicos › Região | regiao.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Cadastros B&aacute;sicos › Carater de Atendimento | caraterAtendimento.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Cadastros B&aacute;sicos › Acondicionamento | acondicionamento.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Cadastros B&aacute;sicos › Unidade Organizacional | unidadeOrganizacional.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Cadastros B&aacute;sicos › Instalação Física | instalacaoFisica.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Cadastros B&aacute;sicos › Serviço Especializado | servicoEspecializado.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Cadastros B&aacute;sicos › Tipo de Saída | tipoSaidaEncaminhamento.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Cadastros B&aacute;sicos › Serviços Ofertados | servicoCnes.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Cadastros B&aacute;sicos › Distância entre Unidades | kmEstimadaLimo.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Cadastros B&aacute;sicos › Org. Assist. Estru. | organizacaoAssistencialEstrutural.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Cadastros B&aacute;sicos › Pesquisa Perguntas | cadastroPesquisaPergunta.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Cadastros B&aacute;sicos › Exame Físico Perguntas | exameFisicoPergunta.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Cadastros B&aacute;sicos › Ficha Atendimento Perguntas | fichaAtendimentoPergunta.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Cadastros B&aacute;sicos › Tipo de Ocorrência | tipoOcorrencia.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Cadastros B&aacute;sicos › Cadastro de Comunidade Quilombola | quilombolaComunidade.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Cadastros B&aacute;sicos › Cadastro de Banco | cadastroBanco.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Cadastros B&aacute;sicos › Cadastro de Etnia | etnia.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Cadastros B&aacute;sicos › Tipo de Renda | tipoRenda.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Cadastros B&aacute;sicos › Cadastro de Tipo de Despesa | tipoDespesa.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Cadastros B&aacute;sicos › Orgão Emissor | orgaoEmissorRG.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Cadastros B&aacute;sicos › Endereçamento › Cadastro de Estado | estado.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Cadastros B&aacute;sicos › Endereçamento › Cadastro de Cidade | cidade.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Cadastros B&aacute;sicos › Endereçamento › Localidade | localidade.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Cadastros B&aacute;sicos › Endereçamento › Logradouro | logradouro.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Cadastros B&aacute;sicos › Endereçamento › Cadastro de CEP | cadastroCep.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Cadastros B&aacute;sicos › Endereçamento › Cadastro de Nacionalidade | nacionalidade.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Cadastros B&aacute;sicos › Endereçamento › Tipo Logradouro | tipologradouro.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Cadastros B&aacute;sicos › Endereçamento › Zona / Localiza&ccedil;&atilde;o | zonaLocalidade.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Cadastros B&aacute;sicos › Endereçamento › Cadastro de País | pais.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Cadastros B&aacute;sicos › Orgão Emissor Aih | aihOrgaoEmissor.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Cadastros B&aacute;sicos › Denúncia | cadastroDeDenuncia.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Cadastros B&aacute;sicos › Cadastro de Situação no Mercado de Trab. | situacaoMercadoTrabalho.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Cadastros B&aacute;sicos › Grau de Instru&ccedil;&atilde;o | grauInstrucao.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Cadastros B&aacute;sicos › Cadastro de Ra&ccedil;a/Cor | racaCor.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Cadastros B&aacute;sicos › Cadastro de Religi&atilde;o | religiao.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Cadastros B&aacute;sicos › Cadastro de Estado Civil | estadocivil.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Cadastros B&aacute;sicos › Cadastro de Grau de Parentesco | organizacaoFamiliar.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Cadastros B&aacute;sicos › CIAP - Classificacao Internacional de Atencao Primaria | ciap.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Cadastros B&aacute;sicos › CIAP - Classificacao Internacional de Atencao Primaria › Cadastro de CIAP | ciap.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Cadastros B&aacute;sicos › Motivo de Bloqueio | tipoBloqueio.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Cadastros B&aacute;sicos › Cadastro de Alergia | alergia.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Cadastros B&aacute;sicos › Comarca | comarca.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Cadastros B&aacute;sicos › Cadastro de Fórum | forum.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Cadastros B&aacute;sicos › Cadastro de Defici&ecirc;ncia | deficiencia.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Cadastros B&aacute;sicos › Cadastro de Benef&iacute;cio | cadastroBeneficio.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Cadastros B&aacute;sicos › Ordem Judicial | ordemjudicial.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Cadastros B&aacute;sicos › Agencia Bancaria | agenciaBancaria.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Cadastros B&aacute;sicos › Conta Corrente | contaCorrente.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Cadastros B&aacute;sicos › Motivo Desfecho | motivoDesfecho.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Cadastros B&aacute;sicos › Cadastro de Question&aacute;rios Din&acirc;micos | cadQuestionario.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Cadastros B&aacute;sicos › Cadastro de Enunciados e Perguntas | cadastroEnunciadoPergunta.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Cadastros B&aacute;sicos › Respostas Question&aacute;rio | respostasQuestionarios.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Cadastros B&aacute;sicos › Cadastro de Se&ccedil;&atilde;o Question&aacute;rio | secaoQuestionario.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Cadastros B&aacute;sicos › Local de Ocorrência | localOcorrencia.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Cadastros B&aacute;sicos › Abreviação | abreviacao.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Cadastros B&aacute;sicos › Cadastro de Tipo de Interação | tipoInteracao.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Cadastros B&aacute;sicos › Cadastro de Vinculo Empregaticio | cadVinculoEmpregaticio.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Cadastros B&aacute;sicos › Cadastro de Concentração | concentracao.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Cadastros B&aacute;sicos › Cadastro de População | cadastroPopulacao.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Cadastros B&aacute;sicos › Cadastro de Tipo de Estratificação | tipoEstratificacao.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Cadastros B&aacute;sicos › Cadastro de Recomendação Padrão | recomendacaoPadrao.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Cadastros B&aacute;sicos › Cadastro de Estratificação de Risco | estratificacaoRisco.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Cadastros B&aacute;sicos › Grupo Usuario Correio Int. | grupoUsuarioCorreioInterno.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Cadastros B&aacute;sicos › Grupo Usu&aacute;rio | cadGrupoUsuario.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Cadastros B&aacute;sicos › Motivo Cancelamento | motivoCancelamento.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Plano de Saúde | planoSaude.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Estoque › Produtos / Materiais | estoqueCadastroProduto.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Estoque › Fabricante | estoqueFabricante.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Estoque › Apresentação / Unidade | estoqueApresentacaoProdutos.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Estoque › Ação Terapêutica | estoqueAcoesTerapeuticas.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Estoque › Grupo Produto | estoqueGruposProdutos.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Estoque › Produtos Perfil | estoqueProdutoPerfil.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Estoque › Principio Ativo | principioAtivo.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Estoque › Centro de Custo | estoqueCentroCusto.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Estoque › Estoque | estoque.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Estoque › Cadastro de Posologia | posologiaMedicamento.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Estoque › Medicamento RENAME | medicamentoRename.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Estoque › Via de Administração | viaAdministracao.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Estoque › DCB | dcb.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Estoque › Mot. N&atilde;o Entrega Medicamento | motivoNaoEntregaMedicamento.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Estoque › Arquivo Remune e Rename | arquivoRename.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Estoque › Compet&ecirc;ncia de Estoque | competenciaEstoque.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Estoque › Cadastro de Motivo de Estorno | motivoEstorno.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Estoque › Classe de Produto | grupoProdClasse.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Estoque › Subclasse de Produto | grupoProdSubclasse.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Estoque › Subgrupo de Produtos | subgrupoProduto.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Estoque › Grupo de Reposição de Produto | grupoReposicaoProduto.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Estoque › Grupo de Programação de Produto | grupoProgramacaoProduto.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Estoque › Conta Contábil | grupoFaturamentoProduto.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Estoque › Grupo de Especificidade de Produto | grupoEspecificidadeProduto.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Estoque › Endereço de Estoque | estoqueEndereco.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Estoque › Rubrica | rubrica.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Estoque › Fonte do Recurso | fonteRecurso.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Estoque › Tipo de Entrada de Estoque | tipoEntradaEstoque.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Estoque › Lote | cadastroLoteProduto.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Estoque › Tipo de Acerto de Estoque | tipoAcertoEstoque.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Estoque › Endereço de Estoque x Produto | estoqueEnderecoProduto.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Estoque › Cadastro de Frequência | frequencia.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Estoque › Cota de Produtos / Materiais | estoqueCotaProduto.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Estoque › Período de Reposição | estoquePeriodoReposicao.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Estoque › Tipo de Saída/Transferência de Estoque | tipoSaidaEstoque.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Estoque › Etiquetas de Despacho | estoqueEtiquetaVolume.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Estoque › Tipo de Receituário | tipoReceita.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Estoque › Tipo Hórus | tipoHorus.jsp | infra/legado ou fora do escopo (confirmar) | — |
+| Cadastros › Estoque › Etiquetas de identificação | estoqueEtiquetaIdentificacao.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Estoque › Recalcular Valor Médio Produto | recalculoValorMedio.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Estoque › Órgão de Origem da Receita | orgaoOrigemReceita.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Estoque › OBM | ontologiaBrasileiraMedicamentos.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Estoque › Tipo Movimentação SIGAF | tipoMovimentacaoSIGAF.jsp | infra/legado ou fora do escopo (confirmar) | — |
+| Cadastros › Estoque › Categoria Psicotrópico | categoriaPsicotropico.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Mapeamento de Vacinas | vacinasCadastro.jsp | lacuna (avaliar uso) | — |
+| Cadastros › E-SUS › Marcadores de Consumo Alimentar | cadastroFichaConsumoAlimentar.jsp | lacuna (avaliar uso) | — |
+| Cadastros › E-SUS › Cadastro Domiciliar | imobiliarioFamiliar.jsp | coberto | /territorio |
+| Cadastros › E-SUS › Atendimento Domiciliar | fichaAtendiDomi.jsp | lacuna (avaliar uso) | — |
+| Cadastros › E-SUS › Ficha de Avaliação de Elegibilidade | fichaAvalElegi.jsp | lacuna (avaliar uso) | — |
+| Cadastros › E-SUS › Ficha de Atendimento Individual | fichaAtendiIndiv.jsp | lacuna (avaliar uso) | — |
+| Cadastros › E-SUS › Ficha de Atendimento Odont&oacute;logico Individual | fichaAtendimentoOdontologicoIndividual.jsp | lacuna (avaliar uso) | — |
+| Cadastros › E-SUS › Ficha Complementar | fichaComplementar.jsp | lacuna (avaliar uso) | — |
+| Cadastros › E-SUS › Cuidados Compartilhados | cuidadoCompartilhado.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Laboratório › Materiais de Coleta | labMaterial.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Laboratório › Bancada (Setores) | labBancada.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Laboratório › Meios de Coleta | labRecipiente.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Laboratório › Base para Exames | baseExames.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Laboratório › Cad. Laudo Padr&atilde;o | laudoPadrao.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Laboratório › Sala | salaPrestador.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Laboratório › Situação de Exame | situacaoExame.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Lista de Espera › Motivo de Atendimento | motivoAtendimento.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Lista de Espera › Conf. Origem x Prefeitura | listaEsperaMunicipio.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Lista de Espera › Transf. de Uni. Solic. da Lista de Espera | transferenciaUnidadeListaEspera.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Lista de Espera › Grupo Unidade Regulação | grupoUnidadeRegulacao.jsp | lacuna (avaliar uso) | — |
+| Cadastros › ACE › Cadastro de Tipo de Atividade ACE | aceTipoAtividade.jsp | lacuna (avaliar uso) | — |
+| Cadastros › ACE › Cadastro de Tipo de Depósito ACE | aceTipoDeposito.jsp | lacuna (avaliar uso) | — |
+| Cadastros › ACE › Cadastro de Tipo de Imóvel ACE | aceTipoImovel.jsp | lacuna (avaliar uso) | — |
+| Cadastros › ACE › Cadastro de Veneno ACE | aceVeneno.jsp | lacuna (avaliar uso) | — |
+| Cadastros › ACE › Cadastro de Tipo de Veneno ACE | aceTipoVeneno.jsp | lacuna (avaliar uso) | — |
+| Cadastros › ACE › Cadastro de Tipo de Tratamento ACE | aceTipoTratamento.jsp | lacuna (avaliar uso) | — |
+| Cadastros › CID - Cadastro Internacional de Doen&ccedil;as › Protocolo de Conduta CID | cidProtocoloConduta.jsp | lacuna (avaliar uso) | — |
+| Cadastros › CID - Cadastro Internacional de Doen&ccedil;as › Cadastro CID | cadastroCID.jsp | lacuna (avaliar uso) | — |
+| Cadastros › SIPNI › Cadastro de Lote | pniLoteProduto.jsp | lacuna (avaliar uso) | — |
+| Cadastros › SIPNI › Cadastro de Imuno | pniProduto.jsp | lacuna (avaliar uso) | — |
+| Cadastros › SIPNI › Cadastro de Campanha | campanha.jsp | lacuna (avaliar uso) | — |
+| Cadastros › SIPNI › Cadastro de Meta Vacinal | metaVacinal.jsp | lacuna (avaliar uso) | — |
+| Cadastros › SIPNI › Cad. Motivo de Indicação | pniMotivoIndicacao.jsp | lacuna (avaliar uso) | — |
+| Cadastros › SIPNI › Cadastro de Faixa Etária | pniFaixaEtaria.jsp | lacuna (avaliar uso) | — |
+| Cadastros › SIPNI › Cadastro de Fabricante | pniFabricante.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Exames › Configura&ccedil;&atilde;o de Protocolos de Exames | protocoloExames.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Veículo › Frota | veiculosCadastro.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Veículo › Fabricante | veiculosFabricantes.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Veículo › Tipo de Combustível | veiculosCombustivel.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Veículo › Abastecimento | veiculoAbastecimento.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Veículo › Manutenção | veiculoManutencao.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Veículo › Km Estimado | viagemKmEstimado.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Veículo › Cad. Tipo Agenda. Viagem | tipoAgendamentoViagem.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Veículo › Tipo de Veiculos | veiculoTipo.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Unidade | unidadeSaude.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Usuário do Serviço | cadastroPaciente.jsp | coberto | /pacientes |
+| Cadastros › Cota Geral | cadastroCotaGeral.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Hospitalar › Conv&ecirc;nio Setores | hospitalarSetoresConvenios.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Hospitalar › Aposentos | hospitalarAposentos.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Hospitalar › Setores/Quartos/Leitos | hospitalarSetoresQuartosLeitos.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Plano Terapêutico Individual › Situação da Evolução | situacaoEvolucao.jsp | lacuna (avaliar uso) | — |
+| Cadastros › Plano Terapêutico Individual › Responsável da Recomendação da Evolução | responsavelRecomendacaoEvolucao.jsp | lacuna (avaliar uso) | — |
+| SISPRENATAL | sisprenatal.jsp | lacuna (avaliar uso) | — |
+| Ocorr&ecirc;ncias › Painel TARM | samuOcorrencias.jsp | lacuna (avaliar uso) | — |
+| Ocorr&ecirc;ncias › Painel Regulador | samuRegulador.jsp | lacuna (avaliar uso) | — |
+| Ocorr&ecirc;ncias › Finalizadas | samuOcorrenciasFinalizadas.jsp | lacuna (avaliar uso) | — |
+| Frota › Quadro Frota | samuQuadroFrota.jsp | lacuna (avaliar uso) | — |
+| Frota › Cadastro Frota | samuCadastroFrota.jsp | lacuna (avaliar uso) | — |
+| Frota › Combust&iacute;vel e Manuten&ccedil;&atilde;o | samuManutencaoFrota.jsp | lacuna (avaliar uso) | — |
+| Gerencial › Cadastro Motivo Chamada | samuCadastroMotivoChamada.jsp | lacuna (avaliar uso) | — |
+| Gerencial › Configura&ccedil;&atilde;o Equipe | samuCadastroEquipe.jsp | lacuna (avaliar uso) | — |
+| Relat&oacute;rios › Ocorr&ecirc;ncias | samuRelatorioOcorrencias.jsp | lacuna (avaliar uso) | — |

@@ -1,7 +1,7 @@
-import { and, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNull, lt } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
-import { auditLog, cidadao, medicacaoAtendimento, medicacaoDose, registroEnfermagem, usuario } from "@/db/schema";
+import { auditLog, cidadao, estabelecimento, medicacaoAtendimento, medicacaoDose, registroEnfermagem, usuario } from "@/db/schema";
 import type { Ator } from "./cidadao";
 import { competenciaDe, dataBrasilia, registrarProducao } from "./producao";
 import { exigir } from "./rbac";
@@ -74,4 +74,20 @@ export async function prontoAtendimentoDoCidadao(db: Db, ator: Ator, cidadaoId: 
   const meds = await db.select().from(medicacaoAtendimento).where(and(eq(medicacaoAtendimento.cidadaoId, cidadaoId), isNull(medicacaoAtendimento.excluidoEm))).orderBy(desc(medicacaoAtendimento.prescritaEm)).limit(10);
   const doses = meds.length ? await db.select().from(medicacaoDose).where(inArray(medicacaoDose.medicacaoId, meds.map((m) => m.id))).orderBy(desc(medicacaoDose.administradaEm)) : [];
   return { registros, medicacoes: meds.map((m) => ({ m, doses: doses.filter((d) => d.medicacaoId === m.id) })) };
+}
+
+/** Evolução de enfermagem para impressão (o relatório mais gerado no SIGSS): registros do período em ordem cronológica. Auditada. */
+export async function evolucaoEnfermagemParaImpressao(db: Db, ator: Ator, cidadaoId: string, periodo: { de?: string; ate?: string } = {}) {
+  exigir(ator.perfil, "prontuario:ler");
+  const de = periodo.de ? new Date(`${periodo.de}T00:00:00-03:00`) : null;
+  const ate = periodo.ate ? new Date(new Date(`${periodo.ate}T00:00:00-03:00`).getTime() + 86400000) : null;
+  const cond = [eq(registroEnfermagem.cidadaoId, cidadaoId), eq(registroEnfermagem.estabelecimentoId, ator.estabelecimentoId), isNull(registroEnfermagem.excluidoEm)];
+  if (de) cond.push(gte(registroEnfermagem.registradoEm, de));
+  if (ate) cond.push(lt(registroEnfermagem.registradoEm, ate));
+  const registros = await db.select({ r: registroEnfermagem, autor: usuario.nome, cbo: usuario.cbo }).from(registroEnfermagem).innerJoin(usuario, eq(usuario.id, registroEnfermagem.autorId)).where(and(...cond)).orderBy(registroEnfermagem.registradoEm);
+  if (!registros.length) throw new Error("Nenhum registro de enfermagem no período");
+  const [c] = await db.select({ nome: cidadao.nome, cns: cidadao.cns, cpf: cidadao.cpf, nascimento: cidadao.nascimento }).from(cidadao).where(eq(cidadao.id, cidadaoId));
+  const [u] = await db.select({ nome: estabelecimento.nome, cnes: estabelecimento.cnes }).from(estabelecimento).where(eq(estabelecimento.id, ator.estabelecimentoId));
+  await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "registro_enfermagem", entidadeId: cidadaoId, acao: "LEITURA" });
+  return { paciente: c, unidade: u, registros };
 }

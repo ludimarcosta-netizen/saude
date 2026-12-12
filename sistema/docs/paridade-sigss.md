@@ -578,3 +578,37 @@ Gerado do menu real do SIGSS (`def_menus`, todas as ramificações, inclusive as
 | Gerencial › Cadastro Motivo Chamada | samuCadastroMotivoChamada.jsp | lacuna (avaliar uso) | — |
 | Gerencial › Configura&ccedil;&atilde;o Equipe | samuCadastroEquipe.jsp | lacuna (avaliar uso) | — |
 | Relat&oacute;rios › Ocorr&ecirc;ncias | samuRelatorioOcorrencias.jsp | lacuna (avaliar uso) | — |
+
+## Uso real (últimos 90 dias, `tb_relatorio_historico`) e situação
+Impressos gerados no SIGSS: o que mais sai é o que não pode faltar.
+| Impresso | Gerações em 90 dias | Sistema novo |
+|---|---|---|
+| Evolução de Enfermagem | 11.332 | feito: `/imprimir/evolucao-enfermagem/[paciente]` |
+| Receita (SERVICE_PRESCRIPTION) | ~21 mil (12 meses: 86 mil) | feito: `/imprimir/receita/[id]` |
+| Laudo de análise laboratorial | 3.362 | feito: `/imprimir/laudo/[id]` |
+| Requisição de exames | ~6 mil | feito: `/imprimir/exames/[paciente]` |
+| Atestado / declaração | ~5,7 mil | feito, com os 5 tipos e o texto do original: `/imprimir/atestado/[id]` |
+| Guia de encaminhamento | ~5 mil | feito: `/imprimir/encaminhamento/[id]` |
+| Laudo para solicitação/autorização (AIH) | 1.586 | **falta** |
+| Relatório de Consulta(s) | 1.395 | feito: `/relatorios` (por profissional) |
+| Relatório de Estoque | 1.080 | parcial: tela `/estoque` (saldo e movimentações), sem impressão |
+| Relatório de Exames | 381 | feito: `/relatorios` |
+| Transferência de agendamentos | 218 | **falta** |
+| Guia de transferência de estoque | 157 | **falta** (saída por transferência entre unidades) |
+| Medicamentos controlados + termos de abertura/encerramento | 62 | parcial: `/relatorios` lista as movimentações; termos **faltam** |
+| e-SUS, SI-PNI, SINAN, SIA | ~330 | exportações do sistema novo cobrem e-SUS; SI-PNI e SINAN **faltam** |
+
+## Dados históricos já importados para `saude_migrado`
+- Gestações: 135 ativas (risco 85/9/41, igual ao painel do SIGSS) + 287 encerradas desde 2025.
+- Atestados: 23.751 de 23.756 do último ano (5 sem profissional correspondente).
+- **Falta importar**: histórico de risco familiar (~60 mil registros), antropometria, problemas/condições, plano de cuidados, puericultura.
+
+## Regras conferidas contra o banco antigo
+- Risco familiar: escore e classe batem em 99,1% dos 60 mil registros (as 517 divergências são registros antigos de versão anterior do formulário); a classe R1/R2/R3 não diverge em nenhum registro com pontuação.
+- Atestado: o SIGSS grava `fim = início + dias` no afastamento (data de retorno; 79.899 registros) e `início + dias - 1` na licença-maternidade. O sistema novo segue o mesmo.
+
+## Funções do SIGSS ainda sem equivalente (por prioridade de uso)
+1. Laudo AIH, guia de transferência de estoque, transferência de agendamento, termos de controlados.
+2. Lista de problemas/condições, plano de cuidados, puericultura, risco de saúde bucal.
+3. Cadastros auxiliares (convênio, cotas, fornecedores, plano de saúde, veículos/viagem, ouvidoria, serviço social, PPDC, SINAN, SISVAN).
+4. Importação do histórico acima e conferência de cada tela contra o JSP original (disposição de campos).

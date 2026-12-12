@@ -30,7 +30,7 @@ export const atestadoSchema = z.object({
 const somar = (dia: string, n: number) => new Date(new Date(`${dia}T12:00:00Z`).getTime() + n * 86400000).toISOString().slice(0, 10);
 const hojeBr = () => new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10);
 
-/** Emite atestado/declaração. O período final é calculado (início + dias - 1); CID só é gravado quando o paciente autoriza a impressão. */
+/** Emite atestado/declaração. O fim é calculado como no SIGSS (afastamento/isolamento: retorno = início + dias; maternidade: início + dias - 1); CID só é gravado quando o paciente autoriza a impressão. */
 export async function emitirAtestado(db: Db, ator: Ator, entrada: z.input<typeof atestadoSchema>) {
   exigir(ator.perfil, "prontuario:escrever");
   const d = atestadoSchema.parse(entrada);
@@ -45,7 +45,7 @@ export async function emitirAtestado(db: Db, ator: Ator, entrada: z.input<typeof
   if (!c || !c.ativo) throw new Error("Paciente inativo ou inexistente");
   const [a] = await db.insert(atestado).values({
     cidadaoId: d.cidadaoId, atendimentoId: d.atendimentoId ?? null, profissionalId: ator.usuarioId, estabelecimentoId: ator.estabelecimentoId, tipo: d.tipo,
-    dias: precisaDias ? d.dias : null, dataInicial: inicio, dataFinal: precisaDias ? somar(inicio, d.dias! - 1) : null,
+    dias: precisaDias ? d.dias : null, dataInicial: inicio, dataFinal: precisaDias ? somar(inicio, d.tipo === "LICENCA_MATERNIDADE" ? d.dias! - 1 : d.dias!) : null, // afastamento/isolamento: data de retorno (como no SIGSS); maternidade: último dia de licença
     horaInicial: d.tipo === "COMPARECIMENTO" ? d.horaInicial ?? null : null, horaFinal: d.tipo === "COMPARECIMENTO" ? d.horaFinal ?? null : null,
     cid: d.mostrarCid ? d.cid : null, mostrarCid: d.mostrarCid, apto: d.tipo === "SANIDADE" ? d.apto : null,
     acompanhante: d.tipo === "COMPARECIMENTO" ? d.acompanhante ?? null : null, observacao: d.observacao ?? null,
@@ -63,7 +63,7 @@ export async function atestadosDoCidadao(db: Db, ator: Ator, cidadaoId: string) 
 export async function atestadoParaImpressao(db: Db, ator: Ator, id: string) {
   exigir(ator.perfil, "prontuario:ler");
   z.uuid().parse(id);
-  const [r] = await db.select({ a: atestado, paciente: cidadao.nome, cpf: cidadao.cpf, cns: cidadao.cns, profissional: usuario.nome, cnsProf: usuario.cns, cbo: usuario.cbo, unidade: estabelecimento.nome, cnes: estabelecimento.cnes })
+  const [r] = await db.select({ a: atestado, paciente: cidadao.nome, cpf: cidadao.cpf, cns: cidadao.cns, nascimento: cidadao.nascimento, logradouro: cidadao.logradouro, numeroEnd: cidadao.numero, bairro: cidadao.bairro, profissional: usuario.nome, cnsProf: usuario.cns, cbo: usuario.cbo, unidade: estabelecimento.nome, cnes: estabelecimento.cnes })
     .from(atestado).innerJoin(cidadao, eq(cidadao.id, atestado.cidadaoId)).innerJoin(usuario, eq(usuario.id, atestado.profissionalId)).innerJoin(estabelecimento, eq(estabelecimento.id, atestado.estabelecimentoId))
     .where(and(eq(atestado.id, id), eq(atestado.estabelecimentoId, ator.estabelecimentoId), isNull(atestado.excluidoEm)));
   if (!r) throw new Error("Atestado não encontrado");

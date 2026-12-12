@@ -22,7 +22,7 @@ describe("atestados e declarações (PostgreSQL real)", () => {
 
   it("afastamento calcula o período final e só guarda o CID se autorizado", async () => {
     const a = await m.a.emitirAtestado(m.db, ator, { cidadaoId: pac, tipo: "AFASTAMENTO", dias: "3", dataInicial: "2026-12-01", cid: "j11", mostrarCid: "on" } as never);
-    expect([a.dias, a.dataInicial, a.dataFinal, a.cid, a.mostrarCid]).toEqual([3, "2026-12-01", "2026-12-03", "J11", true]);
+    expect([a.dias, a.dataInicial, a.dataFinal, a.cid, a.mostrarCid]).toEqual([3, "2026-12-01", "2026-12-04", "J11", true]);
     const b = await m.a.emitirAtestado(m.db, ator, { cidadaoId: pac, tipo: "AFASTAMENTO", dias: "2", cid: "J11" } as never);
     expect([b.cid, b.mostrarCid]).toEqual([null, false]);
     await expect(m.a.emitirAtestado(m.db, ator, { cidadaoId: pac, tipo: "AFASTAMENTO" } as never)).rejects.toThrow(/dias/);
@@ -31,7 +31,7 @@ describe("atestados e declarações (PostgreSQL real)", () => {
   it("regras de cada tipo: maternidade 120/180, sanidade exige apto, comparecimento com horário", async () => {
     await expect(m.a.emitirAtestado(m.db, ator, { cidadaoId: pac, tipo: "LICENCA_MATERNIDADE", dias: "90" } as never)).rejects.toThrow(/120 ou 180/);
     const l = await m.a.emitirAtestado(m.db, ator, { cidadaoId: pac, tipo: "LICENCA_MATERNIDADE", dias: "120", dataInicial: "2026-01-01" } as never);
-    expect(l.dataFinal).toBe("2026-04-30");
+    expect(l.dataFinal).toBe("2026-04-30"); // maternidade: último dia (120 dias a partir de 01/01)
     await expect(m.a.emitirAtestado(m.db, ator, { cidadaoId: pac, tipo: "SANIDADE" } as never)).rejects.toThrow(/apto/);
     const s = await m.a.emitirAtestado(m.db, ator, { cidadaoId: pac, tipo: "SANIDADE", apto: "true" } as never);
     expect([s.apto, s.dias]).toEqual([true, null]);

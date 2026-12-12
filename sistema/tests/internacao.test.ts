@@ -50,6 +50,20 @@ describe("internação hospitalar (PostgreSQL real)", () => {
     const v = await m.i.darAlta(m.db, ator, i4.id, "12", { tipoObito: "1", cidCausaMorte: "I46.9" } as never);
     expect([v.motivoAlta, v.motivoSaidaSih, v.tipoObito, v.cidCausaMorte]).toEqual(["MELHORADO", "12", null, null]); // dados de óbito só valem em óbito
   });
+  it("lista de internados e transferência do profissional responsável", async () => {
+    const { db } = m; const schema = await import("@/db/schema");
+    const [med] = await db.insert(schema.usuario).values({ login: `med-${suf}`, senhaHash: "x", nome: `Médico ${suf}` }).returning();
+    const [naoMed] = await db.insert(schema.usuario).values({ login: `enf-${suf}`, senhaHash: "x", nome: `Enf ${suf}` }).returning();
+    await db.insert(schema.acesso).values([{ usuarioId: med.id, estabelecimentoId: ator.estabelecimentoId, perfil: "MEDICO" }, { usuarioId: naoMed.id, estabelecimentoId: ator.estabelecimentoId, perfil: "ENFERMEIRO" }]);
+    const lista = await m.i.internadosDaUnidade(db, ator);
+    const meu = lista.find((x) => x.internacaoId === ids.int)!;
+    expect([meu.paciente.startsWith("Interna Um"), meu.idade >= 40, meu.dias >= 1]).toEqual([true, true, true]);
+    expect((await m.i.medicosDaUnidade(db, ator)).some((x) => x.id === med.id)).toBe(true);
+    await expect(m.i.transferirResponsavel(db, ator, ids.int, naoMed.id)).rejects.toThrow(/não é médico/);
+    await m.i.transferirResponsavel(db, ator, ids.int, med.id);
+    expect((await m.i.internadosDaUnidade(db, ator)).find((x) => x.internacaoId === ids.int)!.medicoId).toBe(med.id);
+    await expect(m.i.transferirResponsavel(db, { ...ator, perfil: "RECEPCAO" }, ids.int, med.id)).rejects.toThrow(/negado/);
+  });
   it("mapa de leitos mostra a ocupação", async () => {
     const mapa = await m.i.mapaDeLeitos(m.db, ator);
     expect(mapa.find((x) => x.leitoId === ids.l1)?.ocupado).toBe(true);

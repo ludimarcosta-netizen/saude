@@ -3,7 +3,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/db/client";
 import { comoAtor, exigirSessao } from "@/server/auth";
 import { buscarCidadaos } from "@/server/cidadao";
-import { criarLeito, darAlta, internar, transferir, MOTIVOS_ALTA } from "@/server/internacao";
+import { criarLeito, darAlta, internar, transferir, transferirResponsavel, MOTIVOS_ALTA } from "@/server/internacao";
 import type { Estado } from "../pacientes/actions";
 
 function msg(e: unknown): string {
@@ -42,5 +42,14 @@ export async function alta(_: Estado, fd: FormData): Promise<Estado> {
     await darAlta(db, comoAtor(s), txt(fd, "internacaoId"), motivo, { tipoObito: txt(fd, "tipoObito"), cidCausaMorte: txt(fd, "cidCausaMorte"), cidPrincipal: txt(fd, "cidPrincipal"), cidSecundario: txt(fd, "cidSecundario"), cidCausasAssociadas: txt(fd, "cidCausasAssociadas"), observacao: txt(fd, "observacao") } as never);
     revalidatePath("/internacao");
     return { ok: "Alta registrada." };
+  } catch (e) { return { erro: msg(e) }; }
+}
+
+export async function trocarResponsavel(_: Estado, fd: FormData): Promise<Estado> {
+  const s = await exigirSessao();
+  try {
+    await transferirResponsavel(db, comoAtor(s), txt(fd, "internacaoId"), txt(fd, "medicoId"));
+    revalidatePath("/internacao");
+    return { ok: "Profissional responsável transferido." };
   } catch (e) { return { erro: msg(e) }; }
 }

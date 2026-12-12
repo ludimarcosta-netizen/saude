@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
-import { auditLog, cidadao, internacao, leito } from "@/db/schema";
+import { acesso, auditLog, cidadao, internacao, leito, usuario } from "@/db/schema";
 import type { Ator } from "./cidadao";
 import { exigir } from "./rbac";
 import { procedimento as buscarProcedimento } from "./sigtap";
@@ -120,4 +120,40 @@ export async function historicoInternacoes(db: Db, ator: Ator, cidadaoId: string
   const itens = await db.select().from(internacao).where(and(eq(internacao.cidadaoId, cidadaoId), eq(internacao.estabelecimentoId, ator.estabelecimentoId))).orderBy(desc(internacao.admitidoEm)).limit(50);
   await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "internacao", entidadeId: cidadaoId, acao: "LEITURA" });
   return itens;
+}
+
+/** Internados do estabelecimento, como na agenda hospitalar do SIGSS: idade, dias, leito e médico responsável. */
+export async function internadosDaUnidade(db: Db, ator: Ator) {
+  exigir(ator.perfil, "internacao:ler");
+  const linhas = await db.select({ i: internacao, paciente: cidadao.nome, nascimento: cidadao.nascimento, medico: usuario.nome, setor: leito.setor, codigo: leito.codigo }).from(internacao)
+    .innerJoin(cidadao, eq(cidadao.id, internacao.cidadaoId)).innerJoin(usuario, eq(usuario.id, internacao.medicoId)).innerJoin(leito, eq(leito.id, internacao.leitoId))
+    .where(and(eq(internacao.estabelecimentoId, ator.estabelecimentoId), eq(internacao.status, "INTERNADO"), isNull(internacao.excluidoEm))).orderBy(asc(leito.setor), asc(leito.codigo));
+  await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "internacao", entidadeId: ator.estabelecimentoId, acao: "LEITURA" });
+  const agora = Date.now();
+  return linhas.map((l) => ({
+    internacaoId: l.i.id, cidadaoId: l.i.cidadaoId, paciente: l.paciente, medico: l.medico, medicoId: l.i.medicoId, leito: `${l.setor} · ${l.codigo}`,
+    admitidoEm: l.i.admitidoEm, dias: Math.max(1, Math.ceil((agora - l.i.admitidoEm.getTime()) / 86400000)),
+    idade: Math.floor((agora - new Date(`${l.nascimento}T12:00:00Z`).getTime()) / (365.25 * 86400000)),
+  }));
+}
+
+/** Médicos com acesso ao estabelecimento (candidatos a responsável pela internação). */
+export async function medicosDaUnidade(db: Db, ator: Ator) {
+  exigir(ator.perfil, "internacao:ler");
+  return db.selectDistinct({ id: usuario.id, nome: usuario.nome }).from(acesso).innerJoin(usuario, eq(usuario.id, acesso.usuarioId))
+    .where(and(eq(acesso.estabelecimentoId, ator.estabelecimentoId), eq(acesso.perfil, "MEDICO"), isNull(acesso.excluidoEm))).orderBy(asc(usuario.nome));
+}
+
+/** Transfere o profissional responsável pela internação (Transf. Prof. Resp. do SIGSS). */
+export async function transferirResponsavel(db: Db, ator: Ator, internacaoId: string, novoMedicoId: string) {
+  exigir(ator.perfil, "internacao:gerir");
+  z.uuid().parse(internacaoId); z.uuid().parse(novoMedicoId);
+  return db.transaction(async (tx) => {
+    const [i] = await tx.select().from(internacao).where(and(eq(internacao.id, internacaoId), eq(internacao.estabelecimentoId, ator.estabelecimentoId), eq(internacao.status, "INTERNADO")));
+    if (!i) throw new Error("Internação ativa não encontrada");
+    const [a] = await tx.select({ id: acesso.id }).from(acesso).where(and(eq(acesso.usuarioId, novoMedicoId), eq(acesso.estabelecimentoId, ator.estabelecimentoId), eq(acesso.perfil, "MEDICO"), isNull(acesso.excluidoEm)));
+    if (!a) throw new Error("O profissional escolhido não é médico desta unidade");
+    await tx.update(internacao).set({ medicoId: novoMedicoId, atualizadoEm: new Date() }).where(eq(internacao.id, internacaoId));
+    await tx.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "internacao", entidadeId: internacaoId, acao: "ALTERACAO", antes: { medicoId: i.medicoId }, depois: { medicoId: novoMedicoId } });
+  });
 }

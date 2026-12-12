@@ -1,7 +1,7 @@
 "use client";
 import { useActionState } from "react";
 import type { Estado } from "../pacientes/actions";
-import { admitir, alta, novoLeito, transferencia } from "./actions";
+import { admitir, alta, novoLeito, transferencia, trocarResponsavel } from "./actions";
 
 const campo = "mt-1 w-full rounded-xl bg-black/[.06] px-3 py-2 text-[15px] text-ink outline-none";
 const rot = "block text-[13px] text-muted";
@@ -72,6 +72,18 @@ export function FormAlta({ internados }: { internados: OpLeito[] }) {
       <label className={rot}>CID-10 causas associadas<input name="cidCausasAssociadas" className={campo} /></label>
       <label className={`${rot} sm:col-span-2`}>Observações<input name="observacao" className={campo} /></label>
       <div className="flex items-end"><button disabled={p || !internados.length} className={btn}>Dar alta</button></div>
+      <div className="sm:col-span-3"><Msg e={e} /></div>
+    </form>
+  );
+}
+
+export function FormResponsavel({ internados, medicos }: { internados: OpLeito[]; medicos: OpLeito[] }) {
+  const [e, a, p] = useActionState<Estado, FormData>(trocarResponsavel, {});
+  return (
+    <form action={a} className="grid gap-3 sm:grid-cols-3" aria-label="Transferir profissional responsável">
+      <label className={rot}>Internação<Leitos nome="internacaoId" leitos={internados} /></label>
+      <label className={rot}>Novo responsável<select name="medicoId" className={campo}>{medicos.map((m) => <option key={m.id} value={m.id}>{m.rotulo}</option>)}</select></label>
+      <div className="flex items-end"><button disabled={p || !internados.length} className={btn}>Transferir responsável</button></div>
       <div className="sm:col-span-3"><Msg e={e} /></div>
     </form>
   );

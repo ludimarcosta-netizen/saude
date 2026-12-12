@@ -26,7 +26,7 @@ export default async function Regulacao() {
               <div className="flex flex-wrap items-center gap-2"><span className="text-muted">#{posicao}</span><span aria-label={`Risco ${e.risco}`} className={`inline-block size-3 rounded-full ${COR[e.risco]}`} />
                 <span className="font-medium">{e.especialidade}</span> · {paciente} · <span className="text-muted">{e.cid10}</span></div>
               <p className="text-muted">{e.justificativa}</p>
-              <div className="flex flex-wrap items-center gap-4">{regula && <FormAgendar id={e.id} />}<FormCancelar id={e.id} /></div>
+              <div className="flex flex-wrap items-center gap-4">{regula && <FormAgendar id={e.id} />}<FormCancelar id={e.id} /><a href={`/imprimir/encaminhamento/${e.id}`} target="_blank" className="text-accent">Imprimir guia</a></div>
             </li>))}
         </ul>
       </Card>
@@ -37,7 +37,7 @@ export default async function Regulacao() {
           {agendados.map(({ e, paciente }) => (
             <li key={e.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
               <span><span className="font-medium">{e.especialidade}</span> · {paciente} · {e.destino} · <span className="text-muted">{br(e.dataAgendada)}</span></span>
-              {regula && <FormConcluir id={e.id} />}
+              <span className="flex items-center gap-3"><a href={`/imprimir/encaminhamento/${e.id}`} target="_blank" className="text-accent">Imprimir guia</a>{regula && <FormConcluir id={e.id} />}</span>
             </li>))}
         </ul>
       </Card>

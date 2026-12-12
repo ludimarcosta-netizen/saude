@@ -1,7 +1,7 @@
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
-import { auditLog, cidadao, encaminhamento } from "@/db/schema";
+import { auditLog, cidadao, encaminhamento, estabelecimento, usuario } from "@/db/schema";
 import type { Ator } from "./cidadao";
 import { exigir } from "./rbac";
 import { procedimento as buscarProcedimento } from "./sigtap";
@@ -86,3 +86,15 @@ export async function acompanhar(db: Db, ator: Ator) {
   return itens;
 }
 
+
+/** Guia de encaminhamento para impressão (REFERRAL_REQUEST do SIGSS). Auditada. */
+export async function encaminhamentoParaImpressao(db: Db, ator: Ator, id: string) {
+  exigir(ator.perfil, "regulacao:ler");
+  z.uuid().parse(id);
+  const [x] = await db.select({ e: encaminhamento, paciente: cidadao.nome, cpf: cidadao.cpf, cns: cidadao.cns, nascimento: cidadao.nascimento, profissional: usuario.nome, cnsProf: usuario.cns, cbo: usuario.cbo, unidade: estabelecimento.nome, cnes: estabelecimento.cnes })
+    .from(encaminhamento).innerJoin(cidadao, eq(cidadao.id, encaminhamento.cidadaoId)).innerJoin(usuario, eq(usuario.id, encaminhamento.solicitanteId)).innerJoin(estabelecimento, eq(estabelecimento.id, encaminhamento.origemId))
+    .where(and(eq(encaminhamento.id, id), eq(encaminhamento.origemId, ator.estabelecimentoId), isNull(encaminhamento.excluidoEm)));
+  if (!x) throw new Error("Encaminhamento não encontrado");
+  await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "encaminhamento", entidadeId: id, acao: "LEITURA" });
+  return x;
+}

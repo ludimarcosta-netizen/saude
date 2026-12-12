@@ -21,7 +21,7 @@ export default async function Laboratorio() {
         <ul className="divide-y divide-hairline text-[14px]">
           {itens.map(({ e, paciente }) => (
             <li key={e.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
-              <span><span className="font-medium">{e.nomeExame}</span> · {paciente} · <span className="text-muted">{e.status === "SOLICITADO" ? "Aguardando coleta" : "Coletado"}</span></span>
+              <span><span className="font-medium">{e.nomeExame}</span> · {paciente} · <span className="text-muted">{e.status === "SOLICITADO" ? "Aguardando coleta" : "Coletado"}</span> · <a href={`/imprimir/exames/${e.cidadaoId}`} target="_blank" className="text-accent">Imprimir requisição</a></span>
               {processa && <span className="flex flex-wrap items-center gap-2">{e.status === "SOLICITADO" ? <FormColeta id={e.id} /> : <FormResultado id={e.id} />}<FormCancelar id={e.id} /></span>}
             </li>))}
         </ul>
@@ -30,7 +30,7 @@ export default async function Laboratorio() {
         <h2 className="mb-3 text-[17px] font-semibold">Resultados a entregar ({entregar.length})</h2>
         {entregar.length === 0 && <p className="text-muted">Nenhum resultado aguardando entrega.</p>}
         <ul className="divide-y divide-hairline text-[14px]">{entregar.map(({ e, paciente }) => (
-          <li key={e.id} className="flex flex-wrap items-center justify-between gap-2 py-3"><span><span className="font-medium">{e.nomeExame}</span> · {paciente} · {e.resultado} {e.unidade}</span>{processa && <FormEntrega id={e.id} />}</li>))}</ul>
+          <li key={e.id} className="flex flex-wrap items-center justify-between gap-2 py-3"><span><span className="font-medium">{e.nomeExame}</span> · {paciente} · {e.resultado} {e.unidade}</span><span className="flex items-center gap-3"><a href={`/imprimir/laudo/${e.id}`} target="_blank" className="text-accent">Imprimir laudo</a>{processa && <FormEntrega id={e.id} />}</span></li>))}</ul>
       </Card>
       <Card className="mt-6">
         <h2 className="mb-3 text-[17px] font-semibold">Pedidos de hoje por paciente</h2>

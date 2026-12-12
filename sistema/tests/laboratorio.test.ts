@@ -63,4 +63,13 @@ describe("laboratório: pedido, coleta e resultado (PostgreSQL real, SIGTAP real
     await expect(m.l.solicitarExame(m.db, { ...ator, perfil: "RECEPCAO" }, { cidadaoId: pac, procedimento: LAB })).rejects.toThrow(/Acesso negado/);
     await expect(m.l.lancarResultado(m.db, { ...ator, perfil: "MEDICO" }, id, { resultado: "1" })).rejects.toThrow();
   });
+  it("requisição lista só pedidos pendentes e laudo só sai com resultado liberado", async () => {
+    const novo = await m.l.solicitarExame(m.db, ator, { cidadaoId: pac, procedimento: LAB });
+    const req = await m.l.requisicaoParaImpressao(m.db, ator, pac);
+    expect(req.itens.some(({ e }) => e.id === novo.id)).toBe(true);
+    expect(req.itens.every(({ e }) => e.status === "SOLICITADO" || e.status === "COLETADO")).toBe(true);
+    await expect(m.l.laudoParaImpressao(m.db, ator, novo.id)).rejects.toThrow(/sem resultado/);
+    const laudo = await m.l.laudoParaImpressao(m.db, ator, id);
+    expect([laudo.e.resultado, laudo.liberou !== null]).toEqual(["100", true]);
+  });
 });

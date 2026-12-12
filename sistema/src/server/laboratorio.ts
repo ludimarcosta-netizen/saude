@@ -1,7 +1,7 @@
 import { and, desc, eq, gte, inArray, isNull, lt } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
-import { auditLog, cidadao, exameLab, usuario } from "@/db/schema";
+import { auditLog, cidadao, estabelecimento, exameLab, usuario } from "@/db/schema";
 import type { Ator } from "./cidadao";
 import { competenciaDe, dataBrasilia, registrarProducao } from "./producao";
 import { exigir } from "./rbac";
@@ -113,4 +113,29 @@ export async function exameDoDia(db: Db, ator: Ator, dia: string) {
   }
   await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "exame_lab", entidadeId: ator.estabelecimentoId, acao: "LEITURA" });
   return [...grupos.values()];
+}
+
+/** Requisição de exames do paciente (EXAMINATION_REQUIREMENTS): todos os pedidos ainda sem resultado, na mesma folha. Auditada. */
+export async function requisicaoParaImpressao(db: Db, ator: Ator, cidadaoId: string) {
+  exigir(ator.perfil, "lab:ler");
+  z.uuid().parse(cidadaoId);
+  const itens = await db.select({ e: exameLab, solicitante: usuario.nome, cnsProf: usuario.cns, cbo: usuario.cbo }).from(exameLab).innerJoin(usuario, eq(usuario.id, exameLab.solicitanteId))
+    .where(and(eq(exameLab.cidadaoId, cidadaoId), eq(exameLab.estabelecimentoId, ator.estabelecimentoId), inArray(exameLab.status, ["SOLICITADO", "COLETADO"]), isNull(exameLab.excluidoEm))).orderBy(exameLab.nomeExame);
+  if (!itens.length) throw new Error("Nenhum exame pendente para este paciente");
+  const [c] = await db.select({ nome: cidadao.nome, cpf: cidadao.cpf, cns: cidadao.cns }).from(cidadao).where(eq(cidadao.id, cidadaoId));
+  const [u] = await db.select({ nome: estabelecimento.nome, cnes: estabelecimento.cnes }).from(estabelecimento).where(eq(estabelecimento.id, ator.estabelecimentoId));
+  await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "exame_lab", entidadeId: cidadaoId, acao: "LEITURA" });
+  return { paciente: c, unidade: u, itens, solicitante: itens[0].solicitante, cnsProf: itens[0].cnsProf, cbo: itens[0].cbo };
+}
+
+/** Laudo (resultado liberado) de um exame para impressão (EXAM_DIAGNOSTIC). Auditado. */
+export async function laudoParaImpressao(db: Db, ator: Ator, id: string) {
+  exigir(ator.perfil, "lab:ler");
+  z.uuid().parse(id);
+  const [x] = await db.select({ e: exameLab, paciente: cidadao.nome, cpf: cidadao.cpf, cns: cidadao.cns, liberou: usuario.nome, cnsProf: usuario.cns, cbo: usuario.cbo, unidade: estabelecimento.nome, cnes: estabelecimento.cnes })
+    .from(exameLab).innerJoin(cidadao, eq(cidadao.id, exameLab.cidadaoId)).innerJoin(estabelecimento, eq(estabelecimento.id, exameLab.estabelecimentoId)).leftJoin(usuario, eq(usuario.id, exameLab.resultadoPorId))
+    .where(and(eq(exameLab.id, id), eq(exameLab.estabelecimentoId, ator.estabelecimentoId), inArray(exameLab.status, ["RESULTADO", "ENTREGUE"]), isNull(exameLab.excluidoEm)));
+  if (!x) throw new Error("Exame sem resultado liberado");
+  await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "exame_lab", entidadeId: id, acao: "LEITURA" });
+  return x;
 }

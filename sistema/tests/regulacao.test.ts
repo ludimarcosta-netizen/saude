@@ -55,4 +55,10 @@ describe("regulação: encaminhamentos e fila por risco (PostgreSQL real)", () =
     await expect(m.r.solicitar(m.db, { ...ator, perfil: "FARMACEUTICO" }, { cidadaoId: p[0], especialidade: esp, cid10: "R07.4", risco: "AZUL", justificativa: just })).rejects.toThrow(/Acesso negado/);
     await expect(m.r.agendar(m.db, { ...ator, perfil: "RECEPCAO" }, ids[2], { destino: "Hospital", dataAgendada: "2027-02-01" })).rejects.toThrow(/Acesso negado/);
   });
+  it("guia de encaminhamento para impressão traz paciente, justificativa e solicitante", async () => {
+    const e = await sol(0, "AMARELO");
+    const x = await m.r.encaminhamentoParaImpressao(m.db, ator, e.id);
+    expect([x.e.cid10, x.e.justificativa, x.paciente.length > 0, x.profissional.length > 0]).toEqual(["R07.4", just, true, true]);
+    await expect(m.r.encaminhamentoParaImpressao(m.db, { ...ator, estabelecimentoId: "00000000-0000-4000-8000-000000000000" }, e.id)).rejects.toThrow(/não encontrado/);
+  });
 });

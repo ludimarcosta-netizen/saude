@@ -386,6 +386,13 @@
       "when": 1797113921829,
       "tag": "0054_fila_internacao",
       "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1797114463277,
+      "tag": "0055_chegada_triagem",
+      "breakpoints": true
     }
   ]
 }

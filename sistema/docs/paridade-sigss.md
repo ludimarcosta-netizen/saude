@@ -665,3 +665,6 @@ O código do backup (`MV.tar.gz`) é mais antigo que o SIGSS em produção em ao
 | Lista de Espera (encaminhamentos) | 3.852 (3.144 agendados, 262 aguardando, 219 finalizados) | 175 | lacuna: a Regulação importada vem de `tb_regulacao`, não de `tb_lista_espera` |
 | SISVAN | 19 | — | lacuna, uso mínimo |
 | Acolhimento P.A., Declaração de Nascido Vivo, Plano Terapêutico Individual, Siscan (exames), Totem, Tele Orientação, licenças da vigilância sanitária, vacinas de animais, agendamento em grupo, transferência de exames | 0 | 0 | sem uso: não portados |
+
+### Acolhimento/Triagem (migration 0055)
+Fluxo do SIGSS: a recepção registra a **chegada** (`tb_agendamento_triagem_enfe`) e a enfermagem faz o **atendimento de triagem** (`tb_triagem_enfermagem`). No novo: `/triagem` registra chegada, marca faltante e leva à triagem (medidas e risco); a Consulta Integrada mostra a fila depois da triagem. Importadas 35.191 de 35.193 chegadas dos últimos 365 dias (`scripts/legado/extrair-chegadas.py` + `scripts/migrar-chegadas.ts`, idempotente). Pendente: painel de chamado da triagem e relatório Acolhimento/Triagem.

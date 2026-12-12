@@ -1060,3 +1060,16 @@ export const filaInternacao = pgTable("fila_internacao", {
   situacao: text("situacao").notNull().default("AGUARDANDO"), // AGUARDANDO, INTERNADO, EXCLUIDO
   ...auditoria,
 }, (t) => [index("fila_internacao_unidade").on(t.estabelecimentoId, t.situacao, t.criadoEm)]);
+
+/** Chegada para acolhimento/triagem (SIGSS: Acolhimento/Agendamento de Triagem): a recepção registra o paciente na unidade e ele entra na fila da triagem. */
+export const chegadaTriagem = pgTable("chegada_triagem", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  cidadaoId: uuid("cidadao_id").notNull().references(() => cidadao.id),
+  estabelecimentoId: uuid("estabelecimento_id").notNull().references(() => estabelecimento.id),
+  registradoPorId: uuid("registrado_por_id").notNull().references(() => usuario.id),
+  chegouEm: timestamp("chegou_em", { withTimezone: true }).defaultNow().notNull(),
+  acompanhante: text("acompanhante"),
+  faltante: boolean("faltante").notNull().default(false),
+  saiuEm: timestamp("saiu_em", { withTimezone: true }),
+  ...auditoria,
+}, (t) => [index("chegada_triagem_unidade").on(t.estabelecimentoId, t.chegouEm)]);

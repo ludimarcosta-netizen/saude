@@ -618,7 +618,8 @@ Impressos gerados no SIGSS: o que mais sai é o que não pode faltar.
 - Termos de abertura/encerramento do livro de controlados: feito (`/imprimir/termo-controlados`, link em `/relatorios`).
 - Lista de problemas/condições: feito, com 3.402 problemas importados.
 - Antropometria histórica: 38.835 medições (peso/altura, desde 01/12/2025) importadas para a triagem; 8.073 ficaram de fora por falta de profissional com o mesmo CNS.
-- **Risco de saúde bucal**: bloqueado. As 692 avaliações do último ano usam a edição 3 do formulário, cujas perguntas e pesos não estão no backup (o JSP presente é a edição anterior, com colunas que ficam nulas nos dados atuais). Precisa do formulário atual do SIGSS para reproduzir a pontuação.
+- **Risco de saúde bucal**: FEITO (ver abaixo). Antes estava bloqueado.
+- ~~Risco de saúde bucal bloqueado~~: As 692 avaliações do último ano usam a edição 3 do formulário, cujas perguntas e pesos não estão no backup (o JSP presente é a edição anterior, com colunas que ficam nulas nos dados atuais). Precisa do formulário atual do SIGSS para reproduzir a pontuação.
 - Frequência na prescrição (SIGSS grava dose, frequência e duração em campos): no sistema novo vão na posologia em texto livre da receita, que sai no impresso. Não há campos separados.
 - Puericultura (6 registros em 90 dias) e plano de cuidados (46): uso muito baixo; ficam para depois dos itens de maior uso.
 - Telas conferidas no navegador (login de teste local): menu agrupado, prontuário com problemas, atestados e receitas importados, impresso do atestado.
@@ -633,3 +634,6 @@ Impressos gerados no SIGSS: o que mais sai é o que não pode faltar.
 | Convênios | 10 | 1 | cadastro de referência; portar só se o faturamento por convênio for retomado |
 | SINAN (notificações) | 3.836 | 38 | importadas 234 notificações do último ano para `/vigilancia`; a ficha impressa no layout do SINAN ainda falta |
 Conclusão: não há função de uso corrente nesses grupos que o sistema novo deixe de ter, exceto a ficha SINAN, o formulário de risco de saúde bucal (aguardando a captura da edição 3) e o alinhamento fino de campos tela a tela.
+
+## Risco de saúde bucal (edição 3) — feito
+O formulário não está no backup, mas o SIGSS grava em cada coluna os **pontos da resposta**. Com isso deduzi a regra dos dados: total = soma dos 24 critérios (confere em 692 de 692 registros); classe: baixo 0–5, médio 6–14, alto ≥ 15; formulário infantil (0–5 anos): alto ≥ 13. Importadas 687 avaliações do último ano com total e classe idênticos aos do SIGSS (0 divergências; 5 sem profissional correspondente). O formulário novo mostra os critérios com 0–3 pontos; os **rótulos das opções de resposta** (o que vale 1, 2 ou 3 em cada pergunta) não constam no backup e precisam ser conferidos contra a tela original.

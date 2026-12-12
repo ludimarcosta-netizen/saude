@@ -99,6 +99,17 @@ export async function situacaoProblema(fd: FormData): Promise<void> {
   revalidatePath(`/pacientes/${String(fd.get("cidadaoId"))}`);
 }
 
+export async function riscoBucal(_: Estado, fd: FormData): Promise<Estado> {
+  const s = await exigirSessao();
+  const { registrarRiscoBucal, CRITERIOS_BUCAL } = await import("@/server/risco-bucal");
+  try {
+    const criterios = Object.fromEntries(CRITERIOS_BUCAL.map(([k]) => [k, Number(fd.get(k) ?? 0)]));
+    const r = await registrarRiscoBucal(db, comoAtor(s), { cidadaoId: String(fd.get("cidadaoId")), criterios });
+    revalidatePath(`/pacientes/${String(fd.get("cidadaoId"))}`);
+    return { ok: `Risco ${r.risco.toLowerCase()} (${r.pontos} pontos).` };
+  } catch (e) { return { erro: mensagem(e) }; }
+}
+
 export async function triar(_: Estado, fd: FormData): Promise<Estado> {
   const s = await exigirSessao();
   const { registrarTriagem } = await import("@/server/triagem");

@@ -953,3 +953,16 @@ export const problema = pgTable("problema", {
   observacao: text("observacao"),
   ...auditoria,
 }, (t) => [index("problema_cidadao").on(t.cidadaoId, t.situacao)]);
+
+/** Estratificação de risco em saúde bucal (edição 3 do SIGSS): cada critério guarda os pontos da resposta; total e classe (BAIXO/MEDIO/ALTO) são calculados no servidor. */
+export const riscoSaudeBucal = pgTable("risco_saude_bucal", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  cidadaoId: uuid("cidadao_id").notNull().references(() => cidadao.id),
+  estabelecimentoId: uuid("estabelecimento_id").notNull().references(() => estabelecimento.id),
+  registradoPorId: uuid("registrado_por_id").notNull().references(() => usuario.id),
+  criterios: jsonb("criterios").$type<Record<string, number>>().notNull(),
+  pontos: integer("pontos").notNull(),
+  risco: text("risco").notNull(), // BAIXO, MEDIO, ALTO
+  crianca: boolean("crianca").notNull().default(false), // formulário de 0 a 5 anos usa corte de alto risco diferente
+  ...auditoria,
+}, (t) => [index("risco_bucal_cidadao").on(t.cidadaoId, t.criadoEm)]);

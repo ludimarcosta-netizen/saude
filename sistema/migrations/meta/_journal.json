@@ -344,6 +344,13 @@
       "when": 1797107136322,
       "tag": "0048_problema",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1797108359421,
+      "tag": "0049_risco_saude_bucal",
+      "breakpoints": true
     }
   ]
 }

@@ -2,7 +2,7 @@
 import { revalidatePath } from "next/cache";
 import { db } from "@/db/client";
 import { comoAtor, exigirSessao } from "@/server/auth";
-import { agendar, cancelarAgendamento, gerarHorarios } from "@/server/agenda";
+import { agendar, cancelarAgendamento, gerarHorarios, mudarSituacao } from "@/server/agenda";
 import { buscarCidadaos } from "@/server/cidadao";
 import type { Estado } from "../pacientes/actions";
 
@@ -34,5 +34,11 @@ export async function marcar(_: Estado, fd: FormData): Promise<Estado> {
 export async function cancelar(fd: FormData): Promise<void> {
   const s = await exigirSessao();
   await cancelarAgendamento(db, comoAtor(s), String(fd.get("id")));
+  revalidatePath("/agenda");
+}
+
+export async function situacao(fd: FormData): Promise<void> {
+  const s = await exigirSessao();
+  await mudarSituacao(db, comoAtor(s), String(fd.get("id")), String(fd.get("acao")) as never, (String(fd.get("risco") ?? "") || undefined) as never);
   revalidatePath("/agenda");
 }

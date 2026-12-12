@@ -267,6 +267,13 @@
       "when": 1797046420289,
       "tag": "0037_atendimento_gestante_necessidades",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1797096176520,
+      "tag": "0038_agendamento_chegada_risco",
+      "breakpoints": true
     }
   ]
 }

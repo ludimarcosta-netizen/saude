@@ -32,17 +32,17 @@ export async function gerarHorarios(db: Db, ator: Ator, entrada: z.input<typeof 
   return ins.length;
 }
 
-export async function listarDia(db: Db, ator: Ator, dia: string) {
+export async function listarDia(db: Db, ator: Ator, dia: string, profissionalId?: string) {
   exigir(ator.perfil, "agenda:ler");
   const ini = new Date(`${dia}T00:00:00-03:00`), fim = new Date(ini.getTime() + 86400000);
   const horarios = await db.select({ h: agendaHorario, profissional: usuario.nome }).from(agendaHorario)
     .innerJoin(usuario, eq(usuario.id, agendaHorario.profissionalId))
-    .where(and(eq(agendaHorario.estabelecimentoId, ator.estabelecimentoId), gte(agendaHorario.inicio, ini), lt(agendaHorario.inicio, fim), isNull(agendaHorario.excluidoEm)))
+    .where(and(eq(agendaHorario.estabelecimentoId, ator.estabelecimentoId), gte(agendaHorario.inicio, ini), lt(agendaHorario.inicio, fim), isNull(agendaHorario.excluidoEm), profissionalId ? eq(agendaHorario.profissionalId, profissionalId) : undefined))
     .orderBy(asc(agendaHorario.inicio));
   const ids = horarios.map((x) => x.h.id);
   const ags = ids.length
     ? await db.select({ a: agendamento, nome: cidadao.nome }).from(agendamento).innerJoin(cidadao, eq(cidadao.id, agendamento.cidadaoId))
-        .where(and(inArray(agendamento.horarioId, ids), inArray(agendamento.status, ["AGENDADO", "CONSULTADO", "FALTOU"])))
+        .where(and(inArray(agendamento.horarioId, ids), inArray(agendamento.status, ["AGENDADO", "CHEGOU", "CONSULTADO", "FALTOU"])))
     : [];
   const porHorario = new Map(ags.map((x) => [x.a.horarioId, x]));
   return horarios.map((x) => ({ ...x, agendamento: porHorario.get(x.h.id) ?? null }));
@@ -75,5 +75,22 @@ export async function cancelarAgendamento(db: Db, ator: Ator, id: string) {
     if (!a) throw new Error("Agendamento não encontrado ou já finalizado");
     await tx.update(agendamento).set({ status: "CANCELADO", atualizadoEm: new Date() }).where(eq(agendamento.id, id));
     await tx.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "agendamento", entidadeId: id, acao: "ALTERACAO", antes: a, depois: { ...a, status: "CANCELADO" } });
+  });
+}
+
+export const RISCOS = ["EMERGENCIA", "MUITO_URGENTE", "URGENTE", "POUCO_URGENTE", "NORMAL"] as const;
+
+/** Transição do agendamento do dia. Chegou (com risco) e Faltante só valem para AGENDADO/CHEGOU; desmarcar = CANCELADO. */
+export async function mudarSituacao(db: Db, ator: Ator, id: string, acao: "CHEGOU" | "FALTOU" | "DESMARCAR", risco?: (typeof RISCOS)[number]) {
+  exigir(ator.perfil, "agenda:escrever");
+  z.uuid().parse(id);
+  const r = acao === "CHEGOU" ? z.enum(RISCOS).default("NORMAL").parse(risco) : null;
+  await db.transaction(async (tx) => {
+    const [x] = await tx.select({ a: agendamento }).from(agendamento).innerJoin(agendaHorario, eq(agendaHorario.id, agendamento.horarioId))
+      .where(and(eq(agendamento.id, id), eq(agendaHorario.estabelecimentoId, ator.estabelecimentoId), inArray(agendamento.status, ["AGENDADO", "CHEGOU"])));
+    if (!x) throw new Error("Agendamento não encontrado ou já finalizado");
+    const novo = acao === "CHEGOU" ? { status: "CHEGOU", chegouEm: new Date(), risco: r } : acao === "FALTOU" ? { status: "FALTOU" } : { status: "CANCELADO" };
+    await tx.update(agendamento).set({ ...novo, atualizadoEm: new Date() }).where(eq(agendamento.id, id));
+    await tx.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "agendamento", entidadeId: id, acao: "ALTERACAO", antes: { status: x.a.status }, depois: novo });
   });
 }

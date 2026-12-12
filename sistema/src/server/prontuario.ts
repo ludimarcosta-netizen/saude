@@ -1,4 +1,4 @@
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, inArray, desc, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
 import { agendamento, atendimento, atendimentoDiagnostico, auditLog, cidadao, estabelecimento, usuario } from "@/db/schema";
@@ -98,7 +98,7 @@ export async function finalizarAtendimento(db: Db, ator: Ator, id: string) {
       cnsProfissional: prof?.cns ?? null, cbo: prof?.cbo ?? null, data: dataBrasilia(agora), procedimento, cid10: a.cid10,
       origem: "ATENDIMENTO", competenciaApresentacao: competenciaDe(agora),
     })));
-    if (a.agendamentoId) await tx.update(agendamento).set({ status: "CONSULTADO", atualizadoEm: new Date() }).where(and(eq(agendamento.id, a.agendamentoId), eq(agendamento.status, "AGENDADO")));
+    if (a.agendamentoId) await tx.update(agendamento).set({ status: "CONSULTADO", atualizadoEm: new Date() }).where(and(eq(agendamento.id, a.agendamentoId), inArray(agendamento.status, ["AGENDADO", "CHEGOU"])));
     await tx.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "atendimento", entidadeId: id, acao: "ALTERACAO", antes: { status: "RASCUNHO" }, depois: { status: "FINALIZADO" } });
     return f;
   });

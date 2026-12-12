@@ -140,12 +140,14 @@ export const agendamento = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     horarioId: uuid("horario_id").notNull().references(() => agendaHorario.id),
     cidadaoId: uuid("cidadao_id").notNull().references(() => cidadao.id),
-    status: text("status").notNull().default("AGENDADO"), // AGENDADO, CONSULTADO, FALTOU, CANCELADO
+    status: text("status").notNull().default("AGENDADO"), // AGENDADO, CHEGOU, CONSULTADO, FALTOU, CANCELADO (desmarcado = CANCELADO)
+    chegouEm: timestamp("chegou_em", { withTimezone: true }),
+    risco: text("risco"), // classificação na chegada: EMERGENCIA, MUITO_URGENTE, URGENTE, POUCO_URGENTE, NORMAL
     ...auditoria,
   },
   // um horário só pode ter UM agendamento ativo (garantido no banco, não só na aplicação)
   (t) => [
-    uniqueIndex("agendamento_horario_ativo").on(t.horarioId).where(sql`${t.status} in ('AGENDADO','CONSULTADO','FALTOU')`),
+    uniqueIndex("agendamento_horario_ativo").on(t.horarioId).where(sql`${t.status} in ('AGENDADO','CHEGOU','CONSULTADO','FALTOU')`),
     index("agendamento_cidadao").on(t.cidadaoId),
   ],
 );

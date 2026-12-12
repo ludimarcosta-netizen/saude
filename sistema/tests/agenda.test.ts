@@ -43,6 +43,20 @@ describe("agenda (PostgreSQL real)", () => {
     await m.ag.cancelarAgendamento(m.db, ator, a1.id);
     await expect(m.ag.agendar(m.db, ator, { horarioId: h, cidadaoId: c2 })).resolves.toBeTruthy();
   });
+  it("chegada com risco, faltante e desmarcar; filtro por profissional", async () => {
+    const dia = (await m.ag.listarDia(m.db, ator, longe, profId));
+    const livres = dia.filter((x) => !x.agendamento);
+    const a = await m.ag.agendar(m.db, ator, { horarioId: livres[0].h.id, cidadaoId: c1 });
+    const b = await m.ag.agendar(m.db, ator, { horarioId: livres[1].h.id, cidadaoId: c2 });
+    await m.ag.mudarSituacao(m.db, ator, a.id, "CHEGOU", "URGENTE");
+    const vista = (await m.ag.listarDia(m.db, ator, longe, profId)).find((x) => x.agendamento?.a.id === a.id)!.agendamento!.a;
+    expect([vista.status, vista.risco, !!vista.chegouEm]).toEqual(["CHEGOU", "URGENTE", true]);
+    await m.ag.mudarSituacao(m.db, ator, b.id, "FALTOU");
+    await expect(m.ag.mudarSituacao(m.db, ator, b.id, "CHEGOU")).rejects.toThrow(/finalizado/); // faltante não volta
+    await m.ag.mudarSituacao(m.db, ator, a.id, "DESMARCAR");
+    await expect(m.ag.mudarSituacao(m.db, { ...ator, perfil: "RECEPCAO" }, a.id, "FALTOU")).rejects.toThrow();
+    expect((await m.ag.listarDia(m.db, ator, longe, "00000000-0000-4000-8000-000000000000")).length).toBe(0);
+  });
   it("concorrência: só uma de duas marcações simultâneas vence", async () => {
     const dia = (await m.ag.listarDia(m.db, ator, longe)).filter((x) => x.h.profissionalId === profId);
     const h = dia[1].h.id;

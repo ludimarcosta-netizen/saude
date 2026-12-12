@@ -23,6 +23,7 @@ const menu: Grupo[] = [
     { titulo: "Faturamento", itens: [{ href: "/faturamento", rotulo: "Faturamento" }] },
   ] },
   { rotulo: "Cadastros", secoes: [{ itens: [{ href: "/pacientes", rotulo: "Pacientes" }, { href: "/territorio", rotulo: "Imóveis e Domicílios" }, { href: "/usuarios", rotulo: "Profissionais", so: "usuario:gerir" }] }] },
+  { rotulo: "Relatórios", secoes: [{ itens: [{ href: "/relatorios", rotulo: "Consultas, exames e controlados" }] }] },
   { rotulo: "Sistema", secoes: [{ itens: [{ href: "/integracoes", rotulo: "Integrações" }] }] },
 ];
 const linkMenu = "block rounded-lg px-3 py-1.5 text-[14px] text-ink hover:bg-black/5";

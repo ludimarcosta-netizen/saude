@@ -695,3 +695,6 @@ A opção "Mostrar faltantes" lista quem registrou chegada na triagem e foi marc
 
 ### Consulta Integrada: especialidade
 Filtro "Especialidade (CBO)": o CBO vem do profissional da consulta agendada do paciente no dia (agenda ativa na unidade). Paciente sem consulta agendada aparece só em "Todas".
+
+### Relatório de prontuário (impressão)
+`/imprimir/prontuario/[cidadaoId]`: como no SIGSS, pede justificativa e registra a impressão no histórico (`audit_log`, entidade `prontuario_impressao`); a folha só abre com o protocolo da impressão do próprio usuário (válido por 15 min) e traz os atendimentos finalizados em ordem cronológica, sem rascunhos. A justificativa não vai na URL. Link "Prontuário" na Consulta Integrada.

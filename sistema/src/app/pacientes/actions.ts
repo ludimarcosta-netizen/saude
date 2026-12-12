@@ -110,6 +110,26 @@ export async function riscoBucal(_: Estado, fd: FormData): Promise<Estado> {
   } catch (e) { return { erro: mensagem(e) }; }
 }
 
+export async function planejar(_: Estado, fd: FormData): Promise<Estado> {
+  const s = await exigirSessao();
+  const { registrarPlanoCuidados } = await import("@/server/cuidado");
+  try {
+    await registrarPlanoCuidados(db, comoAtor(s), Object.fromEntries(fd) as never);
+    revalidatePath(`/pacientes/${String(fd.get("cidadaoId"))}`);
+    return { ok: "Plano de cuidados registrado." };
+  } catch (e) { return { erro: mensagem(e) }; }
+}
+
+export async function cuidadoAcao(fd: FormData): Promise<void> {
+  const s = await exigirSessao();
+  const c = await import("@/server/cuidado");
+  const ator = comoAtor(s), acao = String(fd.get("acao")), id = String(fd.get("id"));
+  if (acao === "ENCERRAR_PLANO") await c.encerrarPlanoCuidados(db, ator, id);
+  else if (acao === "ENCERRAR_ACOMP") await c.encerrarAcompanhamento(db, ator, id);
+  else if (acao === "INICIAR_PUERICULTURA") await c.iniciarAcompanhamento(db, ator, String(fd.get("cidadaoId")), "PUERICULTURA");
+  revalidatePath(`/pacientes/${String(fd.get("cidadaoId"))}`);
+}
+
 export async function triar(_: Estado, fd: FormData): Promise<Estado> {
   const s = await exigirSessao();
   const { registrarTriagem } = await import("@/server/triagem");

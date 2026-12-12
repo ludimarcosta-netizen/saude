@@ -640,3 +640,6 @@ O formulário não está no backup, mas o SIGSS grava em cada coluna os **pontos
 
 ## Disposição dos campos: prescrição
 A grade de prescrição do SIGSS tem Medicamento, Concentração, Posologia, Via(s) de administração, Qtde, Dose e Frequência/Duração. A receita do sistema novo ganhou **Via de administração** e **Frequência / duração** (migração 0050), que saem no impresso e no prontuário. Dose segue dentro da posologia.
+
+## Plano de cuidados e puericultura — feitos
+Plano de cuidados (tipo, letramento funcional, adesão, autocuidado, estágio motivacional, suporte familiar e social, problemas, considerações, início/fim) e acompanhamento de puericultura (um aberto por vez) no prontuário, migração 0051. Histórico antigo (46 planos em 90 dias, 6 acompanhamentos) não foi importado.

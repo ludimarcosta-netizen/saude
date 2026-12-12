@@ -968,3 +968,36 @@ export const riscoSaudeBucal = pgTable("risco_saude_bucal", {
   crianca: boolean("crianca").notNull().default(false), // formulário de 0 a 5 anos usa corte de alto risco diferente
   ...auditoria,
 }, (t) => [index("risco_bucal_cidadao").on(t.cidadaoId, t.criadoEm)]);
+
+/** Plano de cuidados do paciente (SIGSS: tb_plano_cuidados): avaliação do cuidado compartilhado, com início e fim. */
+export const planoCuidados = pgTable("plano_cuidados", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  cidadaoId: uuid("cidadao_id").notNull().references(() => cidadao.id),
+  estabelecimentoId: uuid("estabelecimento_id").notNull().references(() => estabelecimento.id),
+  profissionalId: uuid("profissional_id").notNull().references(() => usuario.id),
+  tipo: text("tipo"),
+  letramentoFuncional: text("letramento_funcional"),
+  adesaoTerapeutica: text("adesao_terapeutica"),
+  capacidadeAutocuidado: text("capacidade_autocuidado"),
+  estagioMotivacional: text("estagio_motivacional"),
+  suporteFamiliar: text("suporte_familiar"),
+  suporteSocial: text("suporte_social"),
+  problemasEquipe: text("problemas_equipe"),
+  problemasPaciente: text("problemas_paciente"),
+  consideracoes: text("consideracoes"),
+  inicioEm: date("inicio_em").notNull(),
+  fimEm: date("fim_em"),
+  ...auditoria,
+}, (t) => [index("plano_cuidados_cidadao").on(t.cidadaoId, t.inicioEm)]);
+
+/** Acompanhamento em programa (SIGSS: puericultura). Um paciente só tem um acompanhamento aberto por programa. */
+export const acompanhamentoPrograma = pgTable("acompanhamento_programa", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  cidadaoId: uuid("cidadao_id").notNull().references(() => cidadao.id),
+  estabelecimentoId: uuid("estabelecimento_id").notNull().references(() => estabelecimento.id),
+  profissionalId: uuid("profissional_id").notNull().references(() => usuario.id),
+  programa: text("programa").notNull(), // PUERICULTURA
+  inicioEm: date("inicio_em").notNull(),
+  fimEm: date("fim_em"),
+  ...auditoria,
+}, (t) => [index("acomp_programa_cidadao").on(t.cidadaoId, t.programa), uniqueIndex("acomp_programa_aberto").on(t.cidadaoId, t.programa).where(sql`fim_em is null and excluido_em is null`)]);

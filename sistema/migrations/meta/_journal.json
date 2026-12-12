@@ -358,6 +358,13 @@
       "when": 1797108590552,
       "tag": "0050_receita_via_frequencia",
       "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1797108888202,
+      "tag": "0051_plano_cuidados_acompanhamento",
+      "breakpoints": true
     }
   ]
 }

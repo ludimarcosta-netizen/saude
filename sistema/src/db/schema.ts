@@ -937,3 +937,19 @@ export const atestado = pgTable("atestado", {
   observacao: text("observacao"),
   ...auditoria,
 }, (t) => [index("atestado_cidadao").on(t.cidadaoId, t.criadoEm), index("atestado_unidade").on(t.estabelecimentoId, t.criadoEm)]);
+
+/** Lista de problemas e condições do paciente (SIGSS: tb_problema + evolução). Situação como no e-SUS: ativo, latente, resolvido. */
+export const problema = pgTable("problema", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  cidadaoId: uuid("cidadao_id").notNull().references(() => cidadao.id),
+  estabelecimentoId: uuid("estabelecimento_id").notNull().references(() => estabelecimento.id),
+  registradoPorId: uuid("registrado_por_id").notNull().references(() => usuario.id),
+  descricao: text("descricao").notNull(),
+  cid10: text("cid10"),
+  ciap: text("ciap"),
+  situacao: text("situacao").notNull().default("ATIVO"), // ATIVO, LATENTE, RESOLVIDO
+  inicioEm: date("inicio_em"),
+  fimEm: date("fim_em"),
+  observacao: text("observacao"),
+  ...auditoria,
+}, (t) => [index("problema_cidadao").on(t.cidadaoId, t.situacao)]);

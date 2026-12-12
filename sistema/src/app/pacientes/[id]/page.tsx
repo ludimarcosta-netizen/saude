@@ -13,12 +13,13 @@ import { FormDomicilio } from "../../territorio/Formularios";
 import { prontoAtendimentoDoCidadao } from "@/server/pronto-atendimento";
 import { MOTIVOS_VISITA, visitasDoCidadao } from "@/server/visita";
 import { planosOdontoDoCidadao } from "@/server/odonto";
-import { concluirProcedimentoOdonto, darDose, suspender } from "../actions";
+import { situacaoProblema, concluirProcedimentoOdonto, darDose, suspender } from "../actions";
 import { receitasDoCidadao } from "@/server/receita";
+import { problemasDoCidadao } from "@/server/problema";
 import { atestadosDoCidadao, ROTULO_ATESTADO } from "@/server/atestado";
 import { imc, triagensDoCidadao } from "@/server/triagem";
 import { anexosDoCidadao } from "@/server/anexo";
-import { FormAtestado, FormAnexo, FormAtendimento, FormContato, FormDente, FormMedicacao, FormPlanoOdonto, FormProcedimento, FormReceita, FormRegistroEnfermagem, FormTriagem, FormVisita, FormVacina } from "../Formularios";
+import { FormProblema, FormAtestado, FormAnexo, FormAtendimento, FormContato, FormDente, FormMedicacao, FormPlanoOdonto, FormProcedimento, FormReceita, FormRegistroEnfermagem, FormTriagem, FormVisita, FormVacina } from "../Formularios";
 
 export default async function Paciente({ params }: { params: Promise<{ id: string }> }) {
   const s = await exigirSessao();
@@ -41,6 +42,7 @@ export default async function Paciente({ params }: { params: Promise<{ id: strin
   const produtosReceita = pode(s.perfil, "prontuario:escrever") ? await (await import("@/server/receita")).nomesDeProdutos(db, comoAtor(s)) : [];
   const planos = pode(s.perfil, "prontuario:ler") ? await planosOdontoDoCidadao(db, comoAtor(s), id) : null;
   const receitas = pode(s.perfil, "prontuario:ler") ? await receitasDoCidadao(db, comoAtor(s), id) : null;
+  const problemas = pode(s.perfil, "prontuario:ler") ? await problemasDoCidadao(db, comoAtor(s), id) : null;
   const atestados = pode(s.perfil, "prontuario:ler") ? await atestadosDoCidadao(db, comoAtor(s), id) : null;
   const atend = pode(s.perfil, "prontuario:ler") ? await historico(db, comoAtor(s), id) : null;
   return (
@@ -146,6 +148,19 @@ export default async function Paciente({ params }: { params: Promise<{ id: strin
                 </li>))}
             </ul>)}
         </Card>)}
+      {problemas && problemas.length > 0 && (
+        <Card className="mb-6">
+          <h2 className="mb-3 text-[21px] font-semibold">Problemas e condições</h2>
+          <ul className="divide-y divide-hairline">
+            {problemas.map((x) => (
+              <li key={x.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-[15px]">
+                <span><b>{x.descricao}</b>{x.cid10 ? ` · ${x.cid10}` : ""}{x.ciap ? ` · CIAP ${x.ciap}` : ""} <span className={x.situacao === "ATIVO" ? "text-bad" : "text-muted"}>· {x.situacao.toLowerCase()}</span>{x.inicioEm ? <span className="text-muted"> · desde {x.inicioEm.split("-").reverse().join("/")}</span> : null}</span>
+                {pode(s.perfil, "prontuario:escrever") && (
+                  <form action={situacaoProblema} className="flex gap-2 text-[13px]"><input type="hidden" name="id" value={x.id} /><input type="hidden" name="cidadaoId" value={p.id} />
+                    {(["ATIVO", "LATENTE", "RESOLVIDO"] as const).filter((st) => st !== x.situacao).map((st) => <button key={st} name="situacao" value={st} className="rounded-full bg-black/[.06] px-3 py-1">{st.toLowerCase()}</button>)}</form>)}
+              </li>))}
+          </ul>
+        </Card>)}
       {atestados && atestados.length > 0 && (
         <Card className="mb-6">
           <h2 className="mb-3 text-[21px] font-semibold">Atestados e declarações</h2>
@@ -188,6 +203,7 @@ export default async function Paciente({ params }: { params: Promise<{ id: strin
       {pode(s.perfil, "prontuario:escrever") && (<Acao titulo="Registrar visita domiciliar"><FormVisita cidadaoId={p.id} motivos={Object.entries(MOTIVOS_VISITA)} /></Acao>)}
       {pode(s.perfil, "prontuario:escrever") && (<Acao titulo="Plano de tratamento odontológico"><FormPlanoOdonto cidadaoId={p.id} /></Acao>)}
       {pode(s.perfil, "prontuario:escrever") && planos && planos.some((x) => x.p.estabelecimentoId === s.estabelecimentoId) && (<Acao titulo="Odontograma (marcar dente)"><FormDente cidadaoId={p.id} planos={planos.filter((x) => x.p.estabelecimentoId === s.estabelecimentoId).map((x) => ({ id: x.p.id, rotulo: `Início ${x.p.inicio}` }))} /></Acao>)}
+      {pode(s.perfil, "prontuario:escrever") && (<Acao titulo="Registrar problema ou condição"><FormProblema cidadaoId={p.id} /></Acao>)}
       {pode(s.perfil, "prontuario:escrever") && (<Acao titulo="Emitir atestado ou declaração"><FormAtestado cidadaoId={p.id} /></Acao>)}
       {pode(s.perfil, "prontuario:escrever") && (<Acao titulo="Nova receita"><FormReceita cidadaoId={p.id} produtos={produtosReceita} /></Acao>)}
       {pode(s.perfil, "vacina:registrar") && (<Acao titulo="Registrar dose" className=""><FormVacina cidadaoId={p.id} /></Acao>)}

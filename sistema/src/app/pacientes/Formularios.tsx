@@ -1,6 +1,6 @@
 "use client";
 import { useActionState } from "react";
-import { anexar, atender, atestar, cadastrar, receitar, salvarContato, registrarEnf, medicar, planejarOdonto, marcarDente, triar, visitar, vacinar, registrarProcedimento, type Estado } from "./actions";
+import { anexar, atender, atestar, problemar, cadastrar, receitar, salvarContato, registrarEnf, medicar, planejarOdonto, marcarDente, triar, visitar, vacinar, registrarProcedimento, type Estado } from "./actions";
 
 const campo = "mt-1 w-full rounded-xl bg-black/[.06] px-4 py-3 text-[17px] text-ink outline-none";
 const rotulo = "block text-[14px] text-muted";
@@ -318,6 +318,22 @@ export function FormAtestado({ cidadaoId }: { cidadaoId: string }) {
       <label className="flex items-center gap-2 pt-7 text-[15px]"><input type="checkbox" name="mostrarCid" />Mostrar o CID no documento</label>
       <label className={`${rotulo} sm:col-span-3`}>Observação<input name="observacao" className={campo} /></label>
       <div className="sm:col-span-3 space-y-2"><Msg e={e} /><button disabled={p} className={botao}>Emitir atestado</button></div>
+    </form>
+  );
+}
+
+export function FormProblema({ cidadaoId }: { cidadaoId: string }) {
+  const [e, acao, p] = useActionState<Estado, FormData>(problemar, {});
+  return (
+    <form action={acao} className="grid gap-3 sm:grid-cols-3" aria-label="Registrar problema ou condição">
+      <input type="hidden" name="cidadaoId" value={cidadaoId} />
+      <label className={`${rotulo} sm:col-span-3`}>Problema / condição<input name="descricao" required className={campo} placeholder="Ex.: Hipertensão arterial" /></label>
+      <label className={rotulo}>CID-10<input name="cid10" className={campo} /></label>
+      <label className={rotulo}>CIAP-2<input name="ciap" className={campo} placeholder="K86" /></label>
+      <label className={rotulo}>Situação<select name="situacao" defaultValue="ATIVO" className={campo}><option value="ATIVO">Ativo</option><option value="LATENTE">Latente</option><option value="RESOLVIDO">Resolvido</option></select></label>
+      <label className={rotulo}>Início<input name="inicioEm" type="date" className={campo} /></label>
+      <label className={`${rotulo} sm:col-span-2`}>Observação<input name="observacao" className={campo} /></label>
+      <div className="sm:col-span-3 space-y-2"><Msg e={e} /><button disabled={p} className={botao}>Registrar problema</button></div>
     </form>
   );
 }

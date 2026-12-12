@@ -82,6 +82,23 @@ export async function atestar(_: Estado, fd: FormData): Promise<Estado> {
   } catch (e) { return { erro: mensagem(e) }; }
 }
 
+export async function problemar(_: Estado, fd: FormData): Promise<Estado> {
+  const s = await exigirSessao();
+  const { registrarProblema } = await import("@/server/problema");
+  try {
+    await registrarProblema(db, comoAtor(s), Object.fromEntries(fd) as never);
+    revalidatePath(`/pacientes/${String(fd.get("cidadaoId"))}`);
+    return { ok: "Problema registrado." };
+  } catch (e) { return { erro: mensagem(e) }; }
+}
+
+export async function situacaoProblema(fd: FormData): Promise<void> {
+  const s = await exigirSessao();
+  const { mudarSituacaoProblema } = await import("@/server/problema");
+  await mudarSituacaoProblema(db, comoAtor(s), String(fd.get("id")), String(fd.get("situacao")));
+  revalidatePath(`/pacientes/${String(fd.get("cidadaoId"))}`);
+}
+
 export async function triar(_: Estado, fd: FormData): Promise<Estado> {
   const s = await exigirSessao();
   const { registrarTriagem } = await import("@/server/triagem");

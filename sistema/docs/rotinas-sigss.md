@@ -34,3 +34,16 @@ Correção: em mensagem anterior eu disse que o novo não tinha fila nem painel 
 Feito e testado: agenda do dia (chegou/risco/faltante/desmarcar/filtro por profissional), triagem (cintura, quadril, régua de dor, risco), ACS (campos da visita e painel `/acs`), internação (CID secundário, causas associadas, causa externa, clínica) e **alta com a tabela oficial de tipos de saída do SIH** (lida na tela de alta do SIGSS), com tipo de óbito, CID da causa da morte, CID final da alta, e o motivo de saída da AIH vindo da alta.
 Ainda não ligado à AIH: classificação dos CIDs secundários (`DIAG_SEC_n_CLASS`) e os dados de parto/recém-nascido (`tb_hosp_internacao` do antigo).
 Falta olhar: transferência entre leitos e de profissional responsável, evolução de enfermagem, atendimento médico/ambulatorial do hospital, despesas hospitalares, Cadastro/Emissão de AIH, laboratório, estoque, regulação, pré-natal, SIPNI, odontologia.
+
+## Cobertura das demais rotinas (12/12/2026, só leitura no banco do SIGSS)
+| Rotina SIGSS | Volume | No sistema novo |
+|---|---|---|
+| Evolução de enfermagem hospitalar | 152 mil | `registroEnfermagem` (prontuário) |
+| Evolução médica hospitalar | 138 | `evolucao` |
+| Laboratório (coletas, itens, resultados) | 12 mil coletas, 853 mil itens | `exameLab` (solicitação e resultado); bancadas, materiais e recipientes do SIGSS não copiados |
+| Regulação | 2,4 mil | `encaminhamento` |
+| Estoque (entradas, saídas, acertos) | 49 mil entradas, 291 mil saídas | `loteEstoque` e movimentação; empréstimo, adiantamento e etiquetas não copiados |
+| Transferência entre leitos | 74 | já existe em `/internacao` |
+| SISVAN | 19 | não existe (volume irrelevante) |
+| Fila de internação / acolhimento PA | 4 / 0 | não copiados |
+Lacunas reais restantes: telas de bancada/coleta do laboratório, empréstimo e adiantamento de estoque, SISVAN, detalhe do SISPRENATAL (exames e vacinas da gestante).

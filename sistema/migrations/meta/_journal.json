@@ -407,6 +407,13 @@
       "when": 1797115650672,
       "tag": "0057_chamada_atendimento",
       "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1797117011653,
+      "tag": "0058_interacao_usuario",
+      "breakpoints": true
     }
   ]
 }

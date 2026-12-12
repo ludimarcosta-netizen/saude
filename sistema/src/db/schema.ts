@@ -1110,3 +1110,16 @@ export const chamadaAtendimento = pgTable("chamada_atendimento", {
   local: text("local").notNull(),
   chamadoEm: timestamp("chamado_em", { withTimezone: true }).defaultNow().notNull(),
 }, (t) => [index("chamada_atendimento_unidade").on(t.estabelecimentoId, t.chamadoEm)]);
+
+/** Interação com o usuário do serviço (SIGSS: Interações): registro de contato sobre consulta, exame ou lista de espera, com protocolo. */
+export const interacaoUsuario = pgTable("interacao_usuario", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  protocolo: text("protocolo").notNull(),
+  cidadaoId: uuid("cidadao_id").notNull().references(() => cidadao.id),
+  estabelecimentoId: uuid("estabelecimento_id").notNull().references(() => estabelecimento.id),
+  registradoPorId: uuid("registrado_por_id").notNull().references(() => usuario.id),
+  tipo: text("tipo").notNull(), // CONSULTA, EXAME, LISTA_ESPERA
+  observacao: text("observacao").notNull(),
+  listaEsperaId: uuid("lista_espera_id").references(() => listaEspera.id),
+  ...auditoria,
+}, (t) => [index("interacao_usuario_cidadao").on(t.cidadaoId, t.criadoEm), uniqueIndex("interacao_usuario_protocolo").on(t.protocolo)]);

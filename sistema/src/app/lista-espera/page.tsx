@@ -35,7 +35,7 @@ export default async function ListaEspera({ searchParams }: { searchParams: Prom
               {itens.length === 0 && <tr><td colSpan={9} className="px-3 py-8 text-center text-muted">Nenhum registro</td></tr>}
               {itens.map(({ e, nome, posicao }) => (
                 <tr key={e.id} className="border-b border-[#dfe8f1] align-top hover:bg-[#f2f7fc]">
-                  <td className="px-1 tabular-nums">{e.protocolo}</td><td className="px-1">{e.tipo}</td><td className="px-1 font-medium">{nome}</td>
+                  <td className="px-1 tabular-nums">{e.protocolo}</td><td className="px-1">{e.tipo}</td><td className="px-1 font-medium">{nome} <a className="text-[11px] text-accent" href={`/pacientes/${e.cidadaoId}/interacoes?lista=${e.id}`}>Interações</a></td>
                   <td className="px-1">{[e.cboNome ?? e.cbo, e.procedimento].filter(Boolean).join(" · ")}{e.dataProvavel && <span className="block text-muted">prov. {e.dataProvavel.split("-").reverse().join("/")}</span>}</td>
                   <td className="px-1 text-center">{e.gravidade}</td><td className="px-1 tabular-nums">{dataBr(e.criadoEm)}</td><td className="px-1 text-center">{posicao ?? ""}</td>
                   <td className="px-1">{SITUACOES[e.situacao as keyof typeof SITUACOES] ?? e.situacao}{e.motivoEncerramento && <span className="block text-muted">{e.motivoEncerramento}</span>}</td>

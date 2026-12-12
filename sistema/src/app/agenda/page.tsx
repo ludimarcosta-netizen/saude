@@ -4,7 +4,7 @@ import { Shell } from "@/components/Shell";
 import { db } from "@/db/client";
 import { estabelecimento } from "@/db/schema";
 import { comoAtor, exigirSessao } from "@/server/auth";
-import { listarDia } from "@/server/agenda";
+import { listarDia, MODELOS_MDC } from "@/server/agenda";
 import { pode } from "@/server/rbac";
 import { situacao, transferir } from "./actions";
 import { FormGerar, FormMarcar } from "./Formularios";
@@ -54,6 +54,7 @@ export default async function Agenda({ searchParams }: { searchParams: Promise<{
           {RISCOS.map(([k, nome, cor]) => <span key={k} style={{ color: cor }}>{nome}({contagem(k)})</span>)}
           <span className="ml-auto flex items-center gap-2 font-normal text-[12px]"><Link className="text-accent" href={`/agenda?dia=${new Date(new Date(`${dia}T12:00:00Z`).getTime() - 86400000).toISOString().slice(0, 10)}`}>◀ dia anterior</Link><Link className="text-accent" href="/agenda">Hoje</Link><Link className="text-accent" href={`/agenda?dia=${new Date(new Date(`${dia}T12:00:00Z`).getTime() + 86400000).toISOString().slice(0, 10)}`}>próximo dia ▶</Link></span>
         </div>
+        {prof && <details className="relative px-3 pt-2 text-[12px]"><summary className="inline-block cursor-pointer border border-[#9fb6cc] bg-gradient-to-b from-white to-[#dde8f3] px-3 py-0.5">🖨 MDC ▾</summary><ul className="absolute z-10 mt-1 w-56 border border-[#9fb6cc] bg-white shadow">{(["1", "2", "3", "branco"] as const).map((m) => <li key={m}><a className="block px-2 py-1 hover:bg-[#cfe3f7]" target="_blank" rel="noreferrer" href={`/imprimir/mdc?${new URLSearchParams({ dia, prof, modelo: m, de, ate })}`}>{MODELOS_MDC[m]}</a></li>)}</ul></details>}
         <div className="p-3"><GradeAgenda linhas={linhas} podeEscrever={escreve} situacao={situacao} /></div>
       </div>
       {escreve && (

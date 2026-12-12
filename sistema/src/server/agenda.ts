@@ -134,3 +134,33 @@ export async function faasParaImpressao(db: Db, ator: Ator, ids: string[]) {
   const ordem = new Map(lista.map((x, i) => [x, i]));
   return linhas.sort((a, b) => (ordem.get(a.id) ?? 0) - (ordem.get(b.id) ?? 0));
 }
+
+export const MODELOS_MDC = { "1": "Modelo 1 (com assinatura)", "2": "Modelo 2 (sem assinatura)", "3": "Modelo 3 (com endereço)", branco: "Em branco" } as const;
+export type ModeloMdc = keyof typeof MODELOS_MDC;
+const mdcSchema = z.object({
+  dia: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Data inválida"), prof: z.uuid("Escolha o profissional"), modelo: z.enum(["1", "2", "3", "branco"]),
+  de: z.string().regex(/^\d{2}:\d{2}$/).default("00:00"), ate: z.string().regex(/^\d{2}:\d{2}$/).default("23:59"),
+});
+/**
+ * MDC (SIGSS: botão MDC da agenda): lista impressa dos horários do profissional no dia, dentro da janela de horário.
+ * Modelo 1 com coluna de assinatura, 2 sem, 3 com endereço do paciente e "branco" só com os horários (sem dados de pacientes).
+ */
+export async function mapaDiarioConsultas(db: Db, ator: Ator, entrada: z.input<typeof mdcSchema>) {
+  exigir(ator.perfil, "agenda:ler");
+  const d = mdcSchema.parse(entrada);
+  const hm = (x: Date) => x.toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" });
+  const dia = (await listarDia(db, ator, d.dia, d.prof)).filter((x) => hm(x.h.inicio) >= d.de && hm(x.h.inicio) <= d.ate);
+  const [p] = await db.select({ nome: usuario.nome, cns: usuario.cns, cbo: usuario.cbo }).from(usuario).where(eq(usuario.id, d.prof));
+  const [u] = await db.select({ nome: estabelecimento.nome, cnes: estabelecimento.cnes }).from(estabelecimento).where(eq(estabelecimento.id, ator.estabelecimentoId));
+  if (!p) throw new Error("Profissional não encontrado");
+  const comPaciente = d.modelo !== "branco";
+  const ids = comPaciente ? dia.flatMap((x) => (x.agendamento && x.agendamento.a.status !== "CANCELADO" ? [x.agendamento.a.cidadaoId] : [])) : [];
+  const pacientes = ids.length ? await db.select({ id: cidadao.id, nome: cidadao.nome, nascimento: cidadao.nascimento, cns: cidadao.cns, logradouro: cidadao.logradouro, numero: cidadao.numero, bairro: cidadao.bairro }).from(cidadao).where(inArray(cidadao.id, ids)) : [];
+  const porId = new Map(pacientes.map((x) => [x.id, x]));
+  await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "agendamento", entidadeId: d.prof, acao: "LEITURA", depois: { mdc: d.modelo, dia: d.dia } });
+  const linhas = dia.map((x) => {
+    const c = comPaciente && x.agendamento ? porId.get(x.agendamento.a.cidadaoId) : undefined;
+    return { hora: hm(x.h.inicio), paciente: c ? { nome: c.nome, nascimento: c.nascimento, cns: c.cns, endereco: [c.logradouro, c.numero, c.bairro].filter(Boolean).join(", ") } : null };
+  });
+  return { modelo: d.modelo, dia: d.dia, profissional: p, unidade: u, linhas };
+}

@@ -84,6 +84,24 @@ describe("agenda (PostgreSQL real)", () => {
     await expect(m.ag.faasParaImpressao(m.db, { ...ator, estabelecimentoId: ator.usuarioId }, ids)).rejects.toThrow(/não encontrado/);
     await expect(m.ag.faasParaImpressao(m.db, { ...ator, perfil: "FARMACEUTICO" }, ids)).rejects.toThrow(/negado/);
   });
+  it("MDC: lista os horários do profissional na janela; modelo em branco não traz paciente, o 3 traz endereço", async () => {
+    const todos = (await m.ag.listarDia(m.db, ator, longe, profId));
+    const ocupados = todos.filter((x) => x.agendamento && x.agendamento.a.status !== "CANCELADO");
+    expect(ocupados.length).toBeGreaterThan(0);
+    const m1 = await m.ag.mapaDiarioConsultas(m.db, ator, { dia: longe, prof: profId, modelo: "1" });
+    expect(m1.linhas).toHaveLength(todos.length);
+    expect(m1.linhas.filter((l) => l.paciente)).toHaveLength(ocupados.length);
+    expect(m1.profissional.nome).toContain("Prof Teste");
+    const branco = await m.ag.mapaDiarioConsultas(m.db, ator, { dia: longe, prof: profId, modelo: "branco" });
+    expect(branco.linhas).toHaveLength(todos.length);
+    expect(branco.linhas.every((l) => l.paciente === null)).toBe(true);
+    const horaPrimeira = m1.linhas[0].hora;
+    const janela = await m.ag.mapaDiarioConsultas(m.db, ator, { dia: longe, prof: profId, modelo: "3", de: horaPrimeira, ate: horaPrimeira });
+    expect(janela.linhas.map((l) => l.hora)).toEqual([horaPrimeira]);
+    await expect(m.ag.mapaDiarioConsultas(m.db, ator, { dia: longe, prof: profId, modelo: "9" as never })).rejects.toThrow();
+    await expect(m.ag.mapaDiarioConsultas(m.db, ator, { dia: "ontem", prof: profId, modelo: "1" })).rejects.toThrow(/Data/);
+    await expect(m.ag.mapaDiarioConsultas(m.db, { ...ator, perfil: "FARMACEUTICO" }, { dia: longe, prof: profId, modelo: "1" })).rejects.toThrow(/negado/);
+  });
   it("bloqueia passado, cidadão inativo e perfil sem permissão", async () => {
     await m.ag.gerarHorarios(m.db, ator, { profissionalId: profId, dia: "2020-01-02", horaInicio: "08:00", horaFim: "08:20", duracaoMin: 20 });
     const ant = (await m.ag.listarDia(m.db, ator, "2020-01-02")).find((x) => x.h.profissionalId === profId)!.h.id;

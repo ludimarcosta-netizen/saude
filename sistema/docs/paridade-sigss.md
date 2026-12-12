@@ -707,3 +707,6 @@ Botão "Imprimir" na Lista de Espera abre `/imprimir/lista-espera` com os mesmos
 
 ### Triagem: chamar e painel
 Botão "Chamar" (local/sala preenchido com o da última chamada) para quem aguarda triagem; `/painel-triagem` (TV, atualiza a cada 5 s, nome e inicial do sobrenome). `chamada_atendimento` ganhou `etapa` (0059): CONSULTA (painel `/painel`) e TRIAGEM ficam separados. Exige `fila:chamar` para chamar e `fila:ver` para o painel.
+
+### Agenda: MDC (mapa diário de consultas)
+Menu "MDC" na agenda (com profissional escolhido) abre `/imprimir/mdc` com os horários do profissional no dia e na janela de horário da tela: Modelo 1 (com coluna de assinatura), Modelo 2 (sem), Modelo 3 (com endereço do paciente) e Em branco (só os horários, sem dados de paciente). Exige `agenda:ler`; leitura auditada. No SIGSS o relatório é gerado no servidor (`mdc/imprimirMDC`, não há o código no backup): o leiaute aqui segue os nomes e parâmetros do menu e do JS.

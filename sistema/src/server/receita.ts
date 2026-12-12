@@ -9,6 +9,8 @@ const itemSchema = z.object({
   medicamento: z.string().trim().min(2, "Informe o medicamento").max(200),
   concentracao: z.string().trim().max(100).optional(),
   posologia: z.string().trim().min(2, "Informe a posologia").max(500),
+  viaAdministracao: z.string().trim().max(60).optional(),
+  frequenciaDuracao: z.string().trim().max(120).optional(),
   quantidade: z.coerce.number().int().min(1, "Quantidade deve ser ao menos 1").max(9999),
   produtoId: z.uuid().optional(),
 });

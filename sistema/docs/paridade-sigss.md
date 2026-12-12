@@ -637,3 +637,6 @@ Conclusão: não há função de uso corrente nesses grupos que o sistema novo d
 
 ## Risco de saúde bucal (edição 3) — feito
 O formulário não está no backup, mas o SIGSS grava em cada coluna os **pontos da resposta**. Com isso deduzi a regra dos dados: total = soma dos 24 critérios (confere em 692 de 692 registros); classe: baixo 0–5, médio 6–14, alto ≥ 15; formulário infantil (0–5 anos): alto ≥ 13. Importadas 687 avaliações do último ano com total e classe idênticos aos do SIGSS (0 divergências; 5 sem profissional correspondente). O formulário novo mostra os critérios com 0–3 pontos; os **rótulos das opções de resposta** (o que vale 1, 2 ou 3 em cada pergunta) não constam no backup e precisam ser conferidos contra a tela original.
+
+## Disposição dos campos: prescrição
+A grade de prescrição do SIGSS tem Medicamento, Concentração, Posologia, Via(s) de administração, Qtde, Dose e Frequência/Duração. A receita do sistema novo ganhou **Via de administração** e **Frequência / duração** (migração 0050), que saem no impresso e no prontuário. Dose segue dentro da posologia.

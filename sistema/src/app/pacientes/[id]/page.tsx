@@ -146,7 +146,7 @@ export default async function Paciente({ params }: { params: Promise<{ id: strin
               {receitas.map(({ r, itens }) => (
                 <li key={r.id} className="space-y-1 py-3 text-[15px]">
                   <div className="flex justify-between text-[13px] text-muted"><span>{r.emitidaEm} · válida por {r.validadeDias} dias{r.usoContinuo ? " · uso contínuo" : ""}</span><a href={`/imprimir/receita/${r.id}`} target="_blank" className="text-accent">Imprimir</a></div>
-                  {itens.map((i) => <p key={i.id}><b>{i.medicamento}</b>{i.concentracao ? ` ${i.concentracao}` : ""} — {i.posologia} <span className="text-muted">(qtd. {i.quantidade})</span></p>)}
+                  {itens.map((i) => <p key={i.id}><b>{i.medicamento}</b>{i.concentracao ? ` ${i.concentracao}` : ""} — {i.posologia}{i.viaAdministracao ? ` · via ${i.viaAdministracao.toLowerCase()}` : ""}{i.frequenciaDuracao ? ` · ${i.frequenciaDuracao}` : ""} <span className="text-muted">(qtd. {i.quantidade})</span></p>)}
                 </li>))}
             </ul>)}
         </Card>)}

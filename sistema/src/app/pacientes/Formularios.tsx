@@ -121,7 +121,10 @@ export function FormReceita({ cidadaoId, produtos = [] }: { cidadaoId: string; p
           <label className={rotulo}>Concentração<input name="concentracao" className={campo} placeholder="500 mg" /></label>
           <label className={rotulo}>Posologia<input name="posologia" className={campo} placeholder="1 cp a cada 6 h" /></label>
           <label className={rotulo}>Qtd.<input name="quantidade" inputMode="numeric" className={campo} /></label>
+          <label className={`${rotulo} sm:col-span-2`}>Via de administração<input name="viaAdministracao" list="vias-adm" className={campo} placeholder="Oral" /></label>
+          <label className={`${rotulo} sm:col-span-2`}>Frequência / duração<input name="frequenciaDuracao" className={campo} placeholder="8/8 h por 7 dias" /></label>
         </div>))}
+      <datalist id="vias-adm">{["Oral", "Intravenosa", "Intramuscular", "Subcutânea", "Tópica", "Inalatória", "Sublingual", "Retal", "Oftálmica", "Nasal"].map((v) => <option key={v} value={v} />)}</datalist>
       <div className="flex flex-wrap items-end gap-4">
         <label className={rotulo}>Validade (dias)<input name="validadeDias" inputMode="numeric" defaultValue={30} className={`${campo} sm:w-28`} /></label>
         <label className="flex items-center gap-2 pb-2 text-[15px]"><input type="checkbox" name="usoContinuo" />Uso contínuo</label>

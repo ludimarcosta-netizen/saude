@@ -351,6 +351,13 @@
       "when": 1797108359421,
       "tag": "0049_risco_saude_bucal",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1797108590552,
+      "tag": "0050_receita_via_frequencia",
+      "breakpoints": true
     }
   ]
 }

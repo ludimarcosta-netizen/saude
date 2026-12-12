@@ -65,7 +65,7 @@ export async function receitar(_: Estado, fd: FormData): Promise<Estado> {
   const s = await exigirSessao();
   const { emitirReceita } = await import("@/server/receita");
   try {
-    const itens = fd.getAll("medicamento").map((m, i) => ({ medicamento: String(m), concentracao: String(fd.getAll("concentracao")[i] ?? "") || undefined, posologia: String(fd.getAll("posologia")[i] ?? ""), quantidade: String(fd.getAll("quantidade")[i] ?? "") })).filter((i) => i.medicamento.trim());
+    const itens = fd.getAll("medicamento").map((m, i) => ({ medicamento: String(m), concentracao: String(fd.getAll("concentracao")[i] ?? "") || undefined, posologia: String(fd.getAll("posologia")[i] ?? ""), viaAdministracao: String(fd.getAll("viaAdministracao")[i] ?? "") || undefined, frequenciaDuracao: String(fd.getAll("frequenciaDuracao")[i] ?? "") || undefined, quantidade: String(fd.getAll("quantidade")[i] ?? "") })).filter((i) => i.medicamento.trim());
     await emitirReceita(db, comoAtor(s), { cidadaoId: String(fd.get("cidadaoId")), validadeDias: Number(fd.get("validadeDias") || 30), usoContinuo: fd.get("usoContinuo") === "on", itens } as never);
     revalidatePath(`/pacientes/${String(fd.get("cidadaoId"))}`);
     return { ok: "Receita emitida." };

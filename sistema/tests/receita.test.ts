@@ -25,11 +25,12 @@ describe("receita ambulatorial (PostgreSQL real)", () => {
   afterAll(async () => { (await import("@/db/client")).pool.end(); });
 
   it("emite receita com vários itens e lista", async () => {
-    const r = await m.r.emitirReceita(m.db, ator, { cidadaoId: pac, itens: [{ medicamento: "Dipirona", concentracao: "500 mg", posologia: "1 cp a cada 6 h", quantidade: 20 }, { medicamento: "Omeprazol", posologia: "1 cp em jejum", quantidade: 30 }] });
+    const r = await m.r.emitirReceita(m.db, ator, { cidadaoId: pac, itens: [{ medicamento: "Dipirona", concentracao: "500 mg", posologia: "1 cp a cada 6 h", viaAdministracao: "Oral", frequenciaDuracao: "6/6 h por 5 dias", quantidade: 20 }, { medicamento: "Omeprazol", posologia: "1 cp em jejum", quantidade: 30 }] });
     expect(r.validadeDias).toBe(30);
     const l = await m.r.receitasDoCidadao(m.db, ator, pac);
     expect(l).toHaveLength(1);
     expect(l[0].itens.map((i) => i.medicamento).sort()).toEqual(["Dipirona", "Omeprazol"]);
+    expect(l[0].itens.find((i) => i.medicamento === "Dipirona")).toMatchObject({ viaAdministracao: "Oral", frequenciaDuracao: "6/6 h por 5 dias" });
   });
   it("rejeita receita sem itens, quantidade zero e perfil sem permissão", async () => {
     await expect(m.r.emitirReceita(m.db, ator, { cidadaoId: pac, itens: [] })).rejects.toThrow();

@@ -544,6 +544,8 @@ export const receitaItem = pgTable(
     medicamento: text("medicamento").notNull(),
     concentracao: text("concentracao"),
     posologia: text("posologia").notNull(),
+    viaAdministracao: text("via_administracao"), // coluna "Via(s) de Administração" da prescrição do SIGSS
+    frequenciaDuracao: text("frequencia_duracao"), // coluna "Frequência / Duração" (ex.: 8/8 h por 7 dias)
     quantidade: integer("quantidade").notNull(),
   },
   (t) => [index("receita_item_receita").on(t.receitaId)],

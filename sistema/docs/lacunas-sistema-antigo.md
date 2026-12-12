@@ -33,3 +33,20 @@ Decisão de modelagem: cada rotina entra com tabela própria ligada a `atendimen
 - BNAFAR em PRODUÇÃO (11/12/2026): posição de estoque aceita (HTTP 200) para os 4 estabelecimentos com estoque: 2382512 (261 lotes), 9013555 (287), 7743246 (263), 2438410 (439), protocolos 301943957 a 301943979. Fora do envio: lotes com CATMAT fora do padrão e sem CNPJ do fabricante (pendência de cadastro). Script ganhou `--pular N` para não duplicar. Só a posição; entrada/saída/dispensação não foram enviadas em produção.
 - Servidor antigo voltou (11/12/2026). Migrados: 747 anexos restantes (1.668/1.668, 1.668 idempotentes), município de nascimento (15,4 mil; IBGE de 6 dígitos + dígito verificador calculado) e situação de rua (6,4 mil; só os marcados explicitamente como "não" — o antigo deixa 44 mil nulos, que seguem "não informado"), e endereço real dos 4,1 mil domicílios (logradouro, bairro, número, CEP via `tb_imoveis.logr_idp`). Ainda sem dado real: situação de moradia e tipo de imóvel/localização no domiciliar (o antigo só tem zona "u" nas localidades), e microárea.
 - Domicílio agora guarda microárea, tipo de imóvel, localização (urbana/rural/periurbana) e situação de moradia (migração 0031), preenchidos no cadastro de família em Território. As fichas e-SUS (domiciliar e visita) usam esses dados e só caem no valor padrão de teste quando o domicílio não os tem. Os 4,1 mil domicílios migrados seguem sem esses campos (o sistema antigo não os guarda), então precisam ser preenchidos pelas equipes.
+
+## Estado e pendências para a próxima sessão (11/12/2026)
+Sistema local completo e testado (157 testes, E2E em `tests/e2e/`). Últimos commits: 4000506 (odontograma editável), fd0cb65 (receita ligada ao estoque), 0fe70df (tela `/usuarios` para CNS/CBO), d6f1393 (E2E).
+
+**Decisão vigente do usuário:** NÃO enviar nada ao Ministério (RNDS, BNAFAR, SISAB/PEC oficial) até pedido expresso. Já enviado antes dessa decisão: só posição de estoque ao BNAFAR de produção.
+
+**Depende de preenchimento (não de código):**
+- CNS/CBO: 22 profissionais ativos sem CBO e 18 sem CNS na base migrada (admin em `/usuarios`).
+- Microárea, tipo de imóvel, localização e situação de moradia dos 4,1 mil domicílios (Território).
+
+**Antes de produção:** limpar dados de teste da base `saude`; trocar a senha do sistema antigo; backup do volume `ANEXOS_DIR` (ver `docs/implantacao.md`).
+
+**Se o usuário retomar o Ministério:** RNDS produção (precisa do BRRNDS, não localizado nos arquivos; procurar no Cérebro/`~/.agents/CREDENCIAIS.md`); PEC/SISAB oficial; chamado ao DATASUS para BNAFAR entrada/dispensação (404); SINAN sem exportação (layout NINDIN não validável sem SINAN NET); AIH não validada.
+
+**Decisão em aberto:** cotas/convênios de agenda (implementar só se usarem).
+
+**Lacunas menores:** BPA usa só o CID principal; 140 mil linhas de receita migradas em texto livre; doses de prescrição migradas sem autor; 1.235 exames fora da SIGTAP carregada (5.068 procedimentos).

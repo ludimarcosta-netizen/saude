@@ -416,7 +416,10 @@ export const exameLab = pgTable(
     solicitanteId: uuid("solicitante_id").notNull().references(() => usuario.id),
     procedimento: text("procedimento").notNull(), // SIGTAP (10 dígitos)
     nomeExame: text("nome_exame").notNull(), // nome do procedimento na SIGTAP, congelado no pedido
-    status: text("status").notNull().default("SOLICITADO"), // SOLICITADO, COLETADO, RESULTADO
+    status: text("status").notNull().default("SOLICITADO"), // SOLICITADO, COLETADO, RESULTADO, ENTREGUE, CANCELADO
+    material: text("material"), // material de coleta (sangue, urina, fezes...)
+    entregueEm: timestamp("entregue_em", { withTimezone: true }),
+    motivoCancelamento: text("motivo_cancelamento"),
     coletadoEm: timestamp("coletado_em", { withTimezone: true }),
     resultado: text("resultado"),
     unidade: text("unidade"),

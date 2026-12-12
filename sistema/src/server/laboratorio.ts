@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNull, lt } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
 import { auditLog, cidadao, exameLab, usuario } from "@/db/schema";
@@ -30,9 +30,12 @@ export async function solicitarExame(db: Db, ator: Ator, entrada: z.input<typeof
   });
 }
 
-export async function registrarColeta(db: Db, ator: Ator, id: string) {
+export const MATERIAIS = ["SANGUE", "URINA", "FEZES", "ESCARRO", "SECRECAO", "SORO", "SWAB", "OUTRO"] as const;
+
+export async function registrarColeta(db: Db, ator: Ator, id: string, material?: string) {
   exigir(ator.perfil, "lab:processar");
-  const [e] = await db.update(exameLab).set({ status: "COLETADO", coletadoEm: new Date(), atualizadoEm: new Date() })
+  const mat = z.preprocess((v) => (v === "" ? undefined : v), z.enum(MATERIAIS).optional()).parse(material);
+  const [e] = await db.update(exameLab).set({ status: "COLETADO", material: mat ?? null, coletadoEm: new Date(), atualizadoEm: new Date() })
     .where(and(eq(exameLab.id, id), eq(exameLab.estabelecimentoId, ator.estabelecimentoId), eq(exameLab.status, "SOLICITADO"), isNull(exameLab.excluidoEm))).returning();
   if (!e) throw new Error("Pedido não encontrado ou já coletado");
   await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "exame_lab", entidadeId: id, acao: "ALTERACAO", antes: { status: "SOLICITADO" }, depois: { status: "COLETADO" } });
@@ -61,12 +64,52 @@ export async function lancarResultado(db: Db, ator: Ator, id: string, entrada: z
 }
 
 /** Fila do laboratório (pedidos sem resultado) ou exames de um paciente. Leitura auditada. */
-export async function listarExames(db: Db, ator: Ator, filtro: { cidadaoId?: string; pendentes?: boolean }) {
+export async function listarExames(db: Db, ator: Ator, filtro: { cidadaoId?: string; pendentes?: boolean; aEntregar?: boolean }) {
   exigir(ator.perfil, "lab:ler");
   const cond = [eq(exameLab.estabelecimentoId, ator.estabelecimentoId), isNull(exameLab.excluidoEm)];
   if (filtro.cidadaoId) cond.push(eq(exameLab.cidadaoId, filtro.cidadaoId));
   if (filtro.pendentes) cond.push(inArray(exameLab.status, ["SOLICITADO", "COLETADO"]));
+  if (filtro.aEntregar) cond.push(eq(exameLab.status, "RESULTADO"));
   const itens = await db.select({ e: exameLab, paciente: cidadao.nome }).from(exameLab).innerJoin(cidadao, eq(cidadao.id, exameLab.cidadaoId)).where(and(...cond)).orderBy(desc(exameLab.criadoEm)).limit(100);
   await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "exame_lab", entidadeId: filtro.cidadaoId ?? ator.estabelecimentoId, acao: "LEITURA" });
   return itens;
+}
+
+/** Cancela (ou marca como faltante) um exame ainda sem resultado. */
+export async function cancelarExame(db: Db, ator: Ator, id: string, motivo: string) {
+  exigir(ator.perfil, "lab:processar");
+  const m = z.string().trim().min(3, "Informe o motivo").max(200).parse(motivo);
+  const [e] = await db.update(exameLab).set({ status: "CANCELADO", motivoCancelamento: m, atualizadoEm: new Date() })
+    .where(and(eq(exameLab.id, id), eq(exameLab.estabelecimentoId, ator.estabelecimentoId), inArray(exameLab.status, ["SOLICITADO", "COLETADO"]), isNull(exameLab.excluidoEm))).returning();
+  if (!e) throw new Error("Exame não encontrado ou já com resultado");
+  await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "exame_lab", entidadeId: id, acao: "ALTERACAO", antes: { status: e.status }, depois: { status: "CANCELADO", motivo: m } });
+  return e;
+}
+
+/** Registra a entrega do resultado ao paciente (botão Entregue do SIGSS). */
+export async function entregarResultado(db: Db, ator: Ator, id: string) {
+  exigir(ator.perfil, "lab:processar");
+  const [e] = await db.update(exameLab).set({ status: "ENTREGUE", entregueEm: new Date(), atualizadoEm: new Date() })
+    .where(and(eq(exameLab.id, id), eq(exameLab.estabelecimentoId, ator.estabelecimentoId), eq(exameLab.status, "RESULTADO"), isNull(exameLab.excluidoEm))).returning();
+  if (!e) throw new Error("Exame sem resultado liberado ou já entregue");
+  await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "exame_lab", entidadeId: id, acao: "ALTERACAO", antes: { status: "RESULTADO" }, depois: { status: "ENTREGUE" } });
+  return e;
+}
+
+/** Exames do dia por paciente, com totais (qtd, realizados, faltantes, cancelados) como na tela Atendimento de Exame do SIGSS. */
+export async function exameDoDia(db: Db, ator: Ator, dia: string) {
+  exigir(ator.perfil, "lab:ler");
+  const d = z.iso.date().parse(dia);
+  const ini = new Date(`${d}T00:00:00-03:00`), fim = new Date(ini.getTime() + 86400000);
+  const linhas = await db.select({ e: exameLab, paciente: cidadao.nome }).from(exameLab).innerJoin(cidadao, eq(cidadao.id, exameLab.cidadaoId))
+    .where(and(eq(exameLab.estabelecimentoId, ator.estabelecimentoId), isNull(exameLab.excluidoEm), gte(exameLab.criadoEm, ini), lt(exameLab.criadoEm, fim))).orderBy(cidadao.nome);
+  const grupos = new Map<string, { cidadaoId: string; paciente: string; total: number; realizados: number; faltantes: number; cancelados: number }>();
+  for (const { e, paciente } of linhas) {
+    const g = grupos.get(e.cidadaoId) ?? { cidadaoId: e.cidadaoId, paciente, total: 0, realizados: 0, faltantes: 0, cancelados: 0 };
+    g.total++;
+    if (e.status === "CANCELADO") g.cancelados++; else if (e.status === "RESULTADO" || e.status === "ENTREGUE") g.realizados++; else g.faltantes++;
+    grupos.set(e.cidadaoId, g);
+  }
+  await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "exame_lab", entidadeId: ator.estabelecimentoId, acao: "LEITURA" });
+  return [...grupos.values()];
 }

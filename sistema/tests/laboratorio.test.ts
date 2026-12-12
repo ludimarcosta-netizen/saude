@@ -39,6 +39,24 @@ describe("laboratório: pedido, coleta e resultado (PostgreSQL real, SIGTAP real
     expect((await m.l.listarExames(m.db, ator, { pendentes: true })).some((x) => x.e.id === id)).toBe(false);
   });
 
+  it("entrega o resultado uma vez, cancela pedido sem resultado e resume o dia", async () => {
+    await m.l.entregarResultado(m.db, ator, id);
+    await expect(m.l.entregarResultado(m.db, ator, id)).rejects.toThrow(/já entregue/);
+    const e2 = await m.l.solicitarExame(m.db, ator, { cidadaoId: pac, procedimento: LAB });
+    await m.l.registrarColeta(m.db, ator, e2.id, "SANGUE");
+    await expect(m.l.cancelarExame(m.db, ator, e2.id, "x")).rejects.toThrow(/motivo/i);
+    const c = await m.l.cancelarExame(m.db, ator, e2.id, "paciente não compareceu");
+    expect([c.status, c.material, c.motivoCancelamento]).toEqual(["CANCELADO", "SANGUE", "paciente não compareceu"]);
+    await expect(m.l.cancelarExame(m.db, ator, id, "tarde demais")).rejects.toThrow(/já com resultado/);
+    await expect(m.l.lancarResultado(m.db, ator, e2.id, { resultado: "1" })).rejects.toThrow();
+    const e3 = await m.l.solicitarExame(m.db, ator, { cidadaoId: pac, procedimento: LAB });
+    const hoje = new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10);
+    const g = (await m.l.exameDoDia(m.db, ator, hoje)).find((x) => x.cidadaoId === pac)!;
+    expect([g.total, g.realizados, g.cancelados, g.faltantes]).toEqual([3, 1, 1, 1]);
+    expect(e3.status).toBe("SOLICITADO");
+    expect((await m.l.listarExames(m.db, ator, { aEntregar: true })).some((x) => x.e.id === id)).toBe(false);
+  });
+
   it("rejeita procedimento fora do grupo laboratorial, inexistente e perfis sem permissão", async () => {
     await expect(m.l.solicitarExame(m.db, ator, { cidadaoId: pac, procedimento: "0301010072" })).rejects.toThrow(/laboratorial/);
     await expect(m.l.solicitarExame(m.db, ator, { cidadaoId: pac, procedimento: "0202999999" })).rejects.toThrow(/SIGTAP/);

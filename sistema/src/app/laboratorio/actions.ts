@@ -3,7 +3,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/db/client";
 import { comoAtor, exigirSessao } from "@/server/auth";
 import { buscarCidadaos } from "@/server/cidadao";
-import { lancarResultado, registrarColeta, solicitarExame } from "@/server/laboratorio";
+import { cancelarExame, entregarResultado, lancarResultado, registrarColeta, solicitarExame } from "@/server/laboratorio";
 import type { Estado } from "../pacientes/actions";
 
 function msg(e: unknown): string {
@@ -25,11 +25,21 @@ export async function pedirExame(_: Estado, fd: FormData): Promise<Estado> {
 }
 export async function coletar(_: Estado, fd: FormData): Promise<Estado> {
   const s = await exigirSessao();
-  try { await registrarColeta(db, comoAtor(s), txt(fd, "id")); revalidatePath("/laboratorio"); return { ok: "Coleta registrada." }; }
+  try { await registrarColeta(db, comoAtor(s), txt(fd, "id"), txt(fd, "material")); revalidatePath("/laboratorio"); return { ok: "Coleta registrada." }; }
   catch (e) { return { erro: msg(e) }; }
 }
 export async function resultado(_: Estado, fd: FormData): Promise<Estado> {
   const s = await exigirSessao();
   try { await lancarResultado(db, comoAtor(s), txt(fd, "id"), { resultado: txt(fd, "resultado"), unidade: opc(fd, "unidade"), referencia: opc(fd, "referencia") }); revalidatePath("/laboratorio"); return { ok: "Resultado lançado." }; }
+  catch (e) { return { erro: msg(e) }; }
+}
+export async function cancelar(_: Estado, fd: FormData): Promise<Estado> {
+  const s = await exigirSessao();
+  try { await cancelarExame(db, comoAtor(s), txt(fd, "id"), txt(fd, "motivo")); revalidatePath("/laboratorio"); return { ok: "Exame cancelado." }; }
+  catch (e) { return { erro: msg(e) }; }
+}
+export async function entregar(_: Estado, fd: FormData): Promise<Estado> {
+  const s = await exigirSessao();
+  try { await entregarResultado(db, comoAtor(s), txt(fd, "id")); revalidatePath("/laboratorio"); return { ok: "Entrega registrada." }; }
   catch (e) { return { erro: msg(e) }; }
 }

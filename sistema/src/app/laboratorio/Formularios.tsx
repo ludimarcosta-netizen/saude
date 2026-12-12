@@ -1,7 +1,7 @@
 "use client";
 import { useActionState } from "react";
 import type { Estado } from "../pacientes/actions";
-import { coletar, pedirExame, resultado } from "./actions";
+import { cancelar, coletar, entregar, pedirExame, resultado } from "./actions";
 
 const campo = "mt-1 w-full rounded-xl bg-black/[.06] px-3 py-2 text-[15px] text-ink outline-none";
 const rot = "block text-[13px] text-muted";
@@ -23,7 +23,7 @@ export function FormPedido() {
 }
 export function FormColeta({ id }: { id: string }) {
   const [e, a, p] = useActionState<Estado, FormData>(coletar, {});
-  return <form action={a} className="flex items-center gap-2"><input type="hidden" name="id" value={id} /><button disabled={p} className={mini}>Registrar coleta</button>{e.erro && <span role="alert" className="text-[12px] text-bad">{e.erro}</span>}</form>;
+  return <form action={a} className="flex items-center gap-2"><input type="hidden" name="id" value={id} /><select name="material" aria-label="Material de coleta" className="rounded-xl bg-black/[.06] px-2 py-1 text-[13px]"><option value="">Material…</option>{["SANGUE", "URINA", "FEZES", "ESCARRO", "SECRECAO", "SORO", "SWAB", "OUTRO"].map((m) => <option key={m} value={m}>{m.toLowerCase()}</option>)}</select><button disabled={p} className={mini}>Registrar coleta</button>{e.erro && <span role="alert" className="text-[12px] text-bad">{e.erro}</span>}</form>;
 }
 export function FormResultado({ id }: { id: string }) {
   const [e, a, p] = useActionState<Estado, FormData>(resultado, {});
@@ -37,4 +37,12 @@ export function FormResultado({ id }: { id: string }) {
       {e.erro && <span role="alert" className="text-[12px] text-bad">{e.erro}</span>}
     </form>
   );
+}
+export function FormCancelar({ id }: { id: string }) {
+  const [e, a, p] = useActionState<Estado, FormData>(cancelar, {});
+  return <form action={a} className="flex items-center gap-2"><input type="hidden" name="id" value={id} /><input name="motivo" required minLength={3} placeholder="Motivo" aria-label="Motivo do cancelamento" className="w-28 rounded-xl bg-black/[.06] px-2 py-1 text-[13px]" /><button disabled={p} className={mini}>Cancelar exame</button>{e.erro && <span role="alert" className="text-[12px] text-bad">{e.erro}</span>}</form>;
+}
+export function FormEntrega({ id }: { id: string }) {
+  const [e, a, p] = useActionState<Estado, FormData>(entregar, {});
+  return <form action={a} className="flex items-center gap-2"><input type="hidden" name="id" value={id} /><button disabled={p} className={mini}>Entregue</button>{e.erro && <span role="alert" className="text-[12px] text-bad">{e.erro}</span>}</form>;
 }

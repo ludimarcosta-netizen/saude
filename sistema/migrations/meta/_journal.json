@@ -316,6 +316,13 @@
       "when": 1797097459708,
       "tag": "0044_gestacao_risco_parto",
       "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1797097652247,
+      "tag": "0045_lab_entrega_cancelamento",
+      "breakpoints": true
     }
   ]
 }

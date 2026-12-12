@@ -1,0 +1,97 @@
+import { and, desc, eq, gte, isNull, lte, sql } from "drizzle-orm";
+import { z } from "zod";
+import type { Db } from "@/db/client";
+import { atendimento, auditLog, cidadao, gestacao } from "@/db/schema";
+import type { Ator } from "./cidadao";
+import { exigir } from "./rbac";
+
+export const RISCOS_GESTACIONAIS = ["HABITUAL", "INTERMEDIARIO", "ALTO"] as const;
+export const DESFECHOS = ["PARTO_VAGINAL", "PARTO_CESAREO", "ABORTO", "OUTRO"] as const;
+const vazio = (v: unknown) => (v === "" || v === null || v === undefined ? undefined : v);
+const cont = z.preprocess((v) => (v === "" || v === null || v === undefined ? 0 : v), z.coerce.number().int().min(0).max(30));
+
+export const gestacaoSchema = z.object({
+  cidadaoId: z.uuid(),
+  dum: z.iso.date(),
+  risco: z.preprocess(vazio, z.enum(RISCOS_GESTACIONAIS).default("HABITUAL")),
+  gestacoesPrevias: cont, partosVaginais: cont, cesareas: cont, abortos: cont,
+  observacao: z.preprocess(vazio, z.string().trim().max(1000).optional()),
+});
+
+const hojeBr = () => new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10);
+const somarDias = (dia: string, n: number) => new Date(new Date(`${dia}T12:00:00Z`).getTime() + n * 86400000).toISOString().slice(0, 10);
+
+export async function registrarGestacao(db: Db, ator: Ator, entrada: z.input<typeof gestacaoSchema>) {
+  exigir(ator.perfil, "prontuario:escrever");
+  const d = gestacaoSchema.parse(entrada);
+  const hoje = hojeBr();
+  if (d.dum > hoje) throw new Error("DUM no futuro");
+  if (d.dum < somarDias(hoje, -300)) throw new Error("DUM com mais de 300 dias: confira a data ou registre o desfecho");
+  const [c] = await db.select().from(cidadao).where(and(eq(cidadao.id, d.cidadaoId), isNull(cidadao.excluidoEm)));
+  if (!c || !c.ativo) throw new Error("Cidadã inativa ou inexistente");
+  if (c.sexo !== "F") throw new Error("Gestação só pode ser registrada para paciente do sexo feminino");
+  try {
+    return await db.transaction(async (tx) => {
+      const [g] = await tx.insert(gestacao).values({ ...d, estabelecimentoId: ator.estabelecimentoId, dpp: somarDias(d.dum, 280) }).returning();
+      await tx.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "gestacao", entidadeId: g.id, acao: "INCLUSAO", depois: { id: g.id, cidadaoId: d.cidadaoId, dum: d.dum, risco: d.risco } });
+      return g;
+    });
+  } catch (e) {
+    if ((e as { code?: string }).code === "23505" || (e as { cause?: { code?: string } }).cause?.code === "23505") throw new Error("Esta paciente já tem uma gestação ativa");
+    throw e;
+  }
+}
+
+export async function encerrarGestacao(db: Db, ator: Ator, id: string, entrada: { desfecho: string; data?: string }) {
+  exigir(ator.perfil, "prontuario:escrever");
+  z.uuid().parse(id);
+  const desfecho = z.enum(DESFECHOS).parse(entrada.desfecho);
+  const data = z.preprocess(vazio, z.iso.date().optional()).parse(entrada.data) ?? hojeBr();
+  if (data > hojeBr()) throw new Error("Data do desfecho no futuro");
+  await db.transaction(async (tx) => {
+    const [g] = await tx.select().from(gestacao).where(and(eq(gestacao.id, id), eq(gestacao.estabelecimentoId, ator.estabelecimentoId), eq(gestacao.status, "ATIVA")));
+    if (!g) throw new Error("Gestação ativa não encontrada");
+    if (data < g.dum) throw new Error("Desfecho antes da DUM");
+    await tx.update(gestacao).set({ status: "FINALIZADA", desfecho, desfechoEm: data, atualizadoEm: new Date() }).where(eq(gestacao.id, id));
+    await tx.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "gestacao", entidadeId: id, acao: "ALTERACAO", antes: { status: "ATIVA" }, depois: { status: "FINALIZADA", desfecho, data } });
+  });
+}
+
+export async function alterarRisco(db: Db, ator: Ator, id: string, risco: string) {
+  exigir(ator.perfil, "prontuario:escrever");
+  z.uuid().parse(id);
+  const r = z.enum(RISCOS_GESTACIONAIS).parse(risco);
+  const [g] = await db.update(gestacao).set({ risco: r, atualizadoEm: new Date() })
+    .where(and(eq(gestacao.id, id), eq(gestacao.estabelecimentoId, ator.estabelecimentoId), eq(gestacao.status, "ATIVA"))).returning({ id: gestacao.id });
+  if (!g) throw new Error("Gestação ativa não encontrada");
+  await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "gestacao", entidadeId: id, acao: "ALTERACAO", depois: { risco: r } });
+}
+
+export type LinhaPreNatal = { id: string; cidadaoId: string; nome: string; dum: string; dpp: string; risco: string; semanas: number; idade: number; consultas: number; primeiroTrimestre: boolean };
+const FAIXAS: [string, number, number][] = [["10-14", 10, 14], ["15-19", 15, 19], ["20-24", 20, 24], ["25-29", 25, 29], ["30-34", 30, 34], ["35 ou mais", 35, 200]];
+
+/** Painel do pré-natal (como a tela de indicadores do SIGSS): gestantes ativas, risco, consulta no 1º trimestre, consultas e faixa etária. */
+export async function painelPreNatal(db: Db, ator: Ator) {
+  exigir(ator.perfil, "prontuario:ler");
+  const ativas = await db.select({ g: gestacao, nome: cidadao.nome, nascimento: cidadao.nascimento }).from(gestacao).innerJoin(cidadao, eq(cidadao.id, gestacao.cidadaoId))
+    .where(and(eq(gestacao.estabelecimentoId, ator.estabelecimentoId), eq(gestacao.status, "ATIVA"), isNull(gestacao.excluidoEm))).orderBy(gestacao.dpp);
+  const hoje = hojeBr();
+  const linhas: LinhaPreNatal[] = [];
+  for (const x of ativas) {
+    const consultas = await db.select({ dia: sql<string>`(${atendimento.finalizadoEm} at time zone 'America/Sao_Paulo')::date::text` }).from(atendimento)
+      .where(and(eq(atendimento.cidadaoId, x.g.cidadaoId), eq(atendimento.status, "FINALIZADO"), gte(atendimento.finalizadoEm, new Date(`${x.g.dum}T00:00:00-03:00`))));
+    const limite = somarDias(x.g.dum, 97); // 13 semanas e 6 dias
+    const semanas = Math.floor((new Date(`${hoje}T12:00:00Z`).getTime() - new Date(`${x.g.dum}T12:00:00Z`).getTime()) / (7 * 86400000));
+    const idade = Math.floor((new Date(`${hoje}T12:00:00Z`).getTime() - new Date(`${x.nascimento}T12:00:00Z`).getTime()) / (365.25 * 86400000));
+    linhas.push({ id: x.g.id, cidadaoId: x.g.cidadaoId, nome: x.nome, dum: x.g.dum, dpp: x.g.dpp, risco: x.g.risco, semanas, idade, consultas: consultas.length, primeiroTrimestre: consultas.some((c) => c.dia <= limite) });
+  }
+  const risco = Object.fromEntries(RISCOS_GESTACIONAIS.map((r) => [r, linhas.filter((l) => l.risco === r).length]));
+  const faixas = FAIXAS.map(([rotulo, a, b]) => ({ rotulo, n: linhas.filter((l) => l.idade >= a && l.idade <= b).length }));
+  await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "gestacao", entidadeId: ator.estabelecimentoId, acao: "LEITURA" });
+  return { ativas: linhas.length, risco, faixas, comConsulta1Tri: linhas.filter((l) => l.primeiroTrimestre).length, seisOuMais: linhas.filter((l) => l.consultas >= 6).length, linhas };
+}
+
+export async function gestacoesDoCidadao(db: Db, ator: Ator, cidadaoId: string) {
+  exigir(ator.perfil, "prontuario:ler");
+  return db.select().from(gestacao).where(and(eq(gestacao.cidadaoId, cidadaoId), isNull(gestacao.excluidoEm))).orderBy(desc(gestacao.dum));
+}

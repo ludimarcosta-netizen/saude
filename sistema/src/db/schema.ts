@@ -863,3 +863,25 @@ export const aihProcedimento = pgTable("aih_procedimento", {
   quantidade: integer("quantidade").notNull().default(1),
   ...auditoria,
 }, (t) => [uniqueIndex("aih_procedimento_unico").on(t.aihId, t.procedimento)]);
+
+/** Gestação acompanhada no pré-natal (SIGSS: tb_gestante). Uma ativa por cidadã. */
+export const gestacao = pgTable("gestacao", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  cidadaoId: uuid("cidadao_id").notNull().references(() => cidadao.id),
+  estabelecimentoId: uuid("estabelecimento_id").notNull().references(() => estabelecimento.id),
+  dum: date("dum").notNull(),
+  dpp: date("dpp").notNull(), // DUM + 280 dias
+  risco: text("risco").notNull().default("HABITUAL"), // HABITUAL, INTERMEDIARIO, ALTO
+  status: text("status").notNull().default("ATIVA"), // ATIVA, FINALIZADA
+  gestacoesPrevias: integer("gestacoes_previas").notNull().default(0),
+  partosVaginais: integer("partos_vaginais").notNull().default(0),
+  cesareas: integer("cesareas").notNull().default(0),
+  abortos: integer("abortos").notNull().default(0),
+  desfecho: text("desfecho"), // PARTO_VAGINAL, PARTO_CESAREO, ABORTO, OUTRO
+  desfechoEm: date("desfecho_em"),
+  observacao: text("observacao"),
+  ...auditoria,
+}, (t) => [
+  uniqueIndex("gestacao_ativa_cidadao").on(t.cidadaoId).where(sql`status = 'ATIVA'`),
+  index("gestacao_unidade").on(t.estabelecimentoId, t.status),
+]);

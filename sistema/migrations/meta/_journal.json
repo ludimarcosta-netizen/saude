@@ -302,6 +302,13 @@
       "when": 1797096840850,
       "tag": "0042_internacao_alta_sih",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1797097201994,
+      "tag": "0043_gestacao",
+      "breakpoints": true
     }
   ]
 }

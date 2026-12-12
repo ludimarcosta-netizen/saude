@@ -20,6 +20,7 @@ const itens = [
   { href: "/laboratorio", rotulo: "Laboratório" },
   { href: "/territorio", rotulo: "Território" },
   { href: "/acs", rotulo: "ACS" },
+  { href: "/prenatal", rotulo: "Pré-natal" },
   { href: "/vigilancia", rotulo: "Vigilância" },
   { href: "/faturamento", rotulo: "Faturamento" },
   { href: "/integracoes", rotulo: "Integrações" },

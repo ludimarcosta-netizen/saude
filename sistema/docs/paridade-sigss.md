@@ -601,7 +601,8 @@ Impressos gerados no SIGSS: o que mais sai é o que não pode faltar.
 ## Dados históricos já importados para `saude_migrado`
 - Gestações: 135 ativas (risco 85/9/41, igual ao painel do SIGSS) + 287 encerradas desde 2025.
 - Atestados: 23.751 de 23.756 do último ano (5 sem profissional correspondente).
-- **Falta importar**: histórico de risco familiar (~60 mil registros), antropometria, problemas/condições, plano de cuidados, puericultura.
+- Risco familiar: 23.667 avaliações importadas (as demais eram repetidas ou de famílias inativas); classe e escore ficam como no SIGSS.
+- **Falta importar**: plano de cuidados e puericultura.
 
 ## Regras conferidas contra o banco antigo
 - Risco familiar: escore e classe batem em 99,1% dos 60 mil registros (as 517 divergências são registros antigos de versão anterior do formulário); a classe R1/R2/R3 não diverge em nenhum registro com pontuação.

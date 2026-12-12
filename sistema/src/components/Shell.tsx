@@ -14,7 +14,7 @@ type Grupo = { rotulo: string; secoes: { titulo?: string; itens: Item[] }[] };
 const menu: Grupo[] = [
   { rotulo: "Atendimento", secoes: [
     { titulo: "Agendamentos", itens: [{ href: "/agenda", rotulo: "Atendimento Consulta" }, { href: "/integrada", rotulo: "Consulta Integrada" }, { href: "/fila", rotulo: "Fila" }] },
-    { titulo: "Hospitalar", itens: [{ href: "/internacao", rotulo: "Internação" }, { href: "/cirurgia", rotulo: "Cirurgia eletiva" }, { href: "/uti", rotulo: "UTI" }] },
+    { titulo: "Hospitalar", itens: [{ href: "/fila-internacao", rotulo: "Fila de Internação" }, { href: "/internacao", rotulo: "Internação" }, { href: "/cirurgia", rotulo: "Cirurgia eletiva" }, { href: "/uti", rotulo: "UTI" }] },
     { titulo: "Laboratório", itens: [{ href: "/laboratorio", rotulo: "Resultado de Exames" }] },
     { titulo: "Movimentação Estoque", itens: [{ href: "/estoque", rotulo: "Estoque e farmácia" }, { href: "/estoque/balanco", rotulo: "Balanço de estoque" }] },
     { titulo: "Pré-Natal", itens: [{ href: "/prenatal", rotulo: "Pré-Natal" }] },

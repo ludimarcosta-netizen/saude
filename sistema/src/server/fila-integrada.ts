@@ -33,5 +33,6 @@ export async function filaDoDia(db: Db, ator: Ator, dia: string) {
   }));
   linhas.sort((a, b) => ORDEM_RISCO.indexOf(a.risco) - ORDEM_RISCO.indexOf(b.risco) || a.chegada.getTime() - b.chegada.getTime());
   await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "fila_integrada", entidadeId: ator.estabelecimentoId, acao: "LEITURA" });
-  return linhas.map((l, i) => ({ ...l, ficha: i + 1 }));
+  const agora = Date.now(); // tempo de espera (SIGSS: "Tempo de Espera"): da chegada até agora, só para quem aguarda
+  return linhas.map((l, i) => ({ ...l, ficha: i + 1, esperaMin: l.situacao === "AGUARDANDO" ? Math.max(0, Math.round((agora - l.chegada.getTime()) / 60000)) : null }));
 }

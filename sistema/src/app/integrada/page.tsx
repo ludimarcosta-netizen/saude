@@ -31,9 +31,9 @@ export default async function Integrada({ searchParams }: { searchParams: Promis
         <div className="flex flex-wrap gap-4 border-t border-hairline px-3 py-1.5 text-[12px] font-bold">{ORDEM_RISCO.map((r) => <span key={r} style={{ color: COR[r] }}>{NOME[r]}({cont(r)})</span>)}</div>
         <div className="p-3">
           <table className="w-full border-collapse text-[12px]">
-            <thead><tr className="bg-gradient-to-b from-[#f4f8fc] to-[#d5e2ef] text-left"><th className={th}>Ficha</th><th className={th}>Risco</th><th className={th}>Hora</th><th className={th}>Nome do Usuário do Serviço</th><th className={th}>Preparado</th><th className={th}>Situação</th><th className={`${th} text-center`}>Atender</th><th className={`${th} text-center`}>Reclassificar</th></tr></thead>
+            <thead><tr className="bg-gradient-to-b from-[#f4f8fc] to-[#d5e2ef] text-left"><th className={th}>Ficha</th><th className={th}>Risco</th><th className={th}>Hora</th><th className={th}>Nome do Usuário do Serviço</th><th className={th}>Preparado</th><th className={th}>Tempo de espera</th><th className={th}>Situação</th><th className={`${th} text-center`}>Atender</th><th className={`${th} text-center`}>Reclassificar</th></tr></thead>
             <tbody>
-              {linhas.length === 0 && <tr><td colSpan={8} className="px-3 py-8 text-center text-muted">Nenhum registro</td></tr>}
+              {linhas.length === 0 && <tr><td colSpan={9} className="px-3 py-8 text-center text-muted">Nenhum registro</td></tr>}
               {linhas.map((l) => (
                 <tr key={l.cidadaoId} className="border-b border-[#dfe8f1] hover:bg-[#f2f7fc]">
                   <td className="px-1 tabular-nums">{l.ficha}</td>
@@ -41,6 +41,7 @@ export default async function Integrada({ searchParams }: { searchParams: Promis
                   <td className="px-1 tabular-nums">{hora(l.chegada)}</td>
                   <td className="px-1"><b>{l.nome}</b><br /><span className="text-muted">{idade(l.nascimento, dia)}</span></td>
                   <td className="px-1 tabular-nums">{hora(l.preparadoEm)}</td>
+                  <td className="px-1 tabular-nums">{l.esperaMin == null ? "" : `${String(Math.floor(l.esperaMin / 60)).padStart(2, "0")}:${String(l.esperaMin % 60).padStart(2, "0")}`}</td>
                   <td className={`px-1 ${l.situacao === "EM_ATENDIMENTO" ? "bg-yellow-200 font-semibold" : ""}`}>{SIT[l.situacao]}</td>
                   <td className="px-1 text-center"><Link className="text-accent" href={`/pacientes/${l.cidadaoId}`}>Atender</Link></td>
                   <td className="px-1 text-center"><Link className="text-accent" href={`/pacientes/${l.cidadaoId}#medidas`}>Reclassificar</Link></td>

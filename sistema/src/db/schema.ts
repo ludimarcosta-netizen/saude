@@ -1048,3 +1048,15 @@ export const convenio = pgTable("convenio", {
   ativo: boolean("ativo").notNull().default(true),
   ...auditoria,
 }, (t) => [uniqueIndex("convenio_nome").on(sql`lower(${t.nome})`).where(sql`excluido_em is null`)]);
+
+/** Fila de espera para internação (SIGSS: Fila de Internação): inclui o paciente, pode ficar em observação, vira internado ou é excluído da fila. */
+export const filaInternacao = pgTable("fila_internacao", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  cidadaoId: uuid("cidadao_id").notNull().references(() => cidadao.id),
+  estabelecimentoId: uuid("estabelecimento_id").notNull().references(() => estabelecimento.id),
+  registradoPorId: uuid("registrado_por_id").notNull().references(() => usuario.id),
+  observacao: text("observacao"),
+  emObservacao: boolean("em_observacao").notNull().default(false),
+  situacao: text("situacao").notNull().default("AGUARDANDO"), // AGUARDANDO, INTERNADO, EXCLUIDO
+  ...auditoria,
+}, (t) => [index("fila_internacao_unidade").on(t.estabelecimentoId, t.situacao, t.criadoEm)]);

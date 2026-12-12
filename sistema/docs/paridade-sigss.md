@@ -652,3 +652,6 @@ O código do backup (`MV.tar.gz`) é mais antigo que o SIGSS em produção em ao
 
 ## Serviço social e PPDC: sem uso
 `tb_atendimento_social`, `tb_estudo_social`, `tb_enc_social`, `tb_parecer_social`, `tb_agendamento_social` e `tb_atividade_coletiva_social` têm **0 linhas**; `tb_ppdc_cadastro` tem 5, nenhuma no último ano. Não há dado nem rotina a preservar; portar só se a secretaria passar a usar.
+
+## Convênios — feito
+`/convenios` (menu Cadastros): nome, código ANS, restrito, uso hospitalar, ativo; migração 0053. Os 10 convênios do SIGSS foram importados (9 após juntar o SISREG duplicado). Cotas, ouvidoria, serviço social e PPDC seguem fora por não terem dados nem uso.

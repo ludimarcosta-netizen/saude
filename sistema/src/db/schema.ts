@@ -1037,3 +1037,14 @@ export const passageiroViagem = pgTable("passageiro_viagem", {
   cidadaoId: uuid("cidadao_id").notNull().references(() => cidadao.id),
   acompanhante: boolean("acompanhante").notNull().default(false),
 }, (t) => [uniqueIndex("passageiro_viagem_unico").on(t.viagemId, t.cidadaoId), index("passageiro_viagem_viagem").on(t.viagemId)]);
+
+/** Convênios e fontes pagadoras do SIGSS (SUS, SISREG, convênios municipais e particulares). */
+export const convenio = pgTable("convenio", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  nome: text("nome").notNull(),
+  codigoAns: text("codigo_ans"),
+  restrito: boolean("restrito").notNull().default(false),
+  usoHospitalar: boolean("uso_hospitalar").notNull().default(false),
+  ativo: boolean("ativo").notNull().default(true),
+  ...auditoria,
+}, (t) => [uniqueIndex("convenio_nome").on(sql`lower(${t.nome})`).where(sql`excluido_em is null`)]);

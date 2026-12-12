@@ -22,7 +22,7 @@ const menu: Grupo[] = [
     { titulo: "Vigilância em Saúde", itens: [{ href: "/vigilancia", rotulo: "Vigilância" }] },
     { titulo: "Faturamento", itens: [{ href: "/faturamento", rotulo: "Faturamento" }] },
   ] },
-  { rotulo: "Cadastros", secoes: [{ itens: [{ href: "/pacientes", rotulo: "Pacientes" }, { href: "/territorio", rotulo: "Imóveis e Domicílios" }, { href: "/usuarios", rotulo: "Profissionais", so: "usuario:gerir" }] }] },
+  { rotulo: "Cadastros", secoes: [{ itens: [{ href: "/pacientes", rotulo: "Pacientes" }, { href: "/territorio", rotulo: "Imóveis e Domicílios" }, { href: "/convenios", rotulo: "Convênios" }, { href: "/usuarios", rotulo: "Profissionais", so: "usuario:gerir" }] }] },
   { rotulo: "Relatórios", secoes: [{ itens: [{ href: "/relatorios", rotulo: "Consultas, exames e controlados" }] }] },
   { rotulo: "Sistema", secoes: [{ itens: [{ href: "/integracoes", rotulo: "Integrações" }] }] },
 ];

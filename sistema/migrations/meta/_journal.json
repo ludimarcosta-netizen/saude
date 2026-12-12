@@ -372,6 +372,13 @@
       "when": 1797109237622,
       "tag": "0052_transporte",
       "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1797109551249,
+      "tag": "0053_convenio",
+      "breakpoints": true
     }
   ]
 }

@@ -655,3 +655,13 @@ O código do backup (`MV.tar.gz`) é mais antigo que o SIGSS em produção em ao
 
 ## Convênios — feito
 `/convenios` (menu Cadastros): nome, código ANS, restrito, uso hospitalar, ativo; migração 0053. Os 10 convênios do SIGSS foram importados (9 após juntar o SISREG duplicado). Cotas, ouvidoria, serviço social e PPDC seguem fora por não terem dados nem uso.
+
+## Prioridade pelo uso real (medido no banco do SIGSS em 12/12/2026)
+
+| Função | Registros | Últimos 90 dias | Situação no sistema novo |
+|---|---|---|---|
+| Acolhimento/Triagem de enfermagem (agendamento e atendimento de triagem) | 249.625 agendamentos, 247.064 triagens | alto | triagem existe no prontuário; faltam as telas de agendamento e de atendimento de triagem |
+| Transferência de agenda | 30.324 | — | coberto (Transferir na agenda) |
+| Lista de Espera (encaminhamentos) | 3.852 (3.144 agendados, 262 aguardando, 219 finalizados) | 175 | lacuna: a Regulação importada vem de `tb_regulacao`, não de `tb_lista_espera` |
+| SISVAN | 19 | — | lacuna, uso mínimo |
+| Acolhimento P.A., Declaração de Nascido Vivo, Plano Terapêutico Individual, Siscan (exames), Totem, Tele Orientação, licenças da vigilância sanitária, vacinas de animais, agendamento em grupo, transferência de exames | 0 | 0 | sem uso: não portados |

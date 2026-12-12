@@ -44,7 +44,7 @@ export default async function Integrada({ searchParams }: { searchParams: Promis
                   <td className="px-1 tabular-nums">{l.esperaMin == null ? "" : `${String(Math.floor(l.esperaMin / 60)).padStart(2, "0")}:${String(l.esperaMin % 60).padStart(2, "0")}`}</td>
                   <td className={`px-1 ${l.situacao === "EM_ATENDIMENTO" ? "bg-yellow-200 font-semibold" : ""}`}>{SIT[l.situacao]}</td>
                   <td className="px-1 text-center"><Link className="text-accent" href={`/pacientes/${l.cidadaoId}`}>Atender</Link></td>
-                  <td className="px-1 text-center"><Link className="text-accent" href={`/pacientes/${l.cidadaoId}#medidas`}>Reclassificar</Link></td>
+                  <td className="px-1 text-center"><Link className="text-accent" href={`/integrada/reclassificar/${l.cidadaoId}`}>Reclassificar</Link></td>
                 </tr>))}
             </tbody>
           </table>

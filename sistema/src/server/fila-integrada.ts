@@ -1,4 +1,5 @@
 import { and, asc, eq, gte, isNull, lt } from "drizzle-orm";
+import { z } from "zod";
 import type { Db } from "@/db/client";
 import { atendimento, auditLog, cidadao, triagem } from "@/db/schema";
 import type { Ator } from "./cidadao";
@@ -35,4 +36,25 @@ export async function filaDoDia(db: Db, ator: Ator, dia: string) {
   await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "fila_integrada", entidadeId: ator.estabelecimentoId, acao: "LEITURA" });
   const agora = Date.now(); // tempo de espera (SIGSS: "Tempo de Espera"): da chegada até agora, só para quem aguarda
   return linhas.map((l, i) => ({ ...l, ficha: i + 1, esperaMin: l.situacao === "AGUARDANDO" ? Math.max(0, Math.round((agora - l.chegada.getTime()) / 60000)) : null }));
+}
+
+/**
+ * Reclassificação de risco (SIGSS: Consulta Integrada › Reclassificar): troca só a classificação de quem já foi triado hoje na unidade.
+ * Grava uma nova triagem apenas com o risco (a última do dia prevalece na fila) e deixa o rastro em auditoria com o risco anterior.
+ */
+export async function reclassificarRisco(db: Db, ator: Ator, cidadaoId: string, risco: string) {
+  exigir(ator.perfil, "prontuario:escrever");
+  const r = z.object({ id: z.uuid(), risco: z.enum(ORDEM_RISCO) }).parse({ id: cidadaoId, risco });
+  const hoje = new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10);
+  const ini = new Date(`${hoje}T00:00:00-03:00`), fim = new Date(ini.getTime() + 86400000);
+  return db.transaction(async (tx) => {
+    const hoje_ = await tx.select({ risco: triagem.risco, em: triagem.medidaEm }).from(triagem)
+      .where(and(eq(triagem.cidadaoId, r.id), eq(triagem.estabelecimentoId, ator.estabelecimentoId), gte(triagem.medidaEm, ini), lt(triagem.medidaEm, fim), isNull(triagem.excluidoEm))).orderBy(asc(triagem.medidaEm));
+    const ultima = hoje_.filter((x) => x.risco).at(-1);
+    if (!ultima) throw new Error("Paciente não está na fila de hoje: faça a triagem antes de reclassificar");
+    if (ultima.risco === r.risco) throw new Error("O paciente já está com este risco");
+    const [t] = await tx.insert(triagem).values({ cidadaoId: r.id, profissionalId: ator.usuarioId, estabelecimentoId: ator.estabelecimentoId, medidaEm: new Date(), risco: r.risco, observacao: `Reclassificação de risco (${ultima.risco} → ${r.risco})` }).returning();
+    await tx.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "triagem", entidadeId: t.id, acao: "INCLUSAO", antes: { risco: ultima.risco }, depois: { risco: r.risco } });
+    return t;
+  });
 }

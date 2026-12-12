@@ -37,6 +37,17 @@ describe("fila do dia por risco (PostgreSQL real)", () => {
     expect(ia).toBeLessThan(ib);
     expect(fila[ia].situacao).toBe("AGUARDANDO");
   });
+  it("reclassifica só quem já foi triado hoje, com rastro, e recusa risco igual ou inválido", async () => {
+    const novo = (await m.cid.criarCidadao(m.db, ator, { nome: `Fila C ${suf}`, nascimento: "2000-03-03", sexo: "F", cns: cns("89813" + "55" + suf) })).id;
+    await expect(m.f.reclassificarRisco(m.db, ator, novo, "URGENTE")).rejects.toThrow(/triagem antes/);
+    await m.t.registrarTriagem(m.db, ator, { cidadaoId: novo, risco: "NORMAL", pesoKg: "60" } as never);
+    await expect(m.f.reclassificarRisco(m.db, ator, novo, "NORMAL")).rejects.toThrow(/já está/);
+    await expect(m.f.reclassificarRisco(m.db, ator, novo, "ROXO")).rejects.toThrow();
+    await m.f.reclassificarRisco(m.db, ator, novo, "MUITO_URGENTE");
+    const x = (await m.f.filaDoDia(m.db, ator, hoje)).find((i) => i.cidadaoId === novo)!;
+    expect(x.risco).toBe("MUITO_URGENTE");
+    await expect(m.f.reclassificarRisco(m.db, { ...ator, perfil: "FARMACEUTICO" }, novo, "URGENTE")).rejects.toThrow(/negado/);
+  });
   it("recusa data inválida e perfil sem leitura de prontuário", async () => {
     await expect(m.f.filaDoDia(m.db, ator, "ontem")).rejects.toThrow(/Data/);
     await expect(m.f.filaDoDia(m.db, { ...ator, perfil: "FATURAMENTO" }, hoje)).rejects.toThrow(/negado/);

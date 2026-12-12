@@ -671,3 +671,8 @@ Fluxo do SIGSS: a recepção registra a **chegada** (`tb_agendamento_triagem_enf
 
 ### Lista de Espera (migration 0056)
 `/lista-espera` (Atendimento › Agendamentos › Lista de Espera): filtros de protocolo, tipo, situação, CBO, usuário e datas; posição na lista por especialidade (gravidade e antiguidade); agendar, finalizar e excluir com motivo e justificativa; inclusão com os campos clínicos do SIGSS (motivo de referência, justificativa, sintomas, resultados de provas, CID, data provável). Importados 3.648 de 3.648 registros do SIGSS, com contagem por situação igual à do banco antigo (agendado 3.147, finalizado 219, aguardando 282). Pendente: agendamento automático (CISOP/Agend.), regulação APAC/AIH a partir da lista, impressão e interações.
+
+### Consulta Integrada: reclassificar risco e Confirmação de Entrada
+- `/integrada/reclassificar/[id]` reproduz a tela do SIGSS (paciente, profissional, cinco classes, Reclassificar/Fechar). Só reclassifica quem já foi triado hoje na unidade, grava nova triagem com o risco e deixa o rastro em auditoria (risco anterior e novo).
+- Confirmação de Entrada (estoque): `tb_estoque_entrada_confirmacao` tem 0 registros em produção. Não portada; o pedido entre unidades já baixa e dá entrada no atendimento do pedido.
+- Pendente na Consulta Integrada: botão Chamar (grava o local/consultório da chamada e alimenta o painel), filtro de especialidade, mostrar faltantes/cancelados e impressão de prontuário.

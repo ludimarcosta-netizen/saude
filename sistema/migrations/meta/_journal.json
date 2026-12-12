@@ -281,6 +281,13 @@
       "when": 1797096318422,
       "tag": "0039_triagem_campos_sigss",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1797096465296,
+      "tag": "0040_visita_acs_imovel",
+      "breakpoints": true
     }
   ]
 }

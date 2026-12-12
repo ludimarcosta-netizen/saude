@@ -1,7 +1,7 @@
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, gte, isNull, lte } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
-import { auditLog, cidadao, visitaDomiciliar } from "@/db/schema";
+import { auditLog, cidadao, usuario, visitaDomiciliar } from "@/db/schema";
 import type { Ator } from "./cidadao";
 import { exigir } from "./rbac";
 
@@ -26,7 +26,15 @@ export const visitaSchema = z.object({
   desfecho: z.preprocess(vazio, z.coerce.number().int().min(1).max(3).default(1)),
   motivos: z.preprocess((v) => (v === undefined || v === "" ? [] : Array.isArray(v) ? v : [v]), z.array(z.enum(chaves)).max(40)),
   observacao: z.string().trim().max(1000).optional(),
-}).refine((d) => d.desfecho !== 1 || d.motivos.length > 0, { message: "Informe ao menos um motivo da visita realizada" });
+  horaInicio: z.preprocess(vazio, z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Hora inicial HH:MM").optional()),
+  horaFim: z.preprocess(vazio, z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Hora final HH:MM").optional()),
+  riscoDengue: z.preprocess((v) => v === "on" || v === "true" || v === true, z.boolean()).default(false),
+  novaConstrucao: z.preprocess((v) => v === "on" || v === "true" || v === true, z.boolean()).default(false),
+  higiene: z.preprocess(vazio, z.enum(["BOA", "REGULAR", "RUIM"]).optional()),
+  conservacao: z.preprocess(vazio, z.enum(["BOA", "REGULAR", "RUIM"]).optional()),
+  compartilhada: z.preprocess((v) => v === "on" || v === "true" || v === true, z.boolean()).default(false),
+}).refine((d) => !d.horaInicio || !d.horaFim || d.horaFim >= d.horaInicio, { message: "Hora final antes da inicial" })
+  .refine((d) => d.desfecho !== 1 || d.motivos.length > 0, { message: "Informe ao menos um motivo da visita realizada" });
 
 const hoje = () => new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10);
 
@@ -37,7 +45,7 @@ export async function registrarVisita(db: Db, ator: Ator, entrada: z.input<typeo
   const [c] = await db.select({ ativo: cidadao.ativo }).from(cidadao).where(and(eq(cidadao.id, d.cidadaoId), isNull(cidadao.excluidoEm)));
   if (!c?.ativo) throw new Error("Cidadão inativo ou inexistente");
   return db.transaction(async (tx) => {
-    const [v] = await tx.insert(visitaDomiciliar).values({ cidadaoId: d.cidadaoId, profissionalId: ator.usuarioId, estabelecimentoId: ator.estabelecimentoId, dataVisita: d.dataVisita ?? hoje(), turno: d.turno ?? null, desfecho: d.desfecho, motivos: [...new Set(d.motivos)], observacao: d.observacao || null }).returning();
+    const [v] = await tx.insert(visitaDomiciliar).values({ cidadaoId: d.cidadaoId, profissionalId: ator.usuarioId, estabelecimentoId: ator.estabelecimentoId, dataVisita: d.dataVisita ?? hoje(), turno: d.turno ?? null, desfecho: d.desfecho, motivos: [...new Set(d.motivos)], observacao: d.observacao || null, horaInicio: d.horaInicio ?? null, horaFim: d.horaFim ?? null, riscoDengue: d.riscoDengue, novaConstrucao: d.novaConstrucao, higiene: d.higiene ?? null, conservacao: d.conservacao ?? null, compartilhada: d.compartilhada }).returning();
     await tx.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "visita_domiciliar", entidadeId: v.id, acao: "INCLUSAO", depois: { id: v.id, cidadaoId: d.cidadaoId } });
     return v;
   });
@@ -46,4 +54,17 @@ export async function registrarVisita(db: Db, ator: Ator, entrada: z.input<typeo
 export async function visitasDoCidadao(db: Db, ator: Ator, cidadaoId: string) {
   exigir(ator.perfil, "prontuario:ler");
   return db.select().from(visitaDomiciliar).where(and(eq(visitaDomiciliar.cidadaoId, cidadaoId), isNull(visitaDomiciliar.excluidoEm))).orderBy(desc(visitaDomiciliar.dataVisita), desc(visitaDomiciliar.criadoEm)).limit(10);
+}
+
+/** Painel das ACS: visitas da unidade no período, por agente (filtro opcional), com desfecho e imóvel. */
+export async function visitasDaUnidade(db: Db, ator: Ator, f: { de: string; ate: string; profissionalId?: string }) {
+  exigir(ator.perfil, "prontuario:ler");
+  z.object({ de: z.iso.date(), ate: z.iso.date() }).parse(f);
+  const linhas = await db.select({ v: visitaDomiciliar, paciente: cidadao.nome, agente: usuario.nome }).from(visitaDomiciliar)
+    .innerJoin(cidadao, eq(cidadao.id, visitaDomiciliar.cidadaoId)).innerJoin(usuario, eq(usuario.id, visitaDomiciliar.profissionalId))
+    .where(and(eq(visitaDomiciliar.estabelecimentoId, ator.estabelecimentoId), isNull(visitaDomiciliar.excluidoEm), gte(visitaDomiciliar.dataVisita, f.de), lte(visitaDomiciliar.dataVisita, f.ate),
+      f.profissionalId ? eq(visitaDomiciliar.profissionalId, f.profissionalId) : undefined))
+    .orderBy(desc(visitaDomiciliar.dataVisita), desc(visitaDomiciliar.criadoEm)).limit(500);
+  await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "visita_domiciliar", entidadeId: ator.estabelecimentoId, acao: "LEITURA" });
+  return linhas;
 }

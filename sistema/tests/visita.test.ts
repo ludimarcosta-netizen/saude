@@ -31,6 +31,16 @@ describe("visita domiciliar (PostgreSQL real)", () => {
     expect(l[0].motivos.sort()).toEqual(["ACOMP_HIPERTENSAO", "VISITA_PERIODICA"]);
     expect(l[0].desfecho).toBe(1);
   });
+  it("guarda hora, imóvel e compartilhada; painel da unidade filtra por período e agente", async () => {
+    await m.v.registrarVisita(m.db, ator, { cidadaoId: pac, motivos: ["VISITA_PERIODICA"], horaInicio: "08:30", horaFim: "09:00", riscoDengue: "on", higiene: "RUIM", conservacao: "BOA", compartilhada: "on" } as never);
+    await expect(m.v.registrarVisita(m.db, ator, { cidadaoId: pac, motivos: ["VISITA_PERIODICA"], horaInicio: "10:00", horaFim: "09:00" } as never)).rejects.toThrow(/Hora final/);
+    const hoje = new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10);
+    const painel = await m.v.visitasDaUnidade(m.db, ator, { de: hoje, ate: hoje });
+    const x = painel.find((l) => l.v.horaInicio === "08:30");
+    expect(x && [x.v.riscoDengue, x.v.higiene, x.v.compartilhada, x.v.horaFim]).toEqual([true, "RUIM", true, "09:00"]);
+    expect((await m.v.visitasDaUnidade(m.db, ator, { de: hoje, ate: hoje, profissionalId: "00000000-0000-4000-8000-000000000000" })).length).toBe(0);
+    await expect(m.v.visitasDaUnidade(m.db, { ...ator, perfil: "RECEPCAO" }, { de: hoje, ate: hoje })).rejects.toThrow(/negado/);
+  });
   it("visita ausente dispensa motivo; realizada exige; rejeita motivo desconhecido, data futura e perfil sem permissão", async () => {
     await m.v.registrarVisita(m.db, ator, { cidadaoId: pac, desfecho: "3" } as never);
     await expect(m.v.registrarVisita(m.db, ator, { cidadaoId: pac } as never)).rejects.toThrow();

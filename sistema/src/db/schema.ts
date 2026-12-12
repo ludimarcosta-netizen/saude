@@ -638,6 +638,13 @@ export const visitaDomiciliar = pgTable(
     desfecho: integer("desfecho").notNull().default(1), // 1 realizada, 2 recusada, 3 ausente
     motivos: text("motivos").array().notNull().default([]),
     observacao: text("observacao"),
+    horaInicio: text("hora_inicio"), // HH:MM
+    horaFim: text("hora_fim"),
+    riscoDengue: boolean("risco_dengue").notNull().default(false),
+    novaConstrucao: boolean("nova_construcao").notNull().default(false),
+    higiene: text("higiene"), // BOA, REGULAR, RUIM
+    conservacao: text("conservacao"), // BOA, REGULAR, RUIM
+    compartilhada: boolean("compartilhada").notNull().default(false), // visita com outro profissional
     ...auditoria,
   },
   (t) => [index("visita_cidadao").on(t.cidadaoId, t.dataVisita), index("visita_unidade").on(t.estabelecimentoId, t.dataVisita)],

@@ -201,6 +201,17 @@ export function FormVisita({ cidadaoId, motivos }: { cidadaoId: string; motivos:
       <fieldset className="grid gap-1 sm:grid-cols-2"><legend className="mb-1 text-[13px] text-black/60">Motivos</legend>
         {motivos.map(([c, n]) => <label key={c} className="flex items-center gap-2 text-[15px]"><input type="checkbox" name="motivos" value={c} />{n}</label>)}
       </fieldset>
+      <div className="flex flex-wrap items-end gap-3">
+        <label className={rotulo}>Hora inicial<input name="horaInicio" type="time" className={campo} /></label>
+        <label className={rotulo}>Hora final<input name="horaFim" type="time" className={campo} /></label>
+        <label className={rotulo}>Higiene do imóvel<select name="higiene" className={campo}><option value="">—</option><option value="BOA">Boa</option><option value="REGULAR">Regular</option><option value="RUIM">Ruim</option></select></label>
+        <label className={rotulo}>Conservação<select name="conservacao" className={campo}><option value="">—</option><option value="BOA">Boa</option><option value="REGULAR">Regular</option><option value="RUIM">Ruim</option></select></label>
+      </div>
+      <div className="flex flex-wrap gap-5 text-[15px]">
+        <label className="flex items-center gap-2"><input type="checkbox" name="riscoDengue" />Risco de dengue</label>
+        <label className="flex items-center gap-2"><input type="checkbox" name="novaConstrucao" />Nova construção</label>
+        <label className="flex items-center gap-2"><input type="checkbox" name="compartilhada" />Visita compartilhada com outro profissional</label>
+      </div>
       <label className={rotulo}>Observação<input name="observacao" className={campo} /></label>
       <Msg e={e} />
       <div><button disabled={p} className={botao}>Registrar visita</button></div>

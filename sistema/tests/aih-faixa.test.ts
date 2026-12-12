@@ -34,3 +34,13 @@ describe("faixa de numeração (PostgreSQL real)", () => {
     await pool.end();
   });
 });
+
+describe("campos do e-SUS odontológico no atendimento", () => {
+  it("checkbox marcado vira true; ausente vira false (nunca valor fixo)", async () => {
+    const { soapSchema } = await import("@/server/prontuario");
+    const marcado = soapSchema.parse({ gestante: "on", necessidadesEspeciais: "on" });
+    expect([marcado.gestante, marcado.necessidadesEspeciais]).toEqual([true, true]);
+    const vazio = soapSchema.parse({});
+    expect([vazio.gestante, vazio.necessidadesEspeciais]).toEqual([false, false]);
+  });
+});

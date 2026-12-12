@@ -214,7 +214,7 @@ export const loteEstoque = pgTable(
 export const movimentacaoEstoque = pgTable("movimentacao_estoque", {
   id: uuid("id").primaryKey().defaultRandom(),
   loteId: uuid("lote_id").notNull().references(() => loteEstoque.id),
-  tipo: text("tipo").notNull(), // ENTRADA, DISPENSACAO, AJUSTE
+  tipo: text("tipo").notNull(), // ENTRADA, DISPENSACAO, AJUSTE_POSITIVO, AJUSTE_NEGATIVO
   quantidade: integer("quantidade").notNull(), // sempre positiva; o sinal vem do tipo
   cidadaoId: uuid("cidadao_id").references(() => cidadao.id),
   usuarioId: uuid("usuario_id").notNull().references(() => usuario.id),

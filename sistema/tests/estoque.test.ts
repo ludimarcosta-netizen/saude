@@ -59,4 +59,18 @@ describe("estoque e farmácia (PostgreSQL real)", () => {
     await expect(m.e.dispensar(m.db, { ...ator, perfil: "RECEPCAO" }, { produtoId: prod, cidadaoId: pac, quantidade: 1 })).rejects.toThrow(/Acesso negado/);
     await expect(m.e.registrarEntrada(m.db, { ...ator, perfil: "MEDICO" }, { produtoId: prod, lote: "Z", validade: dias(30), quantidade: 1 })).rejects.toThrow(/Acesso negado/);
   });
+  it("acerta o saldo do lote com motivo, registra a diferença e lista no período", async () => {
+    const p2 = (await m.e.criarProduto(m.db, ator, { nome: `Acerto ${suf}`, unidade: "CP" })).id;
+    const l = await m.e.registrarEntrada(m.db, ator, { produtoId: p2, lote: "AC1", validade: dias(90), quantidade: 20 });
+    await expect(m.e.acertarEstoque(m.db, ator, { loteId: l.id, quantidadeContada: 20, motivo: "INVENTARIO" })).rejects.toThrow(/nada a acertar/);
+    await expect(m.e.acertarEstoque(m.db, ator, { loteId: l.id, quantidadeContada: 5, motivo: "ROUBO" })).rejects.toThrow();
+    const r = await m.e.acertarEstoque(m.db, ator, { loteId: l.id, quantidadeContada: 17, motivo: "PERDA", observacao: "caixa molhada" });
+    expect([r.anterior, r.atual]).toEqual([20, 17]);
+    await m.e.acertarEstoque(m.db, ator, { loteId: l.id, quantidadeContada: 18, motivo: "INVENTARIO" });
+    const hoje = dias(0);
+    const movs = (await m.e.movimentacoes(m.db, ator, { de: hoje, ate: hoje, produtoId: p2 })).map((x) => [x.tipo, x.quantidade, x.motivo]);
+    expect(movs).toEqual(expect.arrayContaining([["ENTRADA", 20, null], ["AJUSTE_NEGATIVO", 3, "PERDA: caixa molhada"], ["AJUSTE_POSITIVO", 1, "INVENTARIO"]]));
+    expect((await m.e.saldo(m.db, ator)).find((x) => x.produtoId === p2)!.total).toBe(18);
+    await expect(m.e.acertarEstoque(m.db, { ...ator, perfil: "MEDICO" }, { loteId: l.id, quantidadeContada: 1, motivo: "PERDA" })).rejects.toThrow(/Acesso negado/);
+  });
 });

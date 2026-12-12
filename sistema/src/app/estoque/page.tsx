@@ -3,12 +3,16 @@ import { Card, Shell } from "@/components/Shell";
 import { db } from "@/db/client";
 import { comoAtor, exigirSessao } from "@/server/auth";
 import { pode } from "@/server/rbac";
-import { saldo } from "@/server/estoque";
-import { FormDispensa, FormEntrada, FormProduto } from "./Formularios";
+import { lotesDoEstabelecimento, movimentacoes, saldo } from "@/server/estoque";
+import { FormAcerto, FormDispensa, FormEntrada, FormProduto } from "./Formularios";
 
-export default async function Estoque({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
+export default async function Estoque({ searchParams }: { searchParams: Promise<{ q?: string; de?: string; ate?: string }> }) {
   const s = await exigirSessao();
-  const q = ((await searchParams).q ?? "").trim();
+  const sp = await searchParams;
+  const q = (sp.q ?? "").trim();
+  const hoje = new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10);
+  const de = /^\d{4}-\d{2}-\d{2}$/.test(sp.de ?? "") ? sp.de! : hoje, ate = /^\d{4}-\d{2}-\d{2}$/.test(sp.ate ?? "") ? sp.ate! : hoje;
+  const [movs, lotes] = await Promise.all([movimentacoes(db, comoAtor(s), { de, ate }), lotesDoEstabelecimento(db, comoAtor(s))]);
   const todos = await saldo(db, comoAtor(s));
   const norm = (t: string) => t.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
   const itens = q ? todos.filter((i) => norm(i.nome).includes(norm(q))) : todos;
@@ -31,9 +35,17 @@ export default async function Estoque({ searchParams }: { searchParams: Promise<
             </tbody>
           </table>)}
       </Card>
+      <Card className="mb-6">
+        <h2 className="mb-3 text-[17px] font-semibold">Movimentações</h2>
+        <form className="mb-3 flex flex-wrap items-end gap-3"><input type="hidden" name="q" value={q} /><label className="text-[13px] text-muted">De<input type="date" name="de" defaultValue={de} className="mt-1 block rounded-xl bg-black/[.06] px-3 py-2 text-[15px] text-ink" /></label><label className="text-[13px] text-muted">Até<input type="date" name="ate" defaultValue={ate} className="mt-1 block rounded-xl bg-black/[.06] px-3 py-2 text-[15px] text-ink" /></label><button className="rounded-full bg-accent px-5 py-2.5 text-[14px] text-white">Buscar</button></form>
+        {movs.length === 0 ? <p className="text-muted">Nenhuma movimentação no período.</p> : (
+          <div className="overflow-x-auto"><table className="w-full text-left text-[14px]"><thead className="text-muted"><tr><th className="py-2 pr-3">Data</th><th className="pr-3">Tipo</th><th className="pr-3">Produto</th><th className="pr-3">Lote</th><th className="pr-3">Qtd</th><th className="pr-3">Paciente / motivo</th><th>Responsável</th></tr></thead>
+            <tbody className="divide-y divide-hairline">{movs.map((m) => <tr key={m.id}><td className="py-2 pr-3 tabular-nums">{m.em.toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" })}</td><td className="pr-3">{m.tipo.replace("_", " ").toLowerCase()}</td><td className="pr-3">{m.produto}</td><td className="pr-3">{m.lote}</td><td className="pr-3 tabular-nums">{m.quantidade}</td><td className="pr-3">{m.paciente ?? m.motivo ?? "—"}</td><td>{m.responsavel}</td></tr>)}</tbody></table></div>)}
+      </Card>
       {escreve && (<>
         {produtos.length > 0 && <Card className="mb-6"><h2 className="mb-3 text-[17px] font-semibold">Dispensação (primeiro a vencer, primeiro a sair)</h2><FormDispensa produtos={produtos} /></Card>}
         {produtos.length > 0 && <Card className="mb-6"><h2 className="mb-3 text-[17px] font-semibold">Entrada de lote</h2><FormEntrada produtos={produtos} /></Card>}
+        {lotes.length > 0 && <Card className="mb-6"><h2 className="mb-3 text-[17px] font-semibold">Acerto de estoque</h2><FormAcerto lotes={lotes.map((l) => ({ id: l.id, rotulo: `${l.produto} · lote ${l.lote} · val. ${l.validade} · saldo ${l.quantidade}` }))} /></Card>}
         <Card><h2 className="mb-3 text-[17px] font-semibold">Novo produto</h2><FormProduto /></Card>
       </>)}
     </Shell>

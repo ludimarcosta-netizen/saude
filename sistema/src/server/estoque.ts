@@ -1,7 +1,7 @@
-import { and, asc, eq, gt, gte, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, isNull, lt, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
-import { auditLog, cidadao, loteEstoque, movimentacaoEstoque, produto } from "@/db/schema";
+import { auditLog, cidadao, loteEstoque, movimentacaoEstoque, produto, usuario } from "@/db/schema";
 import type { Ator } from "./cidadao";
 import { exigir } from "./rbac";
 
@@ -76,4 +76,48 @@ export async function saldo(db: Db, ator: Ator) {
     .leftJoin(loteEstoque, and(eq(loteEstoque.produtoId, produto.id), eq(loteEstoque.estabelecimentoId, ator.estabelecimentoId)))
     .where(and(eq(produto.ativo, true), isNull(produto.excluidoEm)))
     .groupBy(produto.id).orderBy(asc(produto.nome));
+}
+
+export const MOTIVOS_ACERTO = ["INVENTARIO", "PERDA", "VENCIMENTO", "AVARIA", "DOACAO", "OUTRO"] as const;
+
+/**
+ * Acerto de estoque (SIGSS: Acerto de Estoque): corrige o saldo de um lote para a quantidade contada.
+ * Grava a diferença como movimentação AJUSTE_POSITIVO/AJUSTE_NEGATIVO com motivo obrigatório.
+ */
+export async function acertarEstoque(db: Db, ator: Ator, e: { loteId: string; quantidadeContada: number | string; motivo: string; observacao?: string }) {
+  exigir(ator.perfil, "estoque:escrever");
+  const d = z.object({ loteId: z.uuid(), quantidadeContada: z.coerce.number().int().min(0).max(1_000_000), motivo: z.enum(MOTIVOS_ACERTO), observacao: z.string().trim().max(200).optional() }).parse(e);
+  return db.transaction(async (tx) => {
+    const [l] = await tx.select().from(loteEstoque).where(and(eq(loteEstoque.id, d.loteId), eq(loteEstoque.estabelecimentoId, ator.estabelecimentoId))).for("update");
+    if (!l) throw new Error("Lote não encontrado neste estabelecimento");
+    const dif = d.quantidadeContada - l.quantidade;
+    if (dif === 0) throw new Error("A quantidade contada é igual ao saldo: nada a acertar");
+    await tx.update(loteEstoque).set({ quantidade: d.quantidadeContada, atualizadoEm: new Date() }).where(eq(loteEstoque.id, l.id));
+    await tx.insert(movimentacaoEstoque).values({ loteId: l.id, tipo: dif > 0 ? "AJUSTE_POSITIVO" : "AJUSTE_NEGATIVO", quantidade: Math.abs(dif), usuarioId: ator.usuarioId, motivo: d.observacao ? `${d.motivo}: ${d.observacao}` : d.motivo });
+    await tx.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "lote_estoque", entidadeId: l.id, acao: "ALTERACAO", antes: { quantidade: l.quantidade }, depois: { quantidade: d.quantidadeContada, motivo: d.motivo } });
+    return { loteId: l.id, anterior: l.quantidade, atual: d.quantidadeContada };
+  });
+}
+
+/** Lotes do estabelecimento com saldo (para o acerto). */
+export async function lotesDoEstabelecimento(db: Db, ator: Ator) {
+  exigir(ator.perfil, "estoque:ler");
+  return db.select({ id: loteEstoque.id, produto: produto.nome, lote: loteEstoque.lote, validade: loteEstoque.validade, quantidade: loteEstoque.quantidade })
+    .from(loteEstoque).innerJoin(produto, eq(produto.id, loteEstoque.produtoId))
+    .where(eq(loteEstoque.estabelecimentoId, ator.estabelecimentoId)).orderBy(asc(produto.nome), asc(loteEstoque.validade));
+}
+
+/** Movimentações por período (entradas, saídas e acertos), como a consulta de saídas do SIGSS. */
+export async function movimentacoes(db: Db, ator: Ator, f: { de: string; ate: string; produtoId?: string }) {
+  exigir(ator.perfil, "estoque:ler");
+  const d = z.object({ de: z.iso.date(), ate: z.iso.date(), produtoId: z.uuid().optional() }).parse({ ...f, produtoId: f.produtoId || undefined });
+  const ini = new Date(`${d.de}T00:00:00-03:00`), fim = new Date(new Date(`${d.ate}T00:00:00-03:00`).getTime() + 86400000);
+  const cond = [eq(loteEstoque.estabelecimentoId, ator.estabelecimentoId), gte(movimentacaoEstoque.em, ini), lt(movimentacaoEstoque.em, fim)];
+  if (d.produtoId) cond.push(eq(loteEstoque.produtoId, d.produtoId));
+  const r = await db.select({ id: movimentacaoEstoque.id, em: movimentacaoEstoque.em, tipo: movimentacaoEstoque.tipo, quantidade: movimentacaoEstoque.quantidade, motivo: movimentacaoEstoque.motivo, produto: produto.nome, lote: loteEstoque.lote, responsavel: usuario.nome, paciente: cidadao.nome })
+    .from(movimentacaoEstoque).innerJoin(loteEstoque, eq(loteEstoque.id, movimentacaoEstoque.loteId)).innerJoin(produto, eq(produto.id, loteEstoque.produtoId))
+    .innerJoin(usuario, eq(usuario.id, movimentacaoEstoque.usuarioId)).leftJoin(cidadao, eq(cidadao.id, movimentacaoEstoque.cidadaoId))
+    .where(and(...cond)).orderBy(desc(movimentacaoEstoque.em)).limit(500);
+  await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "movimentacao_estoque", entidadeId: ator.estabelecimentoId, acao: "LEITURA" });
+  return r;
 }

@@ -1,6 +1,6 @@
 "use client";
 import { useActionState } from "react";
-import { anexar, atender, atestar, planejar, problemar, riscoBucal, cadastrar, receitar, salvarContato, registrarEnf, medicar, planejarOdonto, marcarDente, triar, visitar, vacinar, registrarProcedimento, type Estado } from "./actions";
+import { laudarApac, anexar, atender, atestar, planejar, problemar, riscoBucal, cadastrar, receitar, salvarContato, registrarEnf, medicar, planejarOdonto, marcarDente, triar, visitar, vacinar, registrarProcedimento, type Estado } from "./actions";
 
 const campo = "mt-1 w-full rounded-xl bg-black/[.06] px-4 py-3 text-[17px] text-ink outline-none";
 const rotulo = "block text-[14px] text-muted";
@@ -350,6 +350,25 @@ export function FormRiscoBucal({ cidadaoId, criterios }: { cidadaoId: string; cr
       {criterios.map(([k, nome]) => (
         <label key={k} className={rotulo}>{nome}<select name={k} defaultValue="0" className={campo}>{[0, 1, 2, 3].map((n) => <option key={n} value={n}>{n} ponto{n === 1 ? "" : "s"}</option>)}</select></label>))}
       <div className="sm:col-span-3 space-y-2"><p className="text-[13px] text-muted">Pontos de cada resposta como no formulário do SIGSS; o total e a classe (baixo, médio, alto) são calculados ao salvar.</p><Msg e={e} /><button disabled={p} className={botao}>Registrar estratificação</button></div>
+    </form>
+  );
+}
+
+export function FormLaudoApac({ cidadaoId }: { cidadaoId: string }) {
+  const [e, acao, p] = useActionState<Estado, FormData>(laudarApac, {});
+  return (
+    <form action={acao} className="grid gap-3 sm:grid-cols-4" aria-label="Laudo de APAC">
+      <input type="hidden" name="cidadaoId" value={cidadaoId} />
+      <label className={`${rotulo} sm:col-span-2`}>Procedimento principal (SIGTAP) *<input name="principal" required inputMode="numeric" maxLength={10} className={campo} /></label>
+      <label className={rotulo}>Quantidade<input name="qtdPrincipal" type="number" min={1} max={9999} defaultValue={1} className={campo} /></label>
+      <span />
+      <fieldset className="sm:col-span-4"><legend className="text-[13px] text-muted">Procedimentos secundários (até 5)</legend>
+        <div className="mt-1 grid gap-2 sm:grid-cols-5">{[1, 2, 3, 4, 5].map((i) => <span key={i} className="flex gap-1"><input name={`sec${i}`} inputMode="numeric" maxLength={10} aria-label={`Secundário ${i}`} placeholder="SIGTAP" className={campo} /><input name={`qtd${i}`} type="number" min={1} max={9999} aria-label={`Quantidade do secundário ${i}`} placeholder="Qtd" className={`${campo} w-16`} /></span>)}</div></fieldset>
+      <label className={rotulo}>CID principal<input name="cidPrincipal" maxLength={6} className={campo} /></label>
+      <label className={rotulo}>CID secundário<input name="cidSecundario" maxLength={6} className={campo} /></label>
+      <label className={rotulo}>CID causa associada<input name="cidCausa" maxLength={6} className={campo} /></label>
+      <label className={`${rotulo} sm:col-span-4`}>Observação / justificativa<textarea name="observacao" maxLength={2000} rows={3} className={campo} /></label>
+      <div className="sm:col-span-4 space-y-2">{e.erro && <p role="alert" className="text-[13px] text-bad">{e.erro}</p>}{e.ok && <p role="status" className="text-[13px] text-ok">{e.ok}</p>}<button disabled={p} className="rounded-full bg-accent px-5 py-2 text-[14px] text-white disabled:opacity-60">Emitir laudo</button></div>
     </form>
   );
 }

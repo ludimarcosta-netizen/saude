@@ -505,6 +505,13 @@
       "when": 1797131962653,
       "tag": "0071_notificacao_investigacao",
       "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1797132405101,
+      "tag": "0072_laudo_apac",
+      "breakpoints": true
     }
   ]
 }

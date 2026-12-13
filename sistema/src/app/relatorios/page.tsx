@@ -2,24 +2,25 @@ import { Card, Shell } from "@/components/Shell";
 import { db } from "@/db/client";
 import { comoAtor, exigirSessao } from "@/server/auth";
 import { hoje } from "@/server/estoque";
-import { relatorioConsultas, relatorioControlados, relatorioVacinas, relatorioVacinasAprazadas, relatorioExames } from "@/server/relatorios";
+import { relatorioConsultas, relatorioConsumoMedio, relatorioControlados, relatorioVacinas, relatorioVacinasAprazadas, relatorioExames } from "@/server/relatorios";
 import { pode } from "@/server/rbac";
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 const br = (d: string) => d.split("-").reverse().join("/");
 
-export default async function Relatorios({ searchParams }: { searchParams: Promise<{ de?: string; ate?: string }> }) {
+export default async function Relatorios({ searchParams }: { searchParams: Promise<{ de?: string; ate?: string; meses?: string }> }) {
   const s = await exigirSessao();
   const q = await searchParams;
   const h = hoje();
   const de = ISO.test(q.de ?? "") ? q.de! : h.slice(0, 8) + "01", ate = ISO.test(q.ate ?? "") ? q.ate! : h;
   const ator = comoAtor(s);
-  const [consultas, exames, controlados, vacinas, aprazadas] = await Promise.all([
+  const [consultas, exames, controlados, vacinas, aprazadas, consumo] = await Promise.all([
     pode(s.perfil, "prontuario:ler") ? relatorioConsultas(db, ator, { de, ate }) : null,
     pode(s.perfil, "lab:ler") ? relatorioExames(db, ator, { de, ate }) : null,
     pode(s.perfil, "estoque:ler") ? relatorioControlados(db, ator, { de, ate }) : null,
     pode(s.perfil, "prontuario:ler") ? relatorioVacinas(db, ator, { de, ate }) : null,
     pode(s.perfil, "prontuario:ler") ? relatorioVacinasAprazadas(db, ator, { de, ate }) : null,
+    pode(s.perfil, "estoque:ler") ? relatorioConsumoMedio(db, ator, q.meses ?? 3) : null,
   ]);
   return (
     <Shell titulo="Relatórios">
@@ -51,6 +52,12 @@ export default async function Relatorios({ searchParams }: { searchParams: Promi
           {aprazadas.length === 0 ? <p className="text-muted">Nenhuma dose aprazada pendente.</p> : (
             <table className="w-full text-left text-[14px]"><thead className="text-muted"><tr><th className="py-1">Paciente</th><th>Imunobiológico</th><th>Última dose</th><th>Próxima dose</th></tr></thead>
               <tbody className="divide-y divide-hairline">{aprazadas.map((x) => <tr key={x.id}><td className="py-2">{x.nome}</td><td>{x.imunobiologico}</td><td>{x.dose}ª em {br(x.aplicadaEm)}</td><td className={x.atrasada ? "text-bad" : ""}>{br(x.proximaDose!)}{x.atrasada ? " (atrasada)" : ""}</td></tr>)}</tbody></table>)}</Card>)}
+      {consumo && (
+        <Card className="mb-6"><div className="mb-3 flex flex-wrap items-center justify-between gap-2"><h2 className="text-[17px] font-semibold">Consumo médio mensal (últimos {consumo.meses} meses)</h2>
+          <form className="flex items-center gap-2 text-[13px]"><input type="hidden" name="de" value={de} /><input type="hidden" name="ate" value={ate} /><label className="text-muted">Meses<select name="meses" defaultValue={String(consumo.meses)} className="ml-1 rounded-xl bg-black/[.06] px-2 py-1 text-ink">{[1, 3, 6, 12].map((n) => <option key={n} value={n}>{n}</option>)}</select></label><button className="rounded-full bg-black/[.06] px-3 py-1">Atualizar</button></form></div>
+          {consumo.linhas.length === 0 ? <p className="text-muted">Nenhuma saída de estoque no período.</p> : (
+            <div className="overflow-x-auto"><table className="w-full text-left text-[14px]"><thead className="text-muted"><tr><th className="py-2 pr-3">Produto</th><th className="pr-3 text-right">Dispensado</th><th className="pr-3 text-right">Transferido</th><th className="pr-3 text-right">Média/mês</th><th className="pr-3 text-right">Saldo</th><th className="text-right">Cobertura (meses)</th></tr></thead>
+              <tbody className="divide-y divide-hairline">{consumo.linhas.map((x) => <tr key={x.produtoId}><td className="py-2 pr-3">{x.nome}{x.controlado ? " (controlado)" : ""}</td><td className="pr-3 text-right tabular-nums">{x.dispensado}</td><td className="pr-3 text-right tabular-nums">{x.transferido}</td><td className="pr-3 text-right tabular-nums">{x.mediaMensal.toLocaleString("pt-BR")}</td><td className="pr-3 text-right tabular-nums">{x.saldo}</td><td className="text-right tabular-nums">{x.coberturaMeses === null ? "—" : x.coberturaMeses.toLocaleString("pt-BR")}</td></tr>)}</tbody></table></div>)}</Card>)}
       {controlados && (
         <Card><div className="mb-3 flex items-center justify-between"><h2 className="text-[17px] font-semibold">Medicamentos controlados</h2><span className="flex gap-3 text-[13px]"><a className="text-accent" target="_blank" href="/imprimir/termo-controlados?tipo=ABERTURA">Termo de abertura</a><a className="text-accent" target="_blank" href="/imprimir/termo-controlados?tipo=ENCERRAMENTO">Termo de encerramento</a></span></div>
           {controlados.length === 0 ? <p className="text-muted">Nenhuma movimentação de controlado no período.</p> : (

@@ -51,4 +51,24 @@ describe("relatórios: consultas, exames e controlados (PostgreSQL real)", () =>
     expect(r.doses.reduce((a, x) => a + x.total, 0)).toBeGreaterThanOrEqual(r.pessoas);
     await expect(m.r.relatorioVacinas(m.db, ator, { de: "2026-02-01", ate: "2026-01-01" })).rejects.toThrow(/invertido/);
   });
+  it("consumo médio mensal: soma dispensação no período, divide pelos meses e calcula a cobertura com o saldo válido", async () => {
+    const { db } = m;
+    const sc = await import("@/db/schema");
+    const pr = (await m.e.criarProduto(db, ator, { nome: `Consumo ${suf}`, unidade: "CP" })).id;
+    await m.e.registrarEntrada(db, ator, { produtoId: pr, lote: "K1", validade: "2030-01-01", quantidade: 100 });
+    await m.e.dispensar(db, ator, { produtoId: pr, cidadaoId: pac, quantidade: 12 });
+    const r = await m.r.relatorioConsumoMedio(db, ator, 3);
+    const x = r.linhas.find((l) => l.produtoId === pr)!;
+    expect(x).toMatchObject({ dispensado: 12, transferido: 0, total: 12, mediaMensal: 4, saldo: 88, coberturaMeses: 22 });
+    const um = (await m.r.relatorioConsumoMedio(db, ator, "1")).linhas.find((l) => l.produtoId === pr)!;
+    expect(um).toMatchObject({ mediaMensal: 12, coberturaMeses: 7.3 });
+    // saída antiga (fora da janela) não conta
+    const [lote] = await db.select().from(sc.loteEstoque).where(eq(sc.loteEstoque.produtoId, pr));
+    await db.update(sc.movimentacaoEstoque).set({ em: new Date(Date.now() - 200 * 86400000) }).where(eq(sc.movimentacaoEstoque.loteId, lote.id));
+    expect((await m.r.relatorioConsumoMedio(db, ator, 3)).linhas.find((l) => l.produtoId === pr)).toBeUndefined();
+    expect((await m.r.relatorioConsumoMedio(db, ator, 12)).linhas.find((l) => l.produtoId === pr)).toMatchObject({ total: 12 });
+    await expect(m.r.relatorioConsumoMedio(db, ator, 0)).rejects.toThrow();
+    await expect(m.r.relatorioConsumoMedio(db, ator, 25)).rejects.toThrow();
+    await expect(m.r.relatorioConsumoMedio(db, { ...ator, perfil: "RECEPCAO" }, 3)).rejects.toThrow(/negado/);
+  });
 });

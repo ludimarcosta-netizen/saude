@@ -550,6 +550,26 @@ export const visaVisitaItem = pgTable("visa_visita_item", {
   observacao: text("observacao"),
 }, (t) => [index("visa_visita_item_visita").on(t.visitaId)]);
 
+/**
+ * Laudo para solicitação de APAC (SIGSS tb_atco_apac): procedimento principal e até 5 secundários (SIGTAP) com quantidade, CIDs e justificativa,
+ * emitido a partir do atendimento. A autorização e o faturamento da APAC acontecem fora (instrumento próprio).
+ */
+export const laudoApac = pgTable("laudo_apac", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  cidadaoId: uuid("cidadao_id").notNull().references(() => cidadao.id),
+  estabelecimentoId: uuid("estabelecimento_id").notNull().references(() => estabelecimento.id),
+  profissionalId: uuid("profissional_id").notNull().references(() => usuario.id),
+  atendimentoId: uuid("atendimento_id").references(() => atendimento.id),
+  procedimentoPrincipal: text("procedimento_principal").notNull(),
+  quantidadePrincipal: integer("quantidade_principal").notNull().default(1),
+  secundarios: jsonb("secundarios").$type<{ procedimento: string; quantidade: number }[]>().notNull().default(sql`'[]'::jsonb`),
+  cidPrincipal: text("cid_principal"),
+  cidSecundario: text("cid_secundario"),
+  cidCausa: text("cid_causa"),
+  observacao: text("observacao"),
+  ...auditoria,
+}, (t) => [index("laudo_apac_cidadao").on(t.cidadaoId, t.criadoEm)]);
+
 export const senha = pgTable(
   "senha",
   {

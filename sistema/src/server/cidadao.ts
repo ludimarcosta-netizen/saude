@@ -1,7 +1,7 @@
 import { and, eq, ilike, isNull, or } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
-import { auditLog, cidadao } from "@/db/schema";
+import { auditLog, cidadao, estabelecimento } from "@/db/schema";
 import { cnsValido } from "@/lib/domain/cns";
 import { cpfValido, limparDigitos } from "@/lib/domain/cpf";
 import { chaveFonetica } from "@/lib/domain/fonetica";
@@ -72,6 +72,17 @@ export async function criarCidadao(db: Db, ator: Ator, entrada: EntradaCidadao) 
     await tx.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "cidadao", entidadeId: novo.id, acao: "INCLUSAO", depois: novo });
     return novo;
   });
+}
+
+/** Dados do cartão de identificação do usuário (SIGSS: relatório "Usuários - Cartões"). Impressão de dado pessoal: leitura auditada. */
+export async function cartaoParaImpressao(db: Db, ator: Ator, id: string) {
+  exigir(ator.perfil, "cidadao:ler");
+  z.uuid().parse(id);
+  const [x] = await db.select({ nome: cidadao.nome, nomeSocial: cidadao.nomeSocial, nascimento: cidadao.nascimento, sexo: cidadao.sexo, nomeMae: cidadao.nomeMae, cns: cidadao.cns, cpf: cidadao.cpf, unidade: estabelecimento.nome, cnes: estabelecimento.cnes })
+    .from(cidadao).innerJoin(estabelecimento, eq(estabelecimento.id, ator.estabelecimentoId)).where(and(eq(cidadao.id, id), isNull(cidadao.excluidoEm), eq(cidadao.ativo, true)));
+  if (!x) throw new Error("Paciente não encontrado ou inativo");
+  await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "cidadao", entidadeId: id, acao: "LEITURA", depois: { impresso: "cartao" } });
+  return x;
 }
 
 export async function buscarCidadaos(db: Db, ator: Ator, termo: string) {

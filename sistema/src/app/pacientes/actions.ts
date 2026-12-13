@@ -110,6 +110,18 @@ export async function riscoBucal(_: Estado, fd: FormData): Promise<Estado> {
   } catch (e) { return { erro: mensagem(e) }; }
 }
 
+export async function laudarApac(_: Estado, fd: FormData): Promise<Estado> {
+  const s = await exigirSessao();
+  const { registrarLaudoApac } = await import("@/server/laudo-apac");
+  try {
+    const secundarios = [1, 2, 3, 4, 5].map((i) => ({ procedimento: String(fd.get(`sec${i}`) ?? "").trim(), quantidade: String(fd.get(`qtd${i}`) ?? "").trim() || "1" })).filter((x) => x.procedimento);
+    await registrarLaudoApac(db, comoAtor(s), { cidadaoId: String(fd.get("cidadaoId") ?? ""), procedimentoPrincipal: String(fd.get("principal") ?? "").trim(), quantidadePrincipal: String(fd.get("qtdPrincipal") ?? "").trim() || "1" as never,
+      secundarios: secundarios as never, cidPrincipal: String(fd.get("cidPrincipal") ?? ""), cidSecundario: String(fd.get("cidSecundario") ?? ""), cidCausa: String(fd.get("cidCausa") ?? ""), observacao: String(fd.get("observacao") ?? "") });
+    revalidatePath(`/pacientes/${String(fd.get("cidadaoId"))}`);
+    return { ok: "Laudo de APAC emitido." };
+  } catch (e) { return { erro: mensagem(e) }; }
+}
+
 export async function planejar(_: Estado, fd: FormData): Promise<Estado> {
   const s = await exigirSessao();
   const { registrarPlanoCuidados } = await import("@/server/cuidado");

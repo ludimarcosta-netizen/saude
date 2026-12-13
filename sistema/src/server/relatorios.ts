@@ -83,3 +83,30 @@ export async function relatorioVacinasAprazadas(db: Db, ator: Ator, periodo: { d
   const hojeBr = new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10);
   return linhas.map((l) => ({ ...l, atrasada: l.proximaDose! < hojeBr }));
 }
+
+/**
+ * Consumo médio mensal (SIGSS: relatório "consumoMedioMensal"): por produto, o que saiu da unidade nos últimos `meses` meses (dispensação a pacientes e transferência a outras unidades),
+ * a média por mês, o saldo atual (lotes dentro da validade) e a cobertura em meses (saldo ÷ média). Produtos sem saída no período aparecem se tiverem saldo.
+ */
+export async function relatorioConsumoMedio(db: Db, ator: Ator, meses: number | string = 3) {
+  exigir(ator.perfil, "estoque:ler");
+  const m = z.coerce.number().int().min(1).max(24).parse(meses);
+  const hoje = new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10);
+  const d = new Date(`${hoje}T12:00:00Z`); d.setUTCMonth(d.getUTCMonth() - m);
+  const ini = new Date(`${d.toISOString().slice(0, 10)}T00:00:00-03:00`);
+  const saidas = await db.select({ produtoId: produto.id, nome: produto.nome, unidade: produto.unidade, controlado: produto.controlado,
+      dispensado: sql<number>`coalesce(sum(${movimentacaoEstoque.quantidade}) filter (where ${movimentacaoEstoque.tipo} = 'DISPENSACAO'), 0)::int`,
+      transferido: sql<number>`coalesce(sum(${movimentacaoEstoque.quantidade}) filter (where ${movimentacaoEstoque.tipo} = 'TRANSFERENCIA_SAIDA'), 0)::int` })
+    .from(movimentacaoEstoque).innerJoin(loteEstoque, eq(loteEstoque.id, movimentacaoEstoque.loteId)).innerJoin(produto, eq(produto.id, loteEstoque.produtoId))
+    .where(and(eq(loteEstoque.estabelecimentoId, ator.estabelecimentoId), gte(movimentacaoEstoque.em, ini), sql`${movimentacaoEstoque.tipo} in ('DISPENSACAO','TRANSFERENCIA_SAIDA')`))
+    .groupBy(produto.id, produto.nome, produto.unidade, produto.controlado);
+  const saldos = await db.select({ produtoId: loteEstoque.produtoId, saldo: sql<number>`coalesce(sum(${loteEstoque.quantidade}) filter (where ${loteEstoque.validade} >= ${hoje}), 0)::int` })
+    .from(loteEstoque).where(eq(loteEstoque.estabelecimentoId, ator.estabelecimentoId)).groupBy(loteEstoque.produtoId);
+  const saldoDe = new Map(saldos.map((x) => [x.produtoId, x.saldo]));
+  const linhas = saidas.map((x) => {
+    const total = x.dispensado + x.transferido, media = Math.round((total / m) * 10) / 10, saldo = saldoDe.get(x.produtoId) ?? 0;
+    return { ...x, total, mediaMensal: media, saldo, coberturaMeses: media > 0 ? Math.round((saldo / media) * 10) / 10 : null };
+  }).sort((a, b) => b.total - a.total || a.nome.localeCompare(b.nome)).slice(0, 500);
+  await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "relatorio", entidadeId: ator.estabelecimentoId, acao: "LEITURA", depois: { relatorio: "consumo_medio", meses: m } });
+  return { meses: m, linhas };
+}

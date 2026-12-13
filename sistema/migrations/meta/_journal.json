@@ -456,6 +456,13 @@
       "when": 1797127479679,
       "tag": "0064_vacinacao_proxima_dose",
       "breakpoints": true
+    },
+    {
+      "idx": 65,
+      "version": "7",
+      "when": 1797128561741,
+      "tag": "0065_agendamento_urgencia_encaixe",
+      "breakpoints": true
     }
   ]
 }

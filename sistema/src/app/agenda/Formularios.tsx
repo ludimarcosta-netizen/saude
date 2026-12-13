@@ -22,13 +22,17 @@ export function FormGerar({ dia }: { dia: string }) {
   );
 }
 
-export function FormMarcar({ horarioId }: { horarioId: string }) {
+export function FormMarcar({ horarioId, encaixe = false }: { horarioId: string; encaixe?: boolean }) {
   const [e, acao, p] = useActionState<Estado, FormData>(marcar, {});
   return (
     <form action={acao} className="flex flex-wrap items-center gap-2">
       <input type="hidden" name="horarioId" value={horarioId} />
+      {encaixe && <input type="hidden" name="encaixe" value="1" />}
       <input name="busca" aria-label="Paciente (nome, CNS ou CPF)" placeholder="Paciente: nome, CNS ou CPF" className="w-56 rounded-xl bg-black/[.06] px-3 py-1.5 text-[14px] outline-none" />
-      <button disabled={p} className="rounded-full bg-accent px-3 py-1.5 text-[13px] text-white disabled:opacity-60">Agendar</button>
+      <label className="flex items-center gap-1 text-[12px]"><input type="checkbox" name="urgencia" />Urgência</label>
+      <label className="flex items-center gap-1 text-[12px]"><input type="checkbox" name="demandaImediata" />Demanda imediata</label>
+      <input name="observacao" maxLength={300} aria-label="Observação" placeholder="Observação" className="w-40 rounded-xl bg-black/[.06] px-3 py-1.5 text-[13px] outline-none" />
+      <button disabled={p} className="rounded-full bg-accent px-3 py-1.5 text-[13px] text-white disabled:opacity-60">{encaixe ? "Encaixar" : "Agendar"}</button>
       <Msg e={e} />
     </form>
   );

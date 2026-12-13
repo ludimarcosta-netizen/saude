@@ -12,10 +12,11 @@ function cns(b13: string) {
 const suf = String(Date.now()).slice(-6);
 const longe = new Date(Date.now() + (1000 + Math.floor(Math.random() * 20000)) * 86400000).toISOString().slice(0, 10);
 let profId = "";
+const longe2 = new Date(Date.parse(longe) + 86400000).toISOString().slice(0, 10);
 
 describe("agenda (PostgreSQL real)", () => {
   let m: { db: typeof import("@/db/client")["db"]; schema: typeof import("@/db/schema"); ag: typeof import("@/server/agenda"); cid: typeof import("@/server/cidadao") };
-  let c1 = "", c2 = "";
+  let c1 = "", c2 = "", c3 = "", c4 = "";
   beforeAll(async () => {
     const { db } = await import("@/db/client");
     const schema = await import("@/db/schema");
@@ -110,5 +111,36 @@ describe("agenda (PostgreSQL real)", () => {
     await m.cid.excluirCidadao(m.db, ator, c2);
     await expect(m.ag.agendar(m.db, ator, { horarioId: dia[2].h.id, cidadaoId: c2 })).rejects.toThrow(/inativo/);
     await expect(m.ag.agendar(m.db, { ...ator, perfil: "MEDICO" }, { horarioId: dia[2].h.id, cidadaoId: c1 })).rejects.toThrow(/Acesso negado/);
+  });
+  it("grava urgência, demanda imediata e observação; encaixe só em horário ocupado e sem repetir o paciente", async () => {
+    await m.ag.gerarHorarios(m.db, ator, { profissionalId: profId, dia: longe2, horaInicio: "08:00", horaFim: "09:00", duracaoMin: 20 });
+    const dia = (await m.ag.listarDia(m.db, ator, longe2)).filter((x) => x.h.profissionalId === profId);
+    const h = dia[0].h.id;
+    const [p1, p2] = await Promise.all(["31", "32"].map(async (n, i) => (await m.cid.criarCidadao(m.db, ator, { nome: `Encaixe ${i} ${suf}`, nascimento: "1982-01-01", sexo: "M", cns: cns("8980" + n + "3" + suf) } as never)).id));
+    c3 = p1; c4 = p2;
+    await expect(m.ag.agendar(m.db, ator, { horarioId: h, cidadaoId: c3, encaixe: true })).rejects.toThrow(/Horário livre/);
+    const r = await m.ag.agendar(m.db, ator, { horarioId: h, cidadaoId: c3, urgencia: true, demandaImediata: true, observacao: "  dor forte  " });
+    expect(r).toMatchObject({ urgencia: true, demandaImediata: true, encaixe: false, observacao: "dor forte" });
+    await expect(m.ag.agendar(m.db, ator, { horarioId: h, cidadaoId: c4 })).rejects.toThrow(/ocupado/); // sem encaixe, o horário segue único
+    await expect(m.ag.agendar(m.db, ator, { horarioId: h, cidadaoId: c3, encaixe: true })).rejects.toThrow(/já agendado/);
+    const e = await m.ag.agendar(m.db, ator, { horarioId: h, cidadaoId: c4, encaixe: true, observacao: "x".repeat(300) });
+    expect(e.encaixe).toBe(true);
+    await expect(m.ag.agendar(m.db, ator, { horarioId: h, cidadaoId: c4, encaixe: true, observacao: "x".repeat(301) })).rejects.toThrow();
+    const linha = (await m.ag.listarDia(m.db, ator, longe2)).find((x) => x.h.id === h)!;
+    expect(linha.agendamento?.a.id).toBe(r.id);
+    expect(linha.encaixes.map((x) => x.a.id)).toEqual([e.id]);
+  });
+  it("motivo do cancelamento é gravado ao desmarcar e validado (3 a 120 caracteres)", async () => {
+    const dia = (await m.ag.listarDia(m.db, ator, longe2)).filter((x) => x.h.profissionalId === profId);
+    const h = dia[2].h.id;
+    const a = await m.ag.agendar(m.db, ator, { horarioId: h, cidadaoId: c3 });
+    await expect(m.ag.mudarSituacao(m.db, ator, a.id, "DESMARCAR", undefined, "ab")).rejects.toThrow(/ao menos 3/);
+    await m.ag.mudarSituacao(m.db, ator, a.id, "DESMARCAR", undefined, "Paciente viajou");
+    const [x] = await m.db.select().from(m.schema.agendamento).where(eq(m.schema.agendamento.id, a.id));
+    expect(x).toMatchObject({ status: "CANCELADO", motivoCancelamento: "Paciente viajou" });
+    const b = await m.ag.agendar(m.db, ator, { horarioId: h, cidadaoId: c4 });
+    await m.ag.cancelarAgendamento(m.db, ator, b.id, "Pediu cancelamento");
+    const [y] = await m.db.select().from(m.schema.agendamento).where(eq(m.schema.agendamento.id, b.id));
+    expect(y.motivoCancelamento).toBe("Pediu cancelamento");
   });
 });

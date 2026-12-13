@@ -144,11 +144,16 @@ export const agendamento = pgTable(
     status: text("status").notNull().default("AGENDADO"), // AGENDADO, CHEGOU, CONSULTADO, FALTOU, CANCELADO (desmarcado = CANCELADO)
     chegouEm: timestamp("chegou_em", { withTimezone: true }),
     risco: text("risco"), // classificação na chegada: EMERGENCIA, MUITO_URGENTE, URGENTE, POUCO_URGENTE, NORMAL
+    urgencia: boolean("urgencia").notNull().default(false), // SIGSS agco_is_urgencia: marcada ao agendar
+    demandaImediata: boolean("demanda_imediata").notNull().default(false), // SIGSS agco_is_demanda_imediata
+    encaixe: boolean("encaixe").notNull().default(false), // SIGSS agco_is_excedeu_vaga: além da vaga do horário
+    observacao: text("observacao"),
+    motivoCancelamento: text("motivo_cancelamento"),
     ...auditoria,
   },
-  // um horário só pode ter UM agendamento ativo (garantido no banco, não só na aplicação)
+  // um horário só pode ter UM agendamento regular ativo (garantido no banco); o encaixe é a exceção explícita
   (t) => [
-    uniqueIndex("agendamento_horario_ativo").on(t.horarioId).where(sql`${t.status} in ('AGENDADO','CHEGOU','CONSULTADO','FALTOU')`),
+    uniqueIndex("agendamento_horario_ativo").on(t.horarioId).where(sql`${t.status} in ('AGENDADO','CHEGOU','CONSULTADO','FALTOU') and not ${t.encaixe}`),
     index("agendamento_cidadao").on(t.cidadaoId),
   ],
 );

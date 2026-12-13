@@ -46,22 +46,35 @@ export async function listarDia(db: Db, ator: Ator, dia: string, profissionalId?
     : [];
   // "Preparado" no SIGSS = o paciente já passou pela triagem/preparo de enfermagem no dia
   const preparados = ags.length ? new Set((await db.select({ c: triagem.cidadaoId }).from(triagem).where(and(inArray(triagem.cidadaoId, ags.map((x) => x.a.cidadaoId)), eq(triagem.estabelecimentoId, ator.estabelecimentoId), gte(triagem.medidaEm, ini), lt(triagem.medidaEm, fim), isNull(triagem.excluidoEm)))).map((x) => x.c)) : new Set<string>();
-  const porHorario = new Map(ags.map((x) => [x.a.horarioId, { ...x, preparado: preparados.has(x.a.cidadaoId) }]));
-  return horarios.map((x) => ({ ...x, agendamento: porHorario.get(x.h.id) ?? null }));
+  const comPreparo = ags.map((x) => ({ ...x, preparado: preparados.has(x.a.cidadaoId) }));
+  const porHorario = new Map(comPreparo.filter((x) => !x.a.encaixe).map((x) => [x.a.horarioId, x]));
+  return horarios.map((x) => ({ ...x, agendamento: porHorario.get(x.h.id) ?? null, encaixes: comPreparo.filter((e) => e.a.encaixe && e.a.horarioId === x.h.id) }));
 }
 
-export async function agendar(db: Db, ator: Ator, entrada: { horarioId: string; cidadaoId: string }) {
+export const agendarSchema = z.object({
+  horarioId: z.uuid(), cidadaoId: z.uuid(),
+  urgencia: z.boolean().default(false), demandaImediata: z.boolean().default(false), encaixe: z.boolean().default(false),
+  observacao: z.preprocess((v) => (typeof v === "string" && v.trim() === "" ? undefined : v), z.string().trim().max(300, "Observação: até 300 caracteres").optional()),
+});
+export const motivoSchema = z.preprocess((v) => (typeof v === "string" && v.trim() === "" ? undefined : v), z.string().trim().min(3, "Motivo: ao menos 3 caracteres").max(120, "Motivo: até 120 caracteres").optional());
+
+/** Agenda um paciente no horário. Encaixe (SIGSS: "excedeu a vaga") só vale em horário já ocupado; horário livre agenda-se normalmente. */
+export async function agendar(db: Db, ator: Ator, entrada: z.input<typeof agendarSchema>) {
   exigir(ator.perfil, "agenda:escrever");
-  const { horarioId, cidadaoId } = z.object({ horarioId: z.uuid(), cidadaoId: z.uuid() }).parse(entrada);
+  const { horarioId, cidadaoId, urgencia, demandaImediata, encaixe, observacao } = agendarSchema.parse(entrada);
   return db.transaction(async (tx) => {
     const [h] = await tx.select().from(agendaHorario).where(and(eq(agendaHorario.id, horarioId), eq(agendaHorario.estabelecimentoId, ator.estabelecimentoId), isNull(agendaHorario.excluidoEm)));
     if (!h) throw new Error("Horário inexistente");
     if (h.inicio.getTime() < Date.now()) throw new Error("Horário no passado");
     const [c] = await tx.select().from(cidadao).where(and(eq(cidadao.id, cidadaoId), isNull(cidadao.excluidoEm)));
     if (!c || !c.ativo) throw new Error("Cidadão inativo ou inexistente: agendamento bloqueado"); // TR: nada para inativos
+    const [ocupante] = await tx.select({ id: agendamento.id }).from(agendamento).where(and(eq(agendamento.horarioId, horarioId), eq(agendamento.encaixe, false), inArray(agendamento.status, ["AGENDADO", "CHEGOU", "CONSULTADO", "FALTOU"])));
+    if (encaixe && !ocupante) throw new Error("Horário livre: agende sem marcar encaixe");
+    const [repetido] = encaixe ? await tx.select({ id: agendamento.id }).from(agendamento).where(and(eq(agendamento.horarioId, horarioId), eq(agendamento.cidadaoId, cidadaoId), inArray(agendamento.status, ["AGENDADO", "CHEGOU", "CONSULTADO", "FALTOU"]))) : [];
+    if (repetido) throw new Error("Paciente já agendado neste horário");
     let novo;
     try {
-      [novo] = await tx.insert(agendamento).values({ horarioId, cidadaoId }).returning();
+      [novo] = await tx.insert(agendamento).values({ horarioId, cidadaoId, urgencia, demandaImediata, encaixe, observacao: observacao ?? null }).returning();
     } catch {
       throw new Error("Horário já ocupado");
     }
@@ -70,28 +83,30 @@ export async function agendar(db: Db, ator: Ator, entrada: { horarioId: string; 
   });
 }
 
-export async function cancelarAgendamento(db: Db, ator: Ator, id: string) {
+export async function cancelarAgendamento(db: Db, ator: Ator, id: string, motivo?: string) {
   exigir(ator.perfil, "agenda:escrever");
+  const m = motivoSchema.parse(motivo);
   await db.transaction(async (tx) => {
     const [a] = await tx.select().from(agendamento).where(and(eq(agendamento.id, id), eq(agendamento.status, "AGENDADO")));
     if (!a) throw new Error("Agendamento não encontrado ou já finalizado");
-    await tx.update(agendamento).set({ status: "CANCELADO", atualizadoEm: new Date() }).where(eq(agendamento.id, id));
-    await tx.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "agendamento", entidadeId: id, acao: "ALTERACAO", antes: a, depois: { ...a, status: "CANCELADO" } });
+    await tx.update(agendamento).set({ status: "CANCELADO", motivoCancelamento: m ?? null, atualizadoEm: new Date() }).where(eq(agendamento.id, id));
+    await tx.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "agendamento", entidadeId: id, acao: "ALTERACAO", antes: a, depois: { ...a, status: "CANCELADO", motivoCancelamento: m ?? null } });
   });
 }
 
 export const RISCOS = ["EMERGENCIA", "MUITO_URGENTE", "URGENTE", "POUCO_URGENTE", "NORMAL"] as const;
 
 /** Transição do agendamento do dia. Chegou (com risco) e Faltante só valem para AGENDADO/CHEGOU; desmarcar = CANCELADO. */
-export async function mudarSituacao(db: Db, ator: Ator, id: string, acao: "CHEGOU" | "FALTOU" | "DESMARCAR", risco?: (typeof RISCOS)[number]) {
+export async function mudarSituacao(db: Db, ator: Ator, id: string, acao: "CHEGOU" | "FALTOU" | "DESMARCAR", risco?: (typeof RISCOS)[number], motivo?: string) {
   exigir(ator.perfil, "agenda:escrever");
   z.uuid().parse(id);
+  const m = acao === "DESMARCAR" ? motivoSchema.parse(motivo) : undefined;
   const r = acao === "CHEGOU" ? z.enum(RISCOS).default("NORMAL").parse(risco) : null;
   await db.transaction(async (tx) => {
     const [x] = await tx.select({ a: agendamento }).from(agendamento).innerJoin(agendaHorario, eq(agendaHorario.id, agendamento.horarioId))
       .where(and(eq(agendamento.id, id), eq(agendaHorario.estabelecimentoId, ator.estabelecimentoId), inArray(agendamento.status, ["AGENDADO", "CHEGOU"])));
     if (!x) throw new Error("Agendamento não encontrado ou já finalizado");
-    const novo = acao === "CHEGOU" ? { status: "CHEGOU", chegouEm: new Date(), risco: r } : acao === "FALTOU" ? { status: "FALTOU" } : { status: "CANCELADO" };
+    const novo = acao === "CHEGOU" ? { status: "CHEGOU", chegouEm: new Date(), risco: r } : acao === "FALTOU" ? { status: "FALTOU" } : { status: "CANCELADO", motivoCancelamento: m ?? null };
     await tx.update(agendamento).set({ ...novo, atualizadoEm: new Date() }).where(eq(agendamento.id, id));
     await tx.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "agendamento", entidadeId: id, acao: "ALTERACAO", antes: { status: x.a.status }, depois: novo });
   });
@@ -109,7 +124,7 @@ export async function transferirAgendamento(db: Db, ator: Ator, id: string, novo
     if (!h) throw new Error("Horário inexistente");
     if (h.inicio.getTime() < Date.now()) throw new Error("Horário no passado");
     try {
-      await tx.update(agendamento).set({ horarioId: novoHorarioId, atualizadoEm: new Date() }).where(eq(agendamento.id, id));
+      await tx.update(agendamento).set({ horarioId: novoHorarioId, encaixe: false, atualizadoEm: new Date() }).where(eq(agendamento.id, id));
     } catch {
       throw new Error("Horário já ocupado");
     }

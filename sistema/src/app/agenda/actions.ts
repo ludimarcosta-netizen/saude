@@ -25,7 +25,7 @@ export async function marcar(_: Estado, fd: FormData): Promise<Estado> {
   try {
     const achados = await buscarCidadaos(db, comoAtor(s), String(fd.get("busca") ?? ""));
     if (achados.length !== 1) return { erro: achados.length === 0 ? "Paciente não encontrado." : "Mais de um paciente: informe CNS ou CPF." };
-    await agendar(db, comoAtor(s), { horarioId: String(fd.get("horarioId")), cidadaoId: achados[0].id });
+    await agendar(db, comoAtor(s), { horarioId: String(fd.get("horarioId")), cidadaoId: achados[0].id, urgencia: fd.get("urgencia") === "on", demandaImediata: fd.get("demandaImediata") === "on", encaixe: fd.get("encaixe") === "1", observacao: String(fd.get("observacao") ?? "") });
     revalidatePath("/agenda");
     return { ok: `Agendado: ${achados[0].nome}` };
   } catch (e) { return { erro: msg(e) }; }
@@ -39,12 +39,12 @@ export async function transferir(fd: FormData): Promise<void> {
 
 export async function cancelar(fd: FormData): Promise<void> {
   const s = await exigirSessao();
-  await cancelarAgendamento(db, comoAtor(s), String(fd.get("id")));
+  await cancelarAgendamento(db, comoAtor(s), String(fd.get("id")), String(fd.get("motivo") ?? ""));
   revalidatePath("/agenda");
 }
 
 export async function situacao(fd: FormData): Promise<void> {
   const s = await exigirSessao();
-  await mudarSituacao(db, comoAtor(s), String(fd.get("id")), String(fd.get("acao")) as never, (String(fd.get("risco") ?? "") || undefined) as never);
+  await mudarSituacao(db, comoAtor(s), String(fd.get("id")), String(fd.get("acao")) as never, (String(fd.get("risco") ?? "") || undefined) as never, String(fd.get("motivo") ?? ""));
   revalidatePath("/agenda");
 }

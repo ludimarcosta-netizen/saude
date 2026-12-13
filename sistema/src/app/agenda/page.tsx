@@ -28,10 +28,11 @@ export default async function Agenda({ searchParams }: { searchParams: Promise<{
   const profissionais = [...new Map(todos.map((x) => [x.h.profissionalId, x.profissional])).entries()];
   const prof = sp.prof && profissionais.some(([id]) => id === sp.prof) ? sp.prof : "";
   const noFiltro = todos.filter((x) => (!prof || x.h.profissionalId === prof) && hora(x.h.inicio) >= de && hora(x.h.inicio) <= ate);
-  const marcados = noFiltro.filter((x) => x.agendamento && (listar === "TODOS" || x.agendamento.a.status === listar));
+  const todosAg = noFiltro.flatMap((x) => [...(x.agendamento ? [x.agendamento] : []), ...x.encaixes].map((a) => ({ x, a })));
+  const marcados = todosAg.filter(({ a }) => listar === "TODOS" || a.a.status === listar).map(({ x, a }) => ({ ...x, agendamento: a }));
   const livres = noFiltro.filter((x) => !x.agendamento);
-  const contagem = (r: string) => noFiltro.filter((x) => x.agendamento?.a.risco === r && x.agendamento.a.status === "CHEGOU").length;
-  const linhas: LinhaAgenda[] = marcados.map((x) => ({ id: x.agendamento!.a.id, cidadaoId: x.agendamento!.a.cidadaoId, hora: hora(x.h.inicio), nome: x.agendamento!.nome, profissional: x.profissional, status: x.agendamento!.a.status, risco: x.agendamento!.a.risco, preparado: x.agendamento!.preparado }));
+  const contagem = (r: string) => todosAg.filter(({ a }) => a.a.risco === r && a.a.status === "CHEGOU").length;
+  const linhas: LinhaAgenda[] = marcados.map((x) => ({ id: x.agendamento!.a.id, cidadaoId: x.agendamento!.a.cidadaoId, hora: hora(x.h.inicio), nome: x.agendamento!.nome, profissional: x.profissional, status: x.agendamento!.a.status, risco: x.agendamento!.a.risco, preparado: x.agendamento!.preparado, urgencia: x.agendamento!.a.urgencia, demandaImediata: x.agendamento!.a.demandaImediata, encaixe: x.agendamento!.a.encaixe, observacao: x.agendamento!.a.observacao }));
   const escreve = pode(s.perfil, "agenda:escrever");
   return (
     <Shell titulo="Agenda De Atendimento De Consulta">
@@ -64,6 +65,10 @@ export default async function Agenda({ searchParams }: { searchParams: Promise<{
             <FormGerar dia={dia} />
             <ul className="divide-y divide-hairline">{livres.map(({ h, profissional }) => (
               <li key={h.id} className="flex flex-wrap items-center justify-between gap-2 py-1.5"><span><b className="tabular-nums">{hora(h.inicio)}</b> <span className="text-muted">{profissional} · {h.duracaoMin} min</span></span><FormMarcar horarioId={h.id} /></li>))}</ul>
+            {noFiltro.some((x) => x.agendamento) && (
+              <details><summary className="cursor-pointer font-semibold">Encaixe em horário ocupado (além da vaga)</summary>
+                <ul className="divide-y divide-hairline">{noFiltro.filter((x) => x.agendamento).map(({ h, profissional, agendamento: ag }) => (
+                  <li key={h.id} className="flex flex-wrap items-center justify-between gap-2 py-1.5"><span><b className="tabular-nums">{hora(h.inicio)}</b> <span className="text-muted">{profissional} · ocupado por {ag!.nome}</span></span><FormMarcar horarioId={h.id} encaixe /></li>))}</ul></details>)}
             {marcados.some((x) => x.agendamento?.a.status === "AGENDADO") && livres.length > 0 && (
               <div><p className="mb-1 font-semibold">Transferir agendamento para outro horário</p>
                 <ul className="space-y-1">{marcados.filter((x) => x.agendamento?.a.status === "AGENDADO").map((x) => (

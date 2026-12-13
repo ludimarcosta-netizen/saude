@@ -511,3 +511,6 @@ A coluna "Linhas" acima pode vir de tabela errada (o prefixo do campo é compart
 - Personal Health / Visualizador Único (6.568 registros): confirmar se equivale à visão geral do paciente.
 
 As demais áreas (agenda, Consulta Integrada, Recepção, estoque, internação, odontologia, pré-natal, vigilância, laboratório, CNES, transporte, convênios) já têm rota nova; a conferência de profundidade, tela a tela, segue pendente.
+
+### Cotas gerais/SESA/automáticas (conferido em 13/12/2026, leitura no SIGSS)
+- `tb_cota_geral` (valor por período), `tb_cotas_sesa`, `tb_conf_cota_auto` e `tb_cota_gerada_auto`: **0 registros**, sem uso; não serão criadas. `tb_cotas_convenios` (3.509 registros) é a cota entre unidades, já coberta por `/agenda/cotas`; a importação das cotas antigas fica para a importação real.

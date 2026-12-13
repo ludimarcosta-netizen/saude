@@ -463,6 +463,20 @@
       "when": 1797128561741,
       "tag": "0065_agendamento_urgencia_encaixe",
       "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "7",
+      "when": 1797129763208,
+      "tag": "0066_estoque_entrada_documento",
+      "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1797129944878,
+      "tag": "0067_estoque_prescritor",
+      "breakpoints": true
     }
   ]
 }

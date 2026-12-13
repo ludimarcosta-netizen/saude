@@ -1,3 +1,4 @@
+import { TIPOS_ENTRADA, type TipoEntrada } from "@/lib/domain/tipos-entrada";
 import { and, asc, desc, eq, gt, gte, isNull, lt, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
@@ -19,9 +20,22 @@ export async function criarProduto(db: Db, ator: Ator, entrada: z.input<typeof p
 
 const qtd = z.coerce.number().int().positive().max(1_000_000);
 
-export async function registrarEntrada(db: Db, ator: Ator, e: { produtoId: string; lote: string; validade: string; quantidade: number | string }) {
+const vazioUndef = (v: unknown) => (typeof v === "string" && v.trim() === "" ? undefined : v);
+const txtOpc = (max: number) => z.preprocess(vazioUndef, z.string().trim().max(max).optional());
+const entradaSchema = z.object({
+  produtoId: z.uuid(), lote: z.string().trim().min(1).max(30), validade: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), quantidade: qtd,
+  tipoEntrada: z.preprocess(vazioUndef, z.enum(Object.keys(TIPOS_ENTRADA) as [TipoEntrada, ...TipoEntrada[]]).optional()),
+  notaFiscalNumero: txtOpc(20), notaFiscalSerie: txtOpc(5),
+  notaFiscalData: z.preprocess(vazioUndef, z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Data da nota inválida").optional()),
+  notaFiscalValor: z.preprocess(vazioUndef, z.coerce.number().min(0, "Valor da nota inválido").max(100_000_000).optional()),
+  fornecedor: txtOpc(120), empenho: txtOpc(30), processoLicitatorio: txtOpc(40), fonteRecurso: txtOpc(60),
+}).refine((v) => v.tipoEntrada !== "COMPRA" || (v.notaFiscalNumero && v.fornecedor), { message: "Compra exige número da nota fiscal e fornecedor", path: ["notaFiscalNumero"] })
+  .refine((v) => !v.notaFiscalData || v.notaFiscalData <= hoje(), { message: "A data da nota não pode ser futura", path: ["notaFiscalData"] });
+
+/** Entrada de lote. Com o tipo "Compra" (como no SIGSS) exige nota fiscal e fornecedor; tipo e documento ficam na movimentação, para auditoria. */
+export async function registrarEntrada(db: Db, ator: Ator, e: z.input<typeof entradaSchema>) {
   exigir(ator.perfil, "estoque:escrever");
-  const d = z.object({ produtoId: z.uuid(), lote: z.string().trim().min(1).max(30), validade: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), quantidade: qtd }).parse(e);
+  const d = entradaSchema.parse(e);
   if (d.validade < hoje()) throw new Error("Lote já vencido: entrada recusada");
   return db.transaction(async (tx) => {
     const [pr] = await tx.select().from(produto).where(and(eq(produto.id, d.produtoId), eq(produto.ativo, true), isNull(produto.excluidoEm)));
@@ -30,7 +44,8 @@ export async function registrarEntrada(db: Db, ator: Ator, e: { produtoId: strin
       .values({ estabelecimentoId: ator.estabelecimentoId, produtoId: d.produtoId, lote: d.lote, validade: d.validade, quantidade: d.quantidade })
       .onConflictDoUpdate({ target: [loteEstoque.estabelecimentoId, loteEstoque.produtoId, loteEstoque.lote, loteEstoque.validade], set: { quantidade: sql`${loteEstoque.quantidade} + ${d.quantidade}`, atualizadoEm: new Date() } })
       .returning();
-    await tx.insert(movimentacaoEstoque).values({ loteId: l.id, tipo: "ENTRADA", quantidade: d.quantidade, usuarioId: ator.usuarioId });
+    await tx.insert(movimentacaoEstoque).values({ loteId: l.id, tipo: "ENTRADA", quantidade: d.quantidade, usuarioId: ator.usuarioId, tipoEntrada: d.tipoEntrada ?? null, notaFiscalNumero: d.notaFiscalNumero ?? null, notaFiscalSerie: d.notaFiscalSerie ?? null,
+      notaFiscalData: d.notaFiscalData ?? null, notaFiscalValor: d.notaFiscalValor === undefined ? null : d.notaFiscalValor.toFixed(2), fornecedor: d.fornecedor ?? null, empenho: d.empenho ?? null, processoLicitatorio: d.processoLicitatorio ?? null, fonteRecurso: d.fonteRecurso ?? null });
     return l;
   });
 }
@@ -39,12 +54,19 @@ export async function registrarEntrada(db: Db, ator: Ator, e: { produtoId: strin
  * Dispensa pelo critério FEFO (primeiro que vence, primeiro que sai), ignorando lotes vencidos.
  * A baixa é atômica (UPDATE condicional): acessos simultâneos nunca geram saldo negativo.
  */
-export async function dispensar(db: Db, ator: Ator, e: { produtoId: string; cidadaoId: string; quantidade: number | string }) {
+export async function dispensar(db: Db, ator: Ator, e: { produtoId: string; cidadaoId: string; quantidade: number | string; prescritorId?: string }) {
   exigir(ator.perfil, "estoque:escrever");
-  const d = z.object({ produtoId: z.uuid(), cidadaoId: z.uuid(), quantidade: qtd }).parse(e);
+  const d = z.object({ produtoId: z.uuid(), cidadaoId: z.uuid(), quantidade: qtd, prescritorId: z.preprocess(vazioUndef, z.uuid("Prescritor inválido").optional()) }).parse(e);
   return db.transaction(async (tx) => {
     const [c] = await tx.select().from(cidadao).where(and(eq(cidadao.id, d.cidadaoId), isNull(cidadao.excluidoEm)));
     if (!c || !c.ativo) throw new Error("Cidadão inativo ou inexistente: dispensação bloqueada");
+    const [pr] = await tx.select({ controlado: produto.controlado }).from(produto).where(eq(produto.id, d.produtoId));
+    if (!pr) throw new Error("Produto inexistente");
+    if (pr.controlado && !d.prescritorId) throw new Error("Medicamento controlado exige o prescritor");
+    if (d.prescritorId) {
+      const [p] = await tx.select({ id: usuario.id }).from(usuario).where(and(eq(usuario.id, d.prescritorId), eq(usuario.ativo, true), isNull(usuario.excluidoEm)));
+      if (!p) throw new Error("Prescritor inexistente ou inativo");
+    }
     const lotes = await tx.select().from(loteEstoque)
       .where(and(eq(loteEstoque.estabelecimentoId, ator.estabelecimentoId), eq(loteEstoque.produtoId, d.produtoId), gt(loteEstoque.quantidade, 0), gte(loteEstoque.validade, hoje())))
       .orderBy(asc(loteEstoque.validade), asc(loteEstoque.lote));
@@ -56,12 +78,12 @@ export async function dispensar(db: Db, ator: Ator, e: { produtoId: string; cida
       const r = await tx.update(loteEstoque).set({ quantidade: sql`${loteEstoque.quantidade} - ${retirar}`, atualizadoEm: new Date() })
         .where(and(eq(loteEstoque.id, l.id), gte(loteEstoque.quantidade, retirar))).returning({ id: loteEstoque.id });
       if (r.length === 0) continue; // outro acesso consumiu: tenta o próximo lote
-      await tx.insert(movimentacaoEstoque).values({ loteId: l.id, tipo: "DISPENSACAO", quantidade: retirar, cidadaoId: d.cidadaoId, usuarioId: ator.usuarioId });
+      await tx.insert(movimentacaoEstoque).values({ loteId: l.id, tipo: "DISPENSACAO", quantidade: retirar, cidadaoId: d.cidadaoId, usuarioId: ator.usuarioId, prescritorId: d.prescritorId ?? null });
       usados.push({ lote: l.lote, quantidade: retirar });
       falta -= retirar;
     }
     if (falta > 0) throw new Error("Estoque insuficiente (lotes vencidos não contam)"); // desfaz tudo (transação)
-    await tx.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "dispensacao", entidadeId: d.cidadaoId, acao: "INCLUSAO", depois: { produtoId: d.produtoId, usados } });
+    await tx.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "dispensacao", entidadeId: d.cidadaoId, acao: "INCLUSAO", depois: { produtoId: d.produtoId, usados, prescritorId: d.prescritorId ?? null } });
     return usados;
   });
 }
@@ -114,7 +136,7 @@ export async function movimentacoes(db: Db, ator: Ator, f: { de: string; ate: st
   const ini = new Date(`${d.de}T00:00:00-03:00`), fim = new Date(new Date(`${d.ate}T00:00:00-03:00`).getTime() + 86400000);
   const cond = [eq(loteEstoque.estabelecimentoId, ator.estabelecimentoId), gte(movimentacaoEstoque.em, ini), lt(movimentacaoEstoque.em, fim)];
   if (d.produtoId) cond.push(eq(loteEstoque.produtoId, d.produtoId));
-  const r = await db.select({ id: movimentacaoEstoque.id, em: movimentacaoEstoque.em, tipo: movimentacaoEstoque.tipo, quantidade: movimentacaoEstoque.quantidade, motivo: movimentacaoEstoque.motivo, produto: produto.nome, lote: loteEstoque.lote, responsavel: usuario.nome, paciente: cidadao.nome })
+  const r = await db.select({ id: movimentacaoEstoque.id, em: movimentacaoEstoque.em, tipo: movimentacaoEstoque.tipo, quantidade: movimentacaoEstoque.quantidade, motivo: movimentacaoEstoque.motivo, tipoEntrada: movimentacaoEstoque.tipoEntrada, notaFiscalNumero: movimentacaoEstoque.notaFiscalNumero, fornecedor: movimentacaoEstoque.fornecedor, produto: produto.nome, lote: loteEstoque.lote, responsavel: usuario.nome, paciente: cidadao.nome })
     .from(movimentacaoEstoque).innerJoin(loteEstoque, eq(loteEstoque.id, movimentacaoEstoque.loteId)).innerJoin(produto, eq(produto.id, loteEstoque.produtoId))
     .innerJoin(usuario, eq(usuario.id, movimentacaoEstoque.usuarioId)).leftJoin(cidadao, eq(cidadao.id, movimentacaoEstoque.cidadaoId))
     .where(and(...cond)).orderBy(desc(movimentacaoEstoque.em)).limit(500);

@@ -20,7 +20,7 @@ describe("relatórios: consultas, exames e controlados (PostgreSQL real)", () =>
     pac = (await cid.criarCidadao(db, ator, { nome: `Relatorio ${suf}`, nascimento: "1970-01-01", sexo: "F" } as never)).id;
     prod = (await m.e.criarProduto(db, ator, { nome: `Clonazepam ${suf}`, unidade: "CP", controlado: true })).id;
     await m.e.registrarEntrada(db, ator, { produtoId: prod, lote: "C1", validade: "2030-01-01", quantidade: 10 });
-    await m.e.dispensar(db, ator, { produtoId: prod, cidadaoId: pac, quantidade: 2 });
+    await m.e.dispensar(db, ator, { produtoId: prod, cidadaoId: pac, quantidade: 2, prescritorId: u.id });
     await m.l.solicitarExame(db, ator, { cidadaoId: pac, procedimento: "0202010015" });
     await db.insert(s.atendimento).values({ cidadaoId: pac, profissionalId: u.id, estabelecimentoId: a.estabelecimentoId, status: "FINALIZADO", finalizadoEm: new Date(), avaliacao: "x", plano: "y" } as never);
   });

@@ -1,5 +1,6 @@
 "use client";
 import { useActionState } from "react";
+import { TIPOS_ENTRADA } from "@/lib/domain/tipos-entrada";
 import type { Estado } from "../pacientes/actions";
 import { acerto, dispensa, entrada, novoProduto } from "./actions";
 
@@ -33,17 +34,30 @@ export function FormEntrada({ produtos }: { produtos: Prod[] }) {
       <label className={rot}>Lote<input name="lote" required className={campo} /></label>
       <label className={rot}>Validade<input name="validade" type="date" required className={campo} /></label>
       <label className={rot}>Quantidade<input name="quantidade" type="number" min={1} required className={campo} /></label>
+      <label className={rot}>Tipo de entrada<select name="tipoEntrada" defaultValue="" className={campo}><option value="">—</option>{Object.entries(TIPOS_ENTRADA).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+      <details className="sm:col-span-4 rounded-xl bg-black/[.04] p-3 text-[14px]"><summary className="cursor-pointer text-muted">Documento da entrada (obrigatório na compra: nota fiscal e fornecedor)</summary>
+        <div className="mt-3 grid gap-3 sm:grid-cols-4">
+          <label className={rot}>Nota fiscal nº<input name="notaFiscalNumero" maxLength={20} className={campo} /></label>
+          <label className={rot}>Série<input name="notaFiscalSerie" maxLength={5} className={campo} /></label>
+          <label className={rot}>Data da nota<input name="notaFiscalData" type="date" className={campo} /></label>
+          <label className={rot}>Valor da nota (R$)<input name="notaFiscalValor" inputMode="decimal" className={campo} /></label>
+          <label className={`${rot} sm:col-span-2`}>Fornecedor<input name="fornecedor" maxLength={120} className={campo} /></label>
+          <label className={rot}>Empenho<input name="empenho" maxLength={30} className={campo} /></label>
+          <label className={rot}>Processo licitatório<input name="processoLicitatorio" maxLength={40} className={campo} /></label>
+          <label className={`${rot} sm:col-span-2`}>Fonte do recurso<input name="fonteRecurso" maxLength={60} className={campo} /></label>
+        </div></details>
       <div className="sm:col-span-4 space-y-2"><Msg e={e} /><button disabled={p} className={btn}>Registrar entrada</button></div>
     </form>
   );
 }
-export function FormDispensa({ produtos }: { produtos: Prod[] }) {
+export function FormDispensa({ produtos, prescritores }: { produtos: Prod[]; prescritores: { id: string; nome: string }[] }) {
   const [e, a, p] = useActionState<Estado, FormData>(dispensa, {});
   return (
     <form action={a} className="grid gap-3 sm:grid-cols-4" aria-label="Dispensação">
       <label className={`${rot} sm:col-span-2`}>Produto<Select produtos={produtos} /></label>
       <label className={rot}>Quantidade<input name="quantidade" type="number" min={1} required className={campo} /></label>
       <label className={rot}>Paciente (nome, CNS ou CPF)<input name="busca" required className={campo} /></label>
+      <label className={`${rot} sm:col-span-2`}>Prescritor (obrigatório para controlados)<select name="prescritorId" defaultValue="" className={campo}><option value="">—</option>{prescritores.map((x) => <option key={x.id} value={x.id}>{x.nome}</option>)}</select></label>
       <div className="sm:col-span-4 space-y-2"><Msg e={e} /><button disabled={p} className={btn}>Dispensar</button></div>
     </form>
   );

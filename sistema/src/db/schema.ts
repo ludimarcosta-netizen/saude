@@ -225,6 +225,17 @@ export const movimentacaoEstoque = pgTable("movimentacao_estoque", {
   cidadaoId: uuid("cidadao_id").references(() => cidadao.id),
   usuarioId: uuid("usuario_id").notNull().references(() => usuario.id),
   motivo: text("motivo"),
+  // dados da entrada (SIGSS tb_estoque_entrada): tipo e documento fiscal. Nulos nas demais movimentações.
+  tipoEntrada: text("tipo_entrada"), // COMPRA, DOACAO, RETORNO, PERMUTA, EMPRESTIMO, DEVOLUCAO_EMPRESTIMO, INICIO_ESTOQUE
+  notaFiscalNumero: text("nota_fiscal_numero"),
+  notaFiscalSerie: text("nota_fiscal_serie"),
+  notaFiscalData: date("nota_fiscal_data"),
+  notaFiscalValor: numeric("nota_fiscal_valor", { precision: 14, scale: 2 }),
+  fornecedor: text("fornecedor"),
+  empenho: text("empenho"),
+  processoLicitatorio: text("processo_licitatorio"),
+  fonteRecurso: text("fonte_recurso"),
+  prescritorId: uuid("prescritor_id").references(() => usuario.id), // quem prescreveu (SIGSS: prsa na saída da farmácia); obrigatório para controlados
   em: timestamp("em", { withTimezone: true }).defaultNow().notNull(),
 });
 

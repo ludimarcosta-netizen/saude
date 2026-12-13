@@ -1,0 +1,2 @@
+ALTER TABLE "movimentacao_estoque" ADD COLUMN "prescritor_id" uuid;--> statement-breakpoint
+ALTER TABLE "movimentacao_estoque" ADD CONSTRAINT "movimentacao_estoque_prescritor_id_usuario_id_fk" FOREIGN KEY ("prescritor_id") REFERENCES "public"."usuario"("id") ON DELETE no action ON UPDATE no action;

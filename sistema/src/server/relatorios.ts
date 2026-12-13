@@ -1,4 +1,5 @@
 import { and, asc, eq, gte, isNotNull, isNull, lt, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import type { Db } from "@/db/client";
 import { atendimento, auditLog, cidadao, estabelecimento, exameLab, vacinacao, loteEstoque, movimentacaoEstoque, produto, usuario } from "@/db/schema";
@@ -34,8 +35,9 @@ export async function relatorioExames(db: Db, ator: Ator, periodo: { de: string;
 export async function relatorioControlados(db: Db, ator: Ator, periodo: { de: string; ate: string }) {
   exigir(ator.perfil, "estoque:ler");
   const { ini, fim } = janela(periodoSchema.parse(periodo));
-  const r = await db.select({ em: movimentacaoEstoque.em, tipo: movimentacaoEstoque.tipo, quantidade: movimentacaoEstoque.quantidade, produto: produto.nome, lote: loteEstoque.lote, validade: loteEstoque.validade, responsavel: usuario.nome, paciente: cidadao.nome, cns: cidadao.cns })
-    .from(movimentacaoEstoque).innerJoin(loteEstoque, eq(loteEstoque.id, movimentacaoEstoque.loteId)).innerJoin(produto, eq(produto.id, loteEstoque.produtoId)).innerJoin(usuario, eq(usuario.id, movimentacaoEstoque.usuarioId)).leftJoin(cidadao, eq(cidadao.id, movimentacaoEstoque.cidadaoId))
+  const presc = alias(usuario, "prescritor");
+  const r = await db.select({ em: movimentacaoEstoque.em, tipo: movimentacaoEstoque.tipo, quantidade: movimentacaoEstoque.quantidade, produto: produto.nome, lote: loteEstoque.lote, validade: loteEstoque.validade, responsavel: usuario.nome, paciente: cidadao.nome, cns: cidadao.cns, prescritor: presc.nome })
+    .from(movimentacaoEstoque).innerJoin(loteEstoque, eq(loteEstoque.id, movimentacaoEstoque.loteId)).innerJoin(produto, eq(produto.id, loteEstoque.produtoId)).innerJoin(usuario, eq(usuario.id, movimentacaoEstoque.usuarioId)).leftJoin(cidadao, eq(cidadao.id, movimentacaoEstoque.cidadaoId)).leftJoin(presc, eq(presc.id, movimentacaoEstoque.prescritorId))
     .where(and(eq(loteEstoque.estabelecimentoId, ator.estabelecimentoId), eq(produto.controlado, true), gte(movimentacaoEstoque.em, ini), lt(movimentacaoEstoque.em, fim))).orderBy(asc(produto.nome), asc(movimentacaoEstoque.em));
   await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "relatorio", entidadeId: ator.estabelecimentoId, acao: "LEITURA", depois: { relatorio: "controlados" } });
   return r;

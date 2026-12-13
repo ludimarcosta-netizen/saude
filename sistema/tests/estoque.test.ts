@@ -73,4 +73,34 @@ describe("estoque e farmácia (PostgreSQL real)", () => {
     expect((await m.e.saldo(m.db, ator)).find((x) => x.produtoId === p2)!.total).toBe(18);
     await expect(m.e.acertarEstoque(m.db, { ...ator, perfil: "MEDICO" }, { loteId: l.id, quantidadeContada: 1, motivo: "PERDA" })).rejects.toThrow(/Acesso negado/);
   });
+  it("entrada com tipo e documento fiscal: compra exige nota e fornecedor; os dados ficam na movimentação", async () => {
+    const base = { produtoId: prod, lote: `NF${suf}`, validade: dias(90), quantidade: 8 };
+    await expect(m.e.registrarEntrada(m.db, ator, { ...base, tipoEntrada: "COMPRA" })).rejects.toThrow(/nota fiscal e fornecedor/);
+    await expect(m.e.registrarEntrada(m.db, ator, { ...base, tipoEntrada: "COMPRA", notaFiscalNumero: "123" })).rejects.toThrow(/nota fiscal e fornecedor/);
+    await expect(m.e.registrarEntrada(m.db, ator, { ...base, tipoEntrada: "XYZ" as never })).rejects.toThrow();
+    await expect(m.e.registrarEntrada(m.db, ator, { ...base, tipoEntrada: "COMPRA", notaFiscalNumero: "123", fornecedor: "Distribuidora X", notaFiscalData: dias(2) })).rejects.toThrow(/futura/);
+    await expect(m.e.registrarEntrada(m.db, ator, { ...base, tipoEntrada: "COMPRA", notaFiscalNumero: "123", fornecedor: "Distribuidora X", notaFiscalValor: "-1" })).rejects.toThrow(/Valor da nota/);
+    const l = await m.e.registrarEntrada(m.db, ator, { ...base, tipoEntrada: "COMPRA", notaFiscalNumero: " 123 ", notaFiscalSerie: "1", notaFiscalData: dias(-3), notaFiscalValor: "1234.5", fornecedor: "Distribuidora X", empenho: "2026/10", processoLicitatorio: "PP 05/2026", fonteRecurso: "Municipal" });
+    const [mv] = await m.db.select().from(m.schema.movimentacaoEstoque).where(eq(m.schema.movimentacaoEstoque.loteId, l.id));
+    expect(mv).toMatchObject({ tipo: "ENTRADA", tipoEntrada: "COMPRA", notaFiscalNumero: "123", notaFiscalSerie: "1", notaFiscalValor: "1234.50", fornecedor: "Distribuidora X", empenho: "2026/10", processoLicitatorio: "PP 05/2026", fonteRecurso: "Municipal" });
+    // doação não exige nota; e as entradas sem tipo (importações, pedidos entre unidades) continuam valendo
+    await expect(m.e.registrarEntrada(m.db, ator, { ...base, lote: `DO${suf}`, tipoEntrada: "DOACAO" })).resolves.toBeTruthy();
+    await expect(m.e.registrarEntrada(m.db, ator, { ...base, lote: `SEM${suf}` })).resolves.toBeTruthy();
+    const lista = await m.e.movimentacoes(m.db, ator, { de: dias(0), ate: dias(0), produtoId: prod });
+    expect(lista.find((x) => x.notaFiscalNumero === "123")).toMatchObject({ tipoEntrada: "COMPRA", fornecedor: "Distribuidora X" });
+  });
+  it("controlado exige o prescritor (ativo); não controlado aceita sem; o prescritor fica na movimentação", async () => {
+    const ctrl = (await m.e.criarProduto(m.db, ator, { nome: `Diazepam ${suf}`, unidade: "CP", controlado: true })).id;
+    await m.e.registrarEntrada(m.db, ator, { produtoId: ctrl, lote: "D1", validade: dias(120), quantidade: 10 });
+    await expect(m.e.dispensar(m.db, ator, { produtoId: ctrl, cidadaoId: pac, quantidade: 1 })).rejects.toThrow(/exige o prescritor/);
+    const [inativo] = await m.db.insert(m.schema.usuario).values({ login: `presc-off-${suf}`, nome: `Prescritor Inativo ${suf}`, senhaHash: "x", ativo: false }).returning();
+    await expect(m.e.dispensar(m.db, ator, { produtoId: ctrl, cidadaoId: pac, quantidade: 1, prescritorId: inativo.id })).rejects.toThrow(/inexistente ou inativo/);
+    await expect(m.e.dispensar(m.db, ator, { produtoId: ctrl, cidadaoId: pac, quantidade: 1, prescritorId: "nao-uuid" })).rejects.toThrow();
+    const [presc] = await m.db.insert(m.schema.usuario).values({ login: `presc-${suf}`, nome: `Prescritor ${suf}`, senhaHash: "x" }).returning();
+    await m.e.dispensar(m.db, ator, { produtoId: ctrl, cidadaoId: pac, quantidade: 3, prescritorId: presc.id });
+    const [mv] = await m.db.select().from(m.schema.movimentacaoEstoque).where(eq(m.schema.movimentacaoEstoque.prescritorId, presc.id));
+    expect(mv).toMatchObject({ tipo: "DISPENSACAO", quantidade: 3, cidadaoId: pac });
+    expect((await m.e.saldo(m.db, ator)).find((x) => x.produtoId === ctrl)?.total).toBe(7); // as tentativas recusadas não baixaram nada
+    await expect(m.e.dispensar(m.db, ator, { produtoId: prod, cidadaoId: pac, quantidade: 1 })).resolves.toBeTruthy(); // não controlado: sem prescritor
+  });
 });

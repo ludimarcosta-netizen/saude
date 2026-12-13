@@ -23,7 +23,7 @@ export function FormAih({ pendentes }: { pendentes: { id: string; rotulo: string
       <label className={rot}>Raça/cor<select name="racaCor" className={campo}><option value="01">Branca</option><option value="02">Preta</option><option value="03">Parda</option><option value="04">Amarela</option><option value="05">Indígena</option></select></label>
       <C n="docMedicoSolicitante" t="Médico solicitante (CPF ou CNS)" max={15} /><C n="docMedicoResponsavel" t="Médico responsável (CPF ou CNS)" max={15} />
       <C n="docDiretorClinico" t="Diretor clínico (CPF ou CNS)" max={15} /><C n="docAutorizador" t="Autorizador (CPF ou CNS)" max={15} />
-      <C n="nomeResponsavel" t="Responsável pelo paciente" max={70} /><C n="prontuario" t="Nº do prontuário" max={15} />
+      <C n="nomeResponsavel" t="Responsável pelo paciente" max={70} /><C n="prontuario" t="Nº do prontuário (em branco: o do paciente nesta unidade)" req={false} max={15} />
       <C n="tipoLogradouro" t="Tipo de logradouro (código)" ph="081" max={3} /><C n="logradouro" t="Logradouro" max={50} /><C n="numeroEndereco" t="Número" max={7} />
       <C n="complemento" t="Complemento" req={false} max={15} /><C n="bairro" t="Bairro" max={30} /><C n="municipioResidencia" t="Município de residência (IBGE)" max={6} />
       <C n="uf" t="UF" ph="GO" max={2} /><C n="cep" t="CEP" req={false} max={8} /><C n="telefone" t="Telefone (DDD + 9 dígitos)" ph="62991234567" max={11} /><C n="cboProfissional" t="CBO do médico responsável" ph="225125" max={6} />

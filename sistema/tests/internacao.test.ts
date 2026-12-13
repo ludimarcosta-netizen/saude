@@ -58,6 +58,10 @@ describe("internação hospitalar (PostgreSQL real)", () => {
     const lista = await m.i.internadosDaUnidade(db, ator);
     const meu = lista.find((x) => x.internacaoId === ids.int)!;
     expect([meu.paciente.startsWith("Interna Um"), meu.idade >= 40, meu.dias >= 1]).toEqual([true, true, true]);
+    expect(meu.prontuario).toBeNull(); // sem número de prontuário definido
+    const cidM = await import("@/server/cidadao");
+    await cidM.definirNumeroProntuario(db, ator, { cidadaoId: meu.cidadaoId, numero: `${suf}-3` });
+    expect((await m.i.internadosDaUnidade(db, ator)).find((x) => x.internacaoId === ids.int)!.prontuario).toBe(`${suf}-3`);
     expect((await m.i.medicosDaUnidade(db, ator)).some((x) => x.id === med.id)).toBe(true);
     await expect(m.i.transferirResponsavel(db, ator, ids.int, naoMed.id)).rejects.toThrow(/não é médico/);
     await m.i.transferirResponsavel(db, ator, ids.int, med.id);

@@ -51,6 +51,18 @@ describe("AIH a partir da internação (PostgreSQL real)", () => {
     await expect(m.a.salvarDadosAih(m.db, { ...ator, perfil: "RECEPCAO" }, ids.i1, dados(aihNum(suf)))).rejects.toThrow(/negado/);
   });
 
+  it("prontuário da AIH em branco usa o número do prontuário do paciente na unidade; sem número nem prontuário informado, recusa", async () => {
+    const cid = await import("@/server/cidadao");
+    const sem = { ...dados(aihNum(`${suf}1`)), prontuario: undefined };
+    await expect(m.a.salvarDadosAih(m.db, ator, ids.i2, sem as never)).rejects.toThrow(/Informe o prontuário/);
+    await cid.definirNumeroProntuario(m.db, ator, { cidadaoId: ids.q, numero: `${suf}-7` });
+    const r = await m.a.salvarDadosAih(m.db, ator, ids.i2, sem as never);
+    expect(r.prontuario).toBe(`${suf}-7`);
+    const [outra] = await m.db.select().from((await import("@/db/schema")).aih).where(eq((await import("@/db/schema")).aih.internacaoId, ids.i2));
+    expect(outra.prontuario).toBe(`${suf}-7`);
+    await m.db.delete((await import("@/db/schema")).aih).where(eq((await import("@/db/schema")).aih.internacaoId, ids.i2)); // a internação 2 é a "incompleta" do teste do lote
+  });
+
   it("gera o lote: internação completa vira registro de 1800 colunas; incompleta vira pendência", async () => {
     await m.a.salvarDadosAih(m.db, ator, ids.i1, dados(aihNum(suf)));
     const r = await m.a.gerarLoteAih(m.db, ator, comp, 1);

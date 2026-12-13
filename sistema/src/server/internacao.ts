@@ -1,7 +1,7 @@
-import { and, asc, desc, eq, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
-import { acesso, auditLog, cidadao, estabelecimento, internacao, leito, usuario } from "@/db/schema";
+import { acesso, auditLog, cidadao, estabelecimento, internacao, leito, prontuarioNumero, usuario } from "@/db/schema";
 import type { Ator } from "./cidadao";
 import { descricoesCid } from "./catalogo-diagnostico";
 import { exigir } from "./rbac";
@@ -139,8 +139,10 @@ export async function internadosDaUnidade(db: Db, ator: Ator) {
     .innerJoin(cidadao, eq(cidadao.id, internacao.cidadaoId)).innerJoin(usuario, eq(usuario.id, internacao.medicoId)).innerJoin(leito, eq(leito.id, internacao.leitoId))
     .where(and(eq(internacao.estabelecimentoId, ator.estabelecimentoId), eq(internacao.status, "INTERNADO"), isNull(internacao.excluidoEm))).orderBy(asc(leito.setor), asc(leito.codigo));
   await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "internacao", entidadeId: ator.estabelecimentoId, acao: "LEITURA" });
+  const pront = linhas.length ? new Map((await db.select({ c: prontuarioNumero.cidadaoId, n: prontuarioNumero.numero }).from(prontuarioNumero).where(and(eq(prontuarioNumero.estabelecimentoId, ator.estabelecimentoId), isNull(prontuarioNumero.excluidoEm), inArray(prontuarioNumero.cidadaoId, linhas.map((l) => l.i.cidadaoId))))).map((x) => [x.c, x.n])) : new Map<string, string>();
   const agora = Date.now();
   return linhas.map((l) => ({
+    prontuario: pront.get(l.i.cidadaoId) ?? null,
     internacaoId: l.i.id, cidadaoId: l.i.cidadaoId, paciente: l.paciente, medico: l.medico, medicoId: l.i.medicoId, leito: `${l.setor} · ${l.codigo}`,
     admitidoEm: l.i.admitidoEm, dias: Math.max(1, Math.ceil((agora - l.i.admitidoEm.getTime()) / 86400000)),
     idade: Math.floor((agora - new Date(`${l.nascimento}T12:00:00Z`).getTime()) / (365.25 * 86400000)),

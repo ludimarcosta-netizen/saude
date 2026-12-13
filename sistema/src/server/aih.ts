@@ -1,7 +1,7 @@
 import { and, eq, gte, isNull, lt, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
-import { aih, aihFaixa, aihProcedimento, auditLog, cidadao, estabelecimento, internacao } from "@/db/schema";
+import { aih, aihFaixa, aihProcedimento, auditLog, cidadao, estabelecimento, internacao, prontuarioNumero } from "@/db/schema";
 import { gerarArquivoAih, gerarRegistroAih } from "@/lib/integracoes/aih/sisaih01";
 import type { Ator } from "./cidadao";
 import { procedimento as buscarProcedimento } from "./sigtap";
@@ -29,7 +29,8 @@ export const dadosAihSchema = z.object({
   bairro: texto(30), municipioResidencia: dig(6, "Município (IBGE) deve ter 6 dígitos"),
   uf: z.string().trim().toUpperCase().regex(/^[A-Z]{2}$/, "UF inválida"),
   cep: z.string().trim().regex(/^\d{8}$/, "CEP com 8 dígitos").optional(),
-  prontuario: texto(15), nomeResponsavel: texto(70),
+  prontuario: texto(15).optional(), // em branco: usa o número do prontuário do paciente nesta unidade (SIGSS pront_hospitalar)
+  nomeResponsavel: texto(70),
   telefone: z.string().regex(/^[1-9][0-9]9[0-9]{8}$/, "Telefone com DDD e 9 dígitos (ex.: 62991234567)"),
   cboProfissional: dig(6, "CBO com 6 dígitos"),
 }).refine((d) => new Set([d.docMedicoSolicitante, d.docMedicoResponsavel, d.docAutorizador]).size === 3, { message: "Solicitante, responsável e autorizador devem ser documentos diferentes (crítica do SISAIH01)", path: ["docAutorizador"] });
@@ -48,10 +49,13 @@ export async function salvarDadosAih(db: Db, ator: Ator, internacaoId: string, e
   const parsed = dadosAihSchema.parse({ ...entrada, numeroAih: entrada.numeroAih || undefined });
   const [i] = await db.select().from(internacao).where(and(eq(internacao.id, internacaoId), eq(internacao.estabelecimentoId, ator.estabelecimentoId), isNull(internacao.excluidoEm)));
   if (!i) throw new Error("Internação não encontrada neste estabelecimento");
+  const [pn] = parsed.prontuario ? [] : await db.select({ numero: prontuarioNumero.numero }).from(prontuarioNumero).where(and(eq(prontuarioNumero.cidadaoId, i.cidadaoId), eq(prontuarioNumero.estabelecimentoId, ator.estabelecimentoId), isNull(prontuarioNumero.excluidoEm)));
+  const prontuario = parsed.prontuario ?? pn?.numero;
+  if (!prontuario) throw new Error("Informe o prontuário (ou defina o número do prontuário do paciente nesta unidade)");
   const motivoSaida = parsed.motivoSaida ?? i.motivoSaidaSih;
   if (!motivoSaida) throw new Error("Informe o motivo de saída (ou registre a alta com o tipo de saída)");
   const [existente0] = await db.select({ n: aih.numeroAih }).from(aih).where(eq(aih.internacaoId, internacaoId));
-  const d = { ...parsed, motivoSaida, numeroAih: parsed.numeroAih ?? existente0?.n ?? (await proximoNumeroAih(db, ator)) }; // reedição mantém o número já reservado; só reserva depois de validar tudo
+  const d = { ...parsed, prontuario, motivoSaida, numeroAih: parsed.numeroAih ?? existente0?.n ?? (await proximoNumeroAih(db, ator)) }; // reedição mantém o número já reservado; só reserva depois de validar tudo
   const [existente] = await db.select().from(aih).where(eq(aih.internacaoId, internacaoId));
   if (existente) {
     const [r] = await db.update(aih).set({ ...d, atualizadoEm: new Date() }).where(eq(aih.id, existente.id)).returning();

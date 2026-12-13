@@ -53,7 +53,7 @@ export default async function Integrada({ searchParams }: { searchParams: Promis
                   <td className="px-1"><b>{l.nome}</b>{l.urgencia && <b title="Urgência marcada ao agendar" className="ml-1 rounded bg-[#d00000] px-1 text-[10px] text-white">U</b>}<br /><span className="text-muted">{idade(l.nascimento, dia)}</span></td>
                   <td className="px-1 text-muted">{l.obs}</td>
                   <td className="px-1 tabular-nums">{hora(l.preparadoEm)}</td>
-                  <td className="px-1 tabular-nums">{l.esperaMin == null ? "" : `${String(Math.floor(l.esperaMin / 60)).padStart(2, "0")}:${String(l.esperaMin % 60).padStart(2, "0")}`}</td>
+                  <td className={`px-1 tabular-nums ${l.atrasado ? "font-bold text-bad" : ""}`} title={l.esperaMin == null ? undefined : `Tempo-alvo: ${l.alvoMin === 0 ? "imediato" : `${l.alvoMin} min`}${l.atrasado ? " (excedido)" : ""}`}>{l.esperaMin == null ? "" : `${String(Math.floor(l.esperaMin / 60)).padStart(2, "0")}:${String(l.esperaMin % 60).padStart(2, "0")}`}</td>
                   <td className={`px-1 ${l.situacao === "EM_ATENDIMENTO" ? "bg-yellow-200 font-semibold" : ""}`}>{SIT[l.situacao]}</td>
                   {chama && <td className="px-1 text-center">{l.situacao !== "ATENDIDO" && <BotaoChamar id={l.cidadaoId} localPadrao={localPadrao} />}</td>}
                   <td className="px-1 text-center"><Link className="text-accent" href={`/pacientes/${l.cidadaoId}`}>Atender</Link> · <a className="text-accent" href={`/imprimir/prontuario/${l.cidadaoId}`} target="_blank" rel="noreferrer">Prontuário</a></td>

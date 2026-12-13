@@ -7,6 +7,8 @@ import { exigir } from "./rbac";
 
 export const ORDEM_RISCO = ["EMERGENCIA", "MUITO_URGENTE", "URGENTE", "POUCO_URGENTE", "NORMAL"] as const;
 export type Etapa = "CONSULTA" | "TRIAGEM";
+/** Tempo-alvo de espera por classificação de risco, em minutos (SIGSS tb_classificacao_risco.clri_tempo): emergência 0, muito urgente 10, urgente 60, pouco urgente 120, normal 240. */
+export const TEMPO_ALVO_MIN: Record<(typeof ORDEM_RISCO)[number], number> = { EMERGENCIA: 0, MUITO_URGENTE: 10, URGENTE: 60, POUCO_URGENTE: 120, NORMAL: 240 };
 export type Situacao = "AGUARDANDO" | "EM_ATENDIMENTO" | "ATENDIDO";
 
 /**
@@ -14,7 +16,7 @@ export type Situacao = "AGUARDANDO" | "EM_ATENDIMENTO" | "ATENDIDO";
  * Parte da triagem mais recente do dia de cada paciente; a situação vem do atendimento do mesmo dia:
  * sem atendimento = AGUARDANDO, rascunho = EM_ATENDIMENTO, finalizado = ATENDIDO. Ordena por risco e, dentro dele, por chegada.
  */
-export async function filaDoDia(db: Db, ator: Ator, dia: string) {
+export async function filaDoDia(db: Db, ator: Ator, dia: string, agoraMs: number = Date.now()) {
   exigir(ator.perfil, "prontuario:ler");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(dia)) throw new Error("Data inválida");
   const ini = new Date(`${dia}T00:00:00-03:00`), fim = new Date(ini.getTime() + 86400000);
@@ -44,8 +46,11 @@ export async function filaDoDia(db: Db, ator: Ator, dia: string) {
   }));
   linhas.sort((a, b) => ORDEM_RISCO.indexOf(a.risco) - ORDEM_RISCO.indexOf(b.risco) || a.chegada.getTime() - b.chegada.getTime());
   await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "fila_integrada", entidadeId: ator.estabelecimentoId, acao: "LEITURA" });
-  const agora = Date.now(); // tempo de espera (SIGSS: "Tempo de Espera"): da chegada até agora, só para quem aguarda
-  return linhas.map((l, i) => ({ ...l, ficha: i + 1, esperaMin: l.situacao === "AGUARDANDO" ? Math.max(0, Math.round((agora - l.chegada.getTime()) / 60000)) : null }));
+  const agora = agoraMs; // tempo de espera (SIGSS: "Tempo de Espera"): da chegada até agora, só para quem aguarda
+  return linhas.map((l, i) => {
+    const esperaMin = l.situacao === "AGUARDANDO" ? Math.max(0, Math.round((agora - l.chegada.getTime()) / 60000)) : null;
+    return { ...l, ficha: i + 1, esperaMin, alvoMin: TEMPO_ALVO_MIN[l.risco], atrasado: esperaMin !== null && esperaMin > TEMPO_ALVO_MIN[l.risco] };
+  });
 }
 
 /**

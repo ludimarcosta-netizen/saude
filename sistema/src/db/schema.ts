@@ -758,6 +758,7 @@ export const triagem = pgTable(
     frequenciaRespiratoria: integer("frequencia_respiratoria"),
     saturacaoO2: integer("saturacao_o2"),
     glicemia: integer("glicemia"),
+    glicemiaTipo: integer("glicemia_tipo"), // domínio do e-SUS: 0 jejum, 1 pós-prandial, 2 pré-prandial, 3 não especificado; nulo = não informado (registros antigos)
     perimetroCefalicoCm: numeric("perimetro_cefalico_cm", { precision: 4, scale: 1 }),
     cinturaCm: numeric("cintura_cm", { precision: 5, scale: 1 }),
     quadrilCm: numeric("quadril_cm", { precision: 5, scale: 1 }),

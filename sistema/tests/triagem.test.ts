@@ -72,4 +72,14 @@ describe("triagem / sinais vitais (PostgreSQL real)", () => {
     expect((await m.t.protocolosDeRisco(m.db, ator)).some((x) => x.codigo === cod)).toBe(true);
     await expect(m.t.protocolosDeRisco(m.db, { ...ator, perfil: "FATURAMENTO" as const })).rejects.toThrow(/negado/);
   });
+  it("tipo da glicemia: 0 a 3 (jejum, pós-prandial, pré-prandial, não especificado); exige a glicemia; registro sem tipo continua valendo", async () => {
+    await expect(m.t.registrarTriagem(m.db, ator, { cidadaoId: pac, pesoKg: "70", glicemiaTipo: "4" } as never)).rejects.toThrow(/Tipo de glicemia inválido/);
+    await expect(m.t.registrarTriagem(m.db, ator, { cidadaoId: pac, pesoKg: "70", glicemiaTipo: "0" } as never)).rejects.toThrow(/Informe a glicemia/);
+    for (const [tipo, esperado] of [["0", 0], ["1", 1], ["2", 2], ["3", 3]] as const) {
+      const t = await m.t.registrarTriagem(m.db, ator, { cidadaoId: pac, glicemia: "110", glicemiaTipo: tipo } as never);
+      expect(t).toMatchObject({ glicemia: 110, glicemiaTipo: esperado });
+    }
+    expect(await m.t.registrarTriagem(m.db, ator, { cidadaoId: pac, glicemia: "95" } as never)).toMatchObject({ glicemia: 95, glicemiaTipo: null });
+    expect(await m.t.registrarTriagem(m.db, ator, { cidadaoId: pac, pesoKg: "70", glicemiaTipo: "" } as never)).toMatchObject({ glicemia: null, glicemiaTipo: null });
+  });
 });

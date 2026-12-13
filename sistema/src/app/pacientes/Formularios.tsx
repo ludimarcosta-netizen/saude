@@ -166,6 +166,7 @@ export function FormTriagem({ cidadaoId, protocolos = [] }: { cidadaoId: string;
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
         {MEDIDAS.map(([n, r, ph]) => <label key={n} className={rotulo}>{r}<input name={n} inputMode="decimal" className={campo} placeholder={ph} /></label>)}
       </div>
+      <label className={`${rotulo} sm:w-64`}>Tipo da glicemia<select name="glicemiaTipo" defaultValue="" className={campo}><option value="">Não informado</option><option value="0">Jejum</option><option value="1">Pós-prandial</option><option value="2">Pré-prandial</option><option value="3">Não especificado</option></select></label>
       {protocolos.length > 0 && (
         <div className="grid gap-2 rounded-2xl bg-black/[.03] p-3">
           <label className={rotulo}>Protocolo de classificação (queixa)<select name="protocoloCodigo" value={cod} onChange={(ev) => { setCod(ev.target.value); setMarcados({}); }} className={campo}><option value="">Sem protocolo</option>{protocolos.map((x) => <option key={x.codigo} value={x.codigo}>{x.nome}</option>)}</select></label>

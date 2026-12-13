@@ -70,7 +70,8 @@ export async function gerarLoteAtendimentoIndividual(db: Db, ator: Ator, p: { de
     if (t.pesoKg) m.peso = Number(t.pesoKg);
     if (t.alturaCm) m.altura = Number(t.alturaCm);
     if (t.perimetroCefalicoCm) m.perimetroCefalico = Number(t.perimetroCefalicoCm);
-    // Glicemia capilar não é enviada: o PEC exige o tipo (jejum/pós-prandial/casual) e a triagem ainda não o registra.
+    // Glicemia capilar só é enviada com o tipo (o PEC exige: 0 jejum, 1 pós-prandial, 2 pré-prandial, 3 não especificado); registros antigos sem tipo ficam de fora.
+    if (t.glicemia && t.glicemiaTipo !== null && t.glicemiaTipo !== undefined) { m.glicemiaCapilar = t.glicemia; m.tipoGlicemiaCapilar = t.glicemiaTipo; }
     return Object.keys(m).length ? m : undefined;
   };
   const pendencias: string[] = [];

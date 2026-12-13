@@ -547,6 +547,13 @@
       "when": 1797141096733,
       "tag": "0077_protocolo_risco",
       "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1797141446890,
+      "tag": "0078_triagem_glicemia_tipo",
+      "breakpoints": true
     }
   ]
 }

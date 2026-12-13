@@ -1,0 +1,1 @@
+ALTER TABLE "triagem" ADD COLUMN "glicemia_tipo" integer;

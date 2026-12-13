@@ -92,4 +92,23 @@ describe("fila do dia por risco (PostgreSQL real)", () => {
     expect(cancelados.find((i) => i.cidadaoId === u)).toBeUndefined();
     await expect(m.f.canceladosDoDia(m.db, { ...ator, perfil: "FARMACEUTICO" }, hoje)).rejects.toThrow(/negado/);
   });
+  it("tempo-alvo por risco e atraso: emergência 0, muito urgente 10, urgente 60, pouco urgente 120, normal 240; só quem aguarda pode estar atrasado", async () => {
+    const { TEMPO_ALVO_MIN } = await import("@/server/fila-integrada");
+    expect(TEMPO_ALVO_MIN).toEqual({ EMERGENCIA: 0, MUITO_URGENTE: 10, URGENTE: 60, POUCO_URGENTE: 120, NORMAL: 240 });
+    const sc = await import("@/db/schema");
+    const base = Date.parse(`${hoje}T12:00:00-03:00`); // relógio fixo: a fila de hoje com "agora" = meio-dia
+    const mk = async (n: string, risco: string, esperaMin: number) => {
+      const id = (await m.cid.criarCidadao(m.db, ator, { nome: `Alvo ${n} ${suf}`, nascimento: "1990-01-01", sexo: "M", cns: cns(`8983${n}66` + suf) })).id;
+      await m.db.insert(sc.triagem).values({ cidadaoId: id, estabelecimentoId: ator.estabelecimentoId, profissionalId: ator.usuarioId, medidaEm: new Date(base - esperaMin * 60000), pesoKg: "70", risco } as never);
+      return id;
+    };
+    const [noPrazo, atrasado, normalNoPrazo, normalAtrasado, emerg] = [await mk("1", "MUITO_URGENTE", 4), await mk("2", "MUITO_URGENTE", 30), await mk("3", "NORMAL", 200), await mk("5", "NORMAL", 241), await mk("4", "EMERGENCIA", 2)];
+    const fila = await m.f.filaDoDia(m.db, ator, hoje, base);
+    const de = (id: string) => fila.find((x) => x.cidadaoId === id)!;
+    expect(de(noPrazo)).toMatchObject({ alvoMin: 10, atrasado: false, esperaMin: 4 });
+    expect(de(atrasado)).toMatchObject({ alvoMin: 10, atrasado: true });
+    expect(de(normalNoPrazo)).toMatchObject({ alvoMin: 240, atrasado: false });
+    expect(de(normalAtrasado)).toMatchObject({ alvoMin: 240, atrasado: true });
+    expect(de(emerg)).toMatchObject({ alvoMin: 0, atrasado: true }); // emergência: atendimento imediato
+  });
 });

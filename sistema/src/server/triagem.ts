@@ -22,6 +22,7 @@ export const triagemSchema = z.object({
   frequenciaRespiratoria: inteiro(4, 100, "FR entre 4 e 100"),
   saturacaoO2: inteiro(30, 100, "Saturação entre 30 e 100"),
   glicemia: inteiro(10, 1500, "Glicemia entre 10 e 1500"),
+  glicemiaTipo: z.preprocess(vazio, z.coerce.number().int().min(0, "Tipo de glicemia inválido").max(3, "Tipo de glicemia inválido").optional()),
   perimetroCefalicoCm: num(15, 70, "Perímetro cefálico entre 15 e 70 cm"),
   cinturaCm: num(20, 300, "Cintura entre 20 e 300 cm"),
   quadrilCm: num(20, 300, "Quadril entre 20 e 300 cm"),
@@ -30,9 +31,10 @@ export const triagemSchema = z.object({
   observacao: z.string().trim().max(1000).optional(),
   protocoloCodigo: z.preprocess(vazio, z.string().regex(/^\d{2}$/, "Protocolo inválido").optional()),
   discriminadores: z.preprocess((v) => (Array.isArray(v) ? v : v === undefined || v === "" ? [] : [v]), z.array(z.string().trim().min(1).max(200)).max(30, "Discriminadores demais").default([])),
-}).refine((d) => (d.paSistolica === undefined) === (d.paDiastolica === undefined), { message: "Informe as duas pressões (sistólica e diastólica)" })
+}).refine((d) => d.glicemiaTipo === undefined || d.glicemia !== undefined, { message: "Informe a glicemia para registrar o tipo" })
+  .refine((d) => (d.paSistolica === undefined) === (d.paDiastolica === undefined), { message: "Informe as duas pressões (sistólica e diastólica)" })
   .refine((d) => d.paSistolica === undefined || d.paDiastolica === undefined || d.paSistolica > d.paDiastolica, { message: "Sistólica deve ser maior que a diastólica" })
-  .refine((d) => Object.entries(d).some(([k, v]) => !["cidadaoId", "atendimentoId", "observacao", "risco", "protocoloCodigo", "discriminadores"].includes(k) && v !== undefined), { message: "Informe ao menos uma medida" });
+  .refine((d) => Object.entries(d).some(([k, v]) => !["cidadaoId", "atendimentoId", "observacao", "risco", "protocoloCodigo", "discriminadores", "glicemiaTipo"].includes(k) && v !== undefined), { message: "Informe ao menos uma medida" });
 
 export async function registrarTriagem(db: Db, ator: Ator, entrada: z.input<typeof triagemSchema>) {
   exigir(ator.perfil, "prontuario:escrever");
@@ -52,7 +54,7 @@ export async function registrarTriagem(db: Db, ator: Ator, entrada: z.input<type
     const [t] = await tx.insert(triagem).values({
       cidadaoId: d.cidadaoId, atendimentoId: d.atendimentoId, profissionalId: ator.usuarioId, estabelecimentoId: ator.estabelecimentoId, medidaEm: new Date(),
       pesoKg: s(d.pesoKg), alturaCm: s(d.alturaCm), temperaturaC: s(d.temperaturaC), paSistolica: d.paSistolica ?? null, paDiastolica: d.paDiastolica ?? null,
-      frequenciaCardiaca: d.frequenciaCardiaca ?? null, frequenciaRespiratoria: d.frequenciaRespiratoria ?? null, saturacaoO2: d.saturacaoO2 ?? null, glicemia: d.glicemia ?? null,
+      frequenciaCardiaca: d.frequenciaCardiaca ?? null, frequenciaRespiratoria: d.frequenciaRespiratoria ?? null, saturacaoO2: d.saturacaoO2 ?? null, glicemia: d.glicemia ?? null, glicemiaTipo: d.glicemia === undefined ? null : d.glicemiaTipo ?? null,
       perimetroCefalicoCm: s(d.perimetroCefalicoCm), cinturaCm: s(d.cinturaCm), quadrilCm: s(d.quadrilCm), reguaDor: d.reguaDor ?? null, risco: d.risco ?? null, observacao: d.observacao || null, protocoloCodigo: d.protocoloCodigo ?? null, sintomas: d.discriminadores.length ? [...new Set(d.discriminadores)].join(" # ") : null,
     }).returning();
     await tx.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "triagem", entidadeId: t.id, acao: "INCLUSAO", depois: { id: t.id, cidadaoId: d.cidadaoId } });

@@ -34,6 +34,7 @@ export function FormResultado({ id }: { id: string }) {
       <input name="resultado" required placeholder="Resultado" aria-label="Resultado" className="w-28 rounded-xl bg-black/[.06] px-2 py-1 text-[13px]" />
       <input name="unidade" placeholder="Unidade" aria-label="Unidade" className="w-20 rounded-xl bg-black/[.06] px-2 py-1 text-[13px]" />
       <input name="referencia" placeholder="Referência" aria-label="Valor de referência" className="w-24 rounded-xl bg-black/[.06] px-2 py-1 text-[13px]" />
+      <input name="metodo" placeholder="Método" aria-label="Método do exame" maxLength={100} className="w-28 rounded-xl bg-black/[.06] px-2 py-1 text-[13px]" />
       <button disabled={p} className={mini}>Lançar</button>
       {e.erro && <span role="alert" className="text-[12px] text-bad">{e.erro}</span>}
     </form>
@@ -56,7 +57,7 @@ export function FormResultadoModelo({ id, modelo }: { id: string; modelo: LinhaM
               <td className="px-1 text-muted">{l.unidade ?? ""}</td><td className="px-1 text-muted">{l.referencia ?? ""}</td>
             </tr>))}</tbody>
         </table>
-        <div className="flex items-center gap-2"><button disabled={p} className={mini}>Lançar</button>{e.erro && <span role="alert" className="text-[12px] text-bad">{e.erro}</span>}</div>
+        <div className="flex items-center gap-2"><input name="metodo" placeholder="Método" aria-label="Método do exame" maxLength={100} className="w-40 rounded-xl bg-black/[.06] px-2 py-1 text-[12px]" /><button disabled={p} className={mini}>Lançar</button>{e.erro && <span role="alert" className="text-[12px] text-bad">{e.erro}</span>}</div>
       </form>
     </details>
   );

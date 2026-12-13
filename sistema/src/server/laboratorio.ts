@@ -12,6 +12,7 @@ export const resultadoSchema = z.object({
   resultado: z.string().trim().min(1, "Informe o resultado").max(2000),
   unidade: z.string().trim().max(30).optional(),
   referencia: z.string().trim().max(100).optional(),
+  metodo: z.preprocess((v) => (typeof v === "string" && v.trim() === "" ? undefined : v), z.string().trim().max(100).optional()),
 });
 
 /** Só procedimentos do grupo 02.02 (diagnóstico laboratorial) da SIGTAP podem ser pedidos. */
@@ -184,6 +185,7 @@ export async function modelosParaPaciente(db: Db, procedimentos: string[], pacie
 export const linhasResultadoSchema = z.object({
   linhas: z.array(z.object({ ordem: z.coerce.number().int().min(0).max(999), valor: z.string().trim().max(200) })).min(1).max(200),
   observacao: z.string().trim().max(500).optional(),
+  metodo: z.preprocess((v) => (typeof v === "string" && v.trim() === "" ? undefined : v), z.string().trim().max(100).optional()),
 });
 
 /**
@@ -213,7 +215,7 @@ export async function lancarResultadoEstruturado(db: Db, ator: Ator, id: string,
       alterado: valor ? foraDaFaixa(valor, m.minimo, m.maximo) : null } satisfies Omit<typeof exameLabLinha.$inferInsert, "exameId">;
   }).filter((l) => l.valor !== null || modelo.find((m) => m.ordem === l.ordem)!.negrito || !modelo.find((m) => m.ordem === l.ordem)!.digitavel);
   const resumo = linhas.filter((l) => l.valor).map((l) => `${l.campo}: ${l.valor}${l.unidade ? ` ${l.unidade}` : ""}${l.alterado ? " (alterado)" : ""}`).join("; ").slice(0, 2000);
-  return liberar(db, ator, id, { resultado: resumo || "ver linhas", unidade: undefined, referencia: undefined }, linhas as (typeof exameLabLinha.$inferInsert)[]);
+  return liberar(db, ator, id, { resultado: resumo || "ver linhas", unidade: undefined, referencia: undefined, metodo: d.metodo }, linhas as (typeof exameLabLinha.$inferInsert)[]);
 }
 
 /** Linhas do resultado estruturado de um exame com resultado liberado, na ordem do laudo. */

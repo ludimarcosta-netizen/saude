@@ -458,6 +458,7 @@ export const exameLab = pgTable(
     resultado: text("resultado"),
     unidade: text("unidade"),
     referencia: text("referencia"),
+    metodo: text("metodo"), // método do exame (SIGSS lbrs_metodo: ex. AUTOMATIZADO, ENZIMATICO-TRINDER); impresso no laudo
     resultadoPorId: uuid("resultado_por_id").references(() => usuario.id),
     resultadoEm: timestamp("resultado_em", { withTimezone: true }),
     ...auditoria,

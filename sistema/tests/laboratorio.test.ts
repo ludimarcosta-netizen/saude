@@ -33,8 +33,10 @@ describe("laboratório: pedido, coleta e resultado (PostgreSQL real, SIGTAP real
     await expect(m.l.lancarResultado(m.db, ator, id, { resultado: "100" })).rejects.toThrow(/sem coleta/);
     await m.l.registrarColeta(m.db, ator, id);
     await expect(m.l.registrarColeta(m.db, ator, id)).rejects.toThrow(/já coletado/);
-    const r = await m.l.lancarResultado(m.db, ator, id, { resultado: "100", unidade: "mL/min", referencia: "90-120" });
+    const r = await m.l.lancarResultado(m.db, ator, id, { resultado: "100", unidade: "mL/min", referencia: "90-120", metodo: " AUTOMATIZADO " });
     expect(r.status).toBe("RESULTADO");
+    expect(r.metodo).toBe("AUTOMATIZADO"); // sem espaços
+    expect((await m.l.laudoParaImpressao(m.db, ator, id)).e.metodo).toBe("AUTOMATIZADO");
     await expect(m.l.lancarResultado(m.db, ator, id, { resultado: "999" })).rejects.toThrow(/já lançado|sem coleta/);
     expect((await m.l.listarExames(m.db, ator, { pendentes: true })).some((x) => x.e.id === id)).toBe(false);
   });
@@ -94,7 +96,8 @@ describe("laboratório: pedido, coleta e resultado (PostgreSQL real, SIGTAP real
       await expect(m.l.lancarResultadoEstruturado(m.db, ator, e.id, { linhas: [{ ordem: 902, valor: "" }] })).rejects.toThrow(/ao menos um parâmetro/);
       await expect(m.l.lancarResultadoEstruturado(m.db, ator, e.id, { linhas: [{ ordem: 902, valor: "1" }, { ordem: 902, valor: "2" }] })).rejects.toThrow(/repetido/);
       await expect(m.l.lancarResultadoEstruturado(m.db, { ...ator, perfil: "RECEPCAO" }, e.id, { linhas: [{ ordem: 902, valor: "1" }] })).rejects.toThrow(/negado/);
-      await m.l.lancarResultadoEstruturado(m.db, ator, e.id, { linhas: [{ ordem: 902, valor: "12,8" }, { ordem: 903, valor: "negativa" }] });
+      await m.l.lancarResultadoEstruturado(m.db, ator, e.id, { linhas: [{ ordem: 902, valor: "12,8" }, { ordem: 903, valor: "negativa" }], metodo: "LABTEST" });
+      expect((await m.l.laudoParaImpressao(m.db, ator, e.id)).e.metodo).toBe("LABTEST");
       const l = await m.l.linhasDoExame(m.db, ator, e.id);
       expect(l.map((x) => [x.ordem, x.campo, x.valor, x.unidade, x.referencia, x.alterado])).toEqual([
         [901, "SÉRIE VERMELHA", null, null, null, null],

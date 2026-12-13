@@ -30,7 +30,7 @@ export async function coletar(_: Estado, fd: FormData): Promise<Estado> {
 }
 export async function resultado(_: Estado, fd: FormData): Promise<Estado> {
   const s = await exigirSessao();
-  try { await lancarResultado(db, comoAtor(s), txt(fd, "id"), { resultado: txt(fd, "resultado"), unidade: opc(fd, "unidade"), referencia: opc(fd, "referencia") }); revalidatePath("/laboratorio"); return { ok: "Resultado lançado." }; }
+  try { await lancarResultado(db, comoAtor(s), txt(fd, "id"), { resultado: txt(fd, "resultado"), unidade: opc(fd, "unidade"), referencia: opc(fd, "referencia"), metodo: opc(fd, "metodo") }); revalidatePath("/laboratorio"); return { ok: "Resultado lançado." }; }
   catch (e) { return { erro: msg(e) }; }
 }
 export async function cancelar(_: Estado, fd: FormData): Promise<Estado> {
@@ -49,7 +49,7 @@ export async function resultadoEstruturado(_: Estado, fd: FormData): Promise<Est
   const s = await exigirSessao();
   try {
     const linhas = [...fd.entries()].filter(([k]) => /^v_\d+$/.test(k)).map(([k, v]) => ({ ordem: Number(k.slice(2)), valor: String(v) }));
-    await lancarResultadoEstruturado(db, comoAtor(s), String(fd.get("id") ?? ""), { linhas });
+    await lancarResultadoEstruturado(db, comoAtor(s), String(fd.get("id") ?? ""), { linhas, metodo: String(fd.get("metodo") ?? "") });
     revalidatePath("/laboratorio");
     return { ok: "Resultado lançado." };
   } catch (e) { return { erro: msg(e) }; }

@@ -7,11 +7,12 @@
 import { createReadStream } from "node:fs";
 import { createInterface } from "node:readline";
 import { randomUUID } from "node:crypto";
+import { sql } from "drizzle-orm";
 import { db, pool } from "../src/db/client";
 import { cidadao, estabelecimento, exameLab, exameLabLinha, sigtapProcedimento, usuario } from "../src/db/schema";
 
 type Li = { ordem: number; campo: string; identacao: number; negrito: boolean; valor: string | null; unidade: string | null; ref: string | null };
-type L = { id: string; cad: string | null; data: string; hora: string | null; cnes: string | null; cpf: string | null; cns: string | null; cnsProf: string | null; proc: string; real: string | null; rhora: string | null; obs: string | null; linhas: Li[] };
+type L = { id: string; metodo?: string | null; cad: string | null; data: string; hora: string | null; cnes: string | null; cpf: string | null; cns: string | null; cnsProf: string | null; proc: string; real: string | null; rhora: string | null; obs: string | null; linhas: Li[] };
 const instante = (d: string, h: string | null) => new Date(`${d}T${(h ?? "00:00:00").slice(0, 8)}-03:00`);
 const dia = (t: Date) => new Date(t.getTime() - 3 * 3600000).toISOString().slice(0, 10);
 /** Instante do pedido: o cadastro do exame (horário de Brasília, sem fuso no SIGSS); sem ele, a data prevista. */
@@ -32,7 +33,7 @@ async function main() {
 
   const r = { lidos: 0, novos: 0, linhasCompletadas: 0, jaCompletos: 0, repetidosNoArquivo: 0, ambiguos: 0, semPaciente: 0, semSolicitante: 0, semUnidade: 0, procedimentoForaDaSigtap: 0, linhas: 0 };
   let exames: (typeof exameLab.$inferInsert)[] = [], linhas: (typeof exameLabLinha.$inferInsert)[] = [];
-  const vistos = new Set<string>();
+  const vistos = new Set<string>(), metodos: { id: string; m: string }[] = []; // métodos dos exames já existentes (só preenche o que está vazio)
   const descarregar = async () => {
     if (aplicar) {
       for (let i = 0; i < exames.length; i += 1000) await db.insert(exameLab).values(exames.slice(i, i + 1000));
@@ -58,6 +59,7 @@ async function main() {
     const exId = ex?.[0];
     const novasLinhas = (id: string) => linhasOk.map((x, i) => ({ exameId: id, ordem: i + 1, campo: x.campo.trim().slice(0, 200), identacao: Math.max(0, x.identacao | 0), negrito: !!x.negrito, valor: x.valor?.slice(0, 2000) ?? null, unidade: x.unidade?.slice(0, 60) ?? null, referencia: x.ref?.slice(0, 500) ?? null, alterado: null }));
     if (exId) {
+      if (l.metodo) metodos.push({ id: exId, m: l.metodo.slice(0, 100) });
       if (comLinhas.has(exId) || !linhasOk.length) { r.jaCompletos++; continue; }
       r.linhasCompletadas++; r.linhas += linhasOk.length;
       linhas.push(...novasLinhas(exId));
@@ -69,13 +71,14 @@ async function main() {
       const id = randomUUID(), temResultado = !!l.real && linhasOk.some((x) => x.valor), quando = l.real ? instante(l.real, l.rhora) : null;
       const texto = [linhasOk.filter((x) => x.valor).map((x) => `${x.campo.trim()}: ${x.valor}${x.unidade ? ` ${x.unidade}` : ""}`).join("\n"), l.obs?.trim()].filter(Boolean).join("\n").trim();
       exames.push({ id, cidadaoId: cid, estabelecimentoId: eid, solicitanteId: pid, procedimento: l.proc, nomeExame: nome, criadoEm, atualizadoEm: criadoEm,
-        ...(temResultado ? { status: "RESULTADO", coletadoEm: quando, resultado: texto.slice(0, 5000), resultadoEm: quando } : {}) });
+        ...(l.metodo ? { metodo: l.metodo.slice(0, 100) } : {}), ...(temResultado ? { status: "RESULTADO", coletadoEm: quando, resultado: texto.slice(0, 5000), resultadoEm: quando } : {}) });
       r.novos++; r.linhas += linhasOk.length;
       linhas.push(...novasLinhas(id));
     }
     if (exames.length >= 2000 || linhas.length >= 10000) await descarregar();
   }
   await descarregar();
-  console.log(JSON.stringify({ aplicar, ...r }));
+  if (aplicar) for (let i = 0; i < metodos.length; i += 5000) { const c = metodos.slice(i, i + 5000); await db.execute(sql`update exame_lab set metodo = v.m from jsonb_to_recordset(${JSON.stringify(c)}::jsonb) as v(id uuid, m text) where exame_lab.id = v.id and exame_lab.metodo is null`); }
+  console.log(JSON.stringify({ aplicar, ...r, metodosDeExamesExistentes: metodos.length }));
 }
 main().finally(() => pool.end());

@@ -12,7 +12,7 @@ filtro_real = "and r.lbrs_idp is not null" if so_real else ""
 sql = f"""set client_encoding=utf8; set default_transaction_read_only=on;
 copy (select json_build_object('id',i.itex_idp||'-'||i.itex_ids,'data',i.itex_data_prevista,'hora',i.itex_hora_prevista::text,'cad',e.exam_ts_cad::text,'cnes',un.unsa_codigo_cnes,
  'cpf',nullif(f.entf_cpf,''),'cns',nullif(ii.isen_num_cad_sus::text,''),'cnsProf',nullif(ps.prsa_cns::text,''),'proc',pc.prci_codigo,
- 'real',r.lbrs_data_realizado,'rhora',r.lbrs_hora_realizado::text,'obs',nullif(r.lbrs_obs,''),
+ 'metodo',nullif(trim(r.lbrs_metodo),''),'real',r.lbrs_data_realizado,'rhora',r.lbrs_hora_realizado::text,'obs',nullif(r.lbrs_obs,''),
  'linhas',(select coalesce(json_agg(json_build_object('ordem',l.lblr_ordem,'campo',l.lblr_campo,'identacao',coalesce(l.lblr_identacao,0),'negrito',coalesce(l.lblr_chk_is_negrito,'f')='t',
    'valor',nullif(trim(l.lblr_valor_padrao),''),'unidade',nullif(trim(l.lblr_unidade_medida),''),'ref',nullif(trim(l.lblr_texto_valor_referencia),'')) order by l.lblr_ordem),'[]'::json)
    from tb_lab_exames_realizados_linha l where l.lbrs_idp=r.lbrs_idp and l.lbrs_ids=r.lbrs_ids and l.lblr_is_excluido='f'))

@@ -925,3 +925,8 @@ Das 413 telas ativas do menu antigo, 326 não têm o nome da tela no código nov
 ### Internação: número do prontuário (conferência de `tb_hosp_internacao`)
 - Das 64 colunas da internação, a única preenchida em todas e sem equivalente era `pront_hospitalar` (1.535 de 1.537 iguais ao número do prontuário da unidade, já portado na migration 0080). **Feito:** a lista de internados mostra o número ao lado do nome, e o **prontuário do laudo da AIH** (campo `NU_PRONTUARIO` do arquivo SISAIH01) passa a ser opcional no formulário: em branco, o servidor usa o número do prontuário do paciente na unidade e recusa se não houver nenhum.
 - Já cobertos: data e hora, caráter, especialidade do leito, motivo de saída, CID principal (99%), secundário (4,9%) e causas associadas (1,2%), médico responsável (93%).
+
+### Laboratório: método do exame (migration 0086)
+- **Lacuna achada em `tb_lab_exames_realizados`:** o **método** do exame (`lbrs_metodo`: 57 métodos, como AUTOMATIZADO, ENZIMATICO-TRINDER, SEDIMENTOSCOPIA; preenchido em 100% dos 122.277 exames realizados do último ano) sai no laudo do SIGSS e o sistema novo não guardava. **Feito:** `exame_lab.metodo`, campo "Método" nos dois formulários de resultado (texto livre e por parâmetro) e "Método: …" no laudo impresso. O importador de exames de laboratório passou a carregar o método (nos exames criados e nos já existentes sem método).
+- **Já cobertos:** data e hora da realização, confirmação do resultado, observação (6,6%) e o campo "normal/alterado" manual (o SIGSS nunca o usou).
+- **Não coberto:** lista fechada de métodos por exame (o SIGSS tem 57 valores livres no histórico, sem catálogo); o campo aceita texto.

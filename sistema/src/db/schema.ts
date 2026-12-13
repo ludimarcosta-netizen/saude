@@ -151,12 +151,15 @@ export const agendamento = pgTable(
     encaixe: boolean("encaixe").notNull().default(false), // SIGSS agco_is_excedeu_vaga: além da vaga do horário
     observacao: text("observacao"),
     motivoCancelamento: text("motivo_cancelamento"),
+    numero: bigint("numero", { mode: "number" }).generatedAlwaysAsIdentity(), // SIGSS agco_numero: "número da consulta", sequencial único
+    ficha: integer("ficha"), // SIGSS agco_num_ficha: ordem do agendamento na agenda do profissional no dia (1, 2, 3...); nulo nos agendamentos anteriores
     ...auditoria,
   },
   // um horário só pode ter UM agendamento regular ativo (garantido no banco); o encaixe é a exceção explícita
   (t) => [
     uniqueIndex("agendamento_horario_ativo").on(t.horarioId).where(sql`${t.status} in ('AGENDADO','CHEGOU','CONSULTADO','FALTOU') and not ${t.encaixe}`),
     index("agendamento_cidadao").on(t.cidadaoId),
+    uniqueIndex("agendamento_numero").on(t.numero),
   ],
 );
 

@@ -43,6 +43,22 @@ describe("agenda (PostgreSQL real)", () => {
     const h = (await m.ag.listarDia(m.db, ator, dia)).filter((x) => x.h.profissionalId === profId).map((x) => [x.h.inicio.toISOString().slice(11, 16), x.h.especializada]);
     expect(h).toEqual([["11:00", true], ["11:20", true], ["12:00", false]]);
   });
+  it("ficha e número da consulta: ficha é a ordem na agenda do profissional no dia (cancelado não conta); número é único e crescente; busca o dia pelo número", async () => {
+    const dia = new Date(Date.parse(`${longe}T12:00:00Z`) + 86400000 * 5).toISOString().slice(0, 10);
+    await m.ag.gerarHorarios(m.db, ator, { profissionalId: profId, dia, horaInicio: "08:00", horaFim: "09:00", duracaoMin: 20 });
+    const hs = (await m.ag.listarDia(m.db, ator, dia)).filter((x) => x.h.profissionalId === profId).map((x) => x.h.id);
+    const a1 = await m.ag.agendar(m.db, ator, { horarioId: hs[0], cidadaoId: c1 });
+    const a2 = await m.ag.agendar(m.db, ator, { horarioId: hs[1], cidadaoId: c2 });
+    expect([a1.ficha, a2.ficha]).toEqual([1, 2]);
+    expect(a2.numero).toBeGreaterThan(a1.numero);
+    await m.ag.cancelarAgendamento(m.db, ator, a1.id, "teste");
+    const a3 = await m.ag.agendar(m.db, ator, { horarioId: hs[2], cidadaoId: c1 });
+    expect(a3.ficha).toBe(2); // o cancelado não conta: sobram 1 ativo + este
+    expect(await m.ag.diaDoAgendamentoPorNumero(m.db, ator, a3.numero)).toBe(dia);
+    expect(await m.ag.diaDoAgendamentoPorNumero(m.db, ator, 999999999999)).toBeNull();
+    await expect(m.ag.diaDoAgendamentoPorNumero(m.db, { ...ator, perfil: "FARMACEUTICO" as const }, a3.numero)).rejects.toThrow(/negado/);
+    await m.ag.cancelarAgendamento(m.db, ator, a2.id, "limpeza"); await m.ag.cancelarAgendamento(m.db, ator, a3.id, "limpeza");
+  });
   it("agenda, impede duplo agendamento e libera após cancelar", async () => {
     const dia = (await m.ag.listarDia(m.db, ator, longe)).filter((x) => x.h.profissionalId === profId);
     const h = dia[0].h.id;

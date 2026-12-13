@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useState } from "react";
 
-export type LinhaAgenda = { id: string; cidadaoId: string; hora: string; nome: string; profissional: string; status: string; risco: string | null; preparado: boolean; urgencia: boolean; especializada: boolean; demandaImediata: boolean; encaixe: boolean; observacao: string | null; nascimento: string; sexo: string };
+export type LinhaAgenda = { id: string; cidadaoId: string; hora: string; nome: string; profissional: string; status: string; risco: string | null; preparado: boolean; urgencia: boolean; especializada: boolean; ficha: number | null; numero: number; demandaImediata: boolean; encaixe: boolean; observacao: string | null; nascimento: string; sexo: string };
 const COR: Record<string, string> = { EMERGENCIA: "#d00000", MUITO_URGENTE: "#f59e0b", URGENTE: "#e5c100", POUCO_URGENTE: "#2f9e44", NORMAL: "#3b6fd4" };
 const RISCOS = [["EMERGENCIA", "Emergência"], ["MUITO_URGENTE", "Muito urgente"], ["URGENTE", "Urgente"], ["POUCO_URGENTE", "Pouco urgente"], ["NORMAL", "Normal"]] as const;
 const btn = "flex w-full items-center gap-2 border border-[#9fb6cc] bg-gradient-to-b from-white to-[#dde8f3] px-2 py-1.5 text-left text-[12px] hover:from-[#eef5fb] disabled:opacity-40";
@@ -18,12 +18,13 @@ export function GradeAgenda({ linhas, podeEscrever, situacao }: { linhas: LinhaA
     <div className="flex gap-2">
       <div className="min-w-0 flex-1 border border-[#9fb6cc] bg-white">
         <table className="w-full border-collapse text-[12px]">
-          <thead><tr className="bg-gradient-to-b from-[#f4f8fc] to-[#d5e2ef] text-left"><th className="w-6 border border-[#b9cadb] px-1" /><th className="border border-[#b9cadb] px-1">Risco</th><th className="border border-[#b9cadb] px-1">Hora</th><th className="border border-[#b9cadb] px-1">Nome do Usuário do Serviço</th><th className="border border-[#b9cadb] px-1">Profissional</th><th className="border border-[#b9cadb] px-1 text-center">Preparado</th><th className="border border-[#b9cadb] px-1 text-center">Consultado</th><th className="border border-[#b9cadb] px-1">Situação</th></tr></thead>
+          <thead><tr className="bg-gradient-to-b from-[#f4f8fc] to-[#d5e2ef] text-left"><th className="w-6 border border-[#b9cadb] px-1" /><th className="border border-[#b9cadb] px-1" title="Ordem do agendamento na agenda do profissional no dia">Ficha</th><th className="border border-[#b9cadb] px-1">Risco</th><th className="border border-[#b9cadb] px-1">Hora</th><th className="border border-[#b9cadb] px-1">Nome do Usuário do Serviço</th><th className="border border-[#b9cadb] px-1">Profissional</th><th className="border border-[#b9cadb] px-1 text-center">Preparado</th><th className="border border-[#b9cadb] px-1 text-center">Consultado</th><th className="border border-[#b9cadb] px-1">Situação</th></tr></thead>
           <tbody>
-            {linhas.length === 0 && <tr><td colSpan={8} className="px-3 py-10 text-center text-muted">Nenhum registro</td></tr>}
+            {linhas.length === 0 && <tr><td colSpan={9} className="px-3 py-10 text-center text-muted">Nenhum registro</td></tr>}
             {linhas.map((l) => (
               <tr key={l.id} onClick={() => alterna(l.id)} className={`cursor-pointer border-b border-[#dfe8f1] ${marcados.includes(l.id) ? "bg-[#cfe3f7]" : "hover:bg-[#f2f7fc]"}`}>
                 <td className="px-1 text-center"><input type="checkbox" checked={marcados.includes(l.id)} onChange={() => alterna(l.id)} onClick={(e) => e.stopPropagation()} aria-label={`Selecionar ${l.nome}`} /></td>
+                <td className="px-1 text-center tabular-nums" title={l.numero ? `Consulta nº ${l.numero}` : undefined}>{l.ficha ?? ""}</td>
                 <td className="px-1">{l.risco ? <span title={l.risco} className="inline-block h-3 w-3 rounded-full" style={{ background: COR[l.risco] }} /> : null}</td>
                 <td className="px-1 tabular-nums">{l.hora}</td>
                 <td className="px-1 font-medium">{l.nome}{l.urgencia && <b title="Urgência" className="ml-1 rounded bg-[#d00000] px-1 text-[10px] text-white">U</b>}{l.especializada && <b title="Atendimento especializado" className="ml-1 rounded bg-[#008000] px-1 text-[10px] text-white">E</b>}{l.demandaImediata && <b title="Demanda imediata" className="ml-1 rounded bg-[#f59e0b] px-1 text-[10px] text-white">DI</b>}{l.encaixe && <b title="Encaixe (além da vaga)" className="ml-1 rounded bg-[#3b6fd4] px-1 text-[10px] text-white">E</b>}{l.observacao && <span title={l.observacao} className="ml-1 text-muted">✎</span>}</td>

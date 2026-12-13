@@ -1,4 +1,4 @@
-import { and, asc, eq, gte, inArray, isNull, lt, lte, sql } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNull, lt, lte, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
 import { agendaHorario, agendamento, auditLog, cidadao, estabelecimento, triagem, usuario } from "@/db/schema";
@@ -75,7 +75,11 @@ export async function agendar(db: Db, ator: Ator, entrada: z.input<typeof agenda
     if (repetido) throw new Error("Paciente já agendado neste horário");
     let novo;
     try {
-      [novo] = await tx.insert(agendamento).values({ horarioId, cidadaoId, urgencia, demandaImediata, encaixe, observacao: observacao ?? null }).returning();
+      // ficha (SIGSS agco_num_ficha): ordem do agendamento na agenda do profissional no dia, sem contar os cancelados
+      const inicioDia = new Date(`${new Date(h.inicio.getTime() - 3 * 3600000).toISOString().slice(0, 10)}T00:00:00-03:00`);
+      const [{ n }] = await tx.select({ n: sql<number>`count(*)::int` }).from(agendamento).innerJoin(agendaHorario, eq(agendaHorario.id, agendamento.horarioId))
+        .where(and(eq(agendaHorario.profissionalId, h.profissionalId), gte(agendaHorario.inicio, inicioDia), lt(agendaHorario.inicio, new Date(inicioDia.getTime() + 86400000)), ne(agendamento.status, "CANCELADO")));
+      [novo] = await tx.insert(agendamento).values({ horarioId, cidadaoId, urgencia, demandaImediata, encaixe, observacao: observacao ?? null, ficha: n + 1 }).returning();
     } catch {
       throw new Error("Horário já ocupado");
     }
@@ -215,4 +219,12 @@ export async function vagasIntegradas(db: Db, ator: Ator, entrada: z.input<typeo
     .having(f.somenteComVagas ? sql`count(*) filter (where not ${ocupado} and ${agendaHorario.inicio} > ${agora}) > 0` : undefined)
     .orderBy(asc(dia), asc(estabelecimento.nome), asc(usuario.nome)).limit(1000);
   return linhas;
+}
+
+/** Dia (AAAA-MM-DD, Brasília) do agendamento com o "número da consulta" (SIGSS: busca por Número da Consulta), só na unidade do usuário; nulo se não existir. */
+export async function diaDoAgendamentoPorNumero(db: Db, ator: Ator, numero: number): Promise<string | null> {
+  exigir(ator.perfil, "agenda:ler");
+  const [r] = await db.select({ inicio: agendaHorario.inicio }).from(agendamento).innerJoin(agendaHorario, eq(agendaHorario.id, agendamento.horarioId))
+    .where(and(eq(agendamento.numero, numero), eq(agendaHorario.estabelecimentoId, ator.estabelecimentoId), isNull(agendamento.excluidoEm)));
+  return r ? new Date(r.inicio.getTime() - 3 * 3600000).toISOString().slice(0, 10) : null;
 }

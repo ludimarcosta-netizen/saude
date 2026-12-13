@@ -21,7 +21,7 @@ const menu: Grupo[] = [
     { titulo: "Pré-Natal", itens: [{ href: "/prenatal", rotulo: "Pré-Natal" }] },
     { titulo: "ACS", itens: [{ href: "/acs", rotulo: "Registro de Atividades" }, { href: "/atividades-coletivas", rotulo: "Procedimentos Coletivos" }] },
     { titulo: "Regulação", itens: [{ href: "/regulacao", rotulo: "Controle de Solicitações" }, { href: "/transporte", rotulo: "Veículos e viagens" }] },
-    { titulo: "Vigilância em Saúde", itens: [{ href: "/vigilancia", rotulo: "Vigilância" }] },
+    { titulo: "Vigilância em Saúde", itens: [{ href: "/vigilancia", rotulo: "Vigilância" }, { href: "/vigilancia/sanitaria", rotulo: "Vigilância Sanitária" }] },
     { titulo: "Faturamento", itens: [{ href: "/faturamento", rotulo: "Faturamento" }] },
   ] },
   { rotulo: "Cadastros", secoes: [{ itens: [{ href: "/pacientes", rotulo: "Pacientes" }, { href: "/territorio", rotulo: "Imóveis e Domicílios" }, { href: "/convenios", rotulo: "Convênios" }, { href: "/usuarios", rotulo: "Profissionais", so: "usuario:gerir" }, { href: "/pacientes/unificar", rotulo: "Unificação de código", so: "cidadao:excluir" }] }] },

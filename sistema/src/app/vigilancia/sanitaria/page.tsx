@@ -1,0 +1,71 @@
+import { and, asc, eq, inArray, like } from "drizzle-orm";
+import { Card, Shell } from "@/components/Shell";
+import { db } from "@/db/client";
+import { acesso, sigtapProcedimento, usuario } from "@/db/schema";
+import { comoAtor, exigirSessao } from "@/server/auth";
+import { exigir, pode } from "@/server/rbac";
+import { hoje as hojeBr } from "@/server/vigilancia";
+import { buscarEstabelecimentosVisa, listarVisitas } from "@/server/vigilancia-sanitaria";
+import { cancelar } from "./actions";
+import { FormConcluir, FormEstabelecimento, FormVisita } from "./Formularios";
+
+export const dynamic = "force-dynamic";
+const br = (d: string) => d.split("-").reverse().join("/");
+const ISO = /^\d{4}-\d{2}-\d{2}$/;
+const SIT: Record<string, string> = { AGENDADA: "Agendada", REALIZADA: "Realizada", CANCELADA: "Cancelada" };
+
+/** Vigilância sanitária (SIGSS: contribuintes e visitas de agentes): estabelecimentos fiscalizados, visitas com procedimentos 01.02 e produção. */
+export default async function Sanitaria({ searchParams }: { searchParams: Promise<{ de?: string; ate?: string; situacao?: string; q?: string }> }) {
+  const s = await exigirSessao();
+  exigir(s.perfil, "vigilancia:ler");
+  const q = await searchParams;
+  const hoje = hojeBr();
+  const de = ISO.test(q.de ?? "") ? q.de! : hoje.slice(0, 8) + "01", ate = ISO.test(q.ate ?? "") ? q.ate! : hoje;
+  const escreve = pode(s.perfil, "vigilancia:notificar");
+  const ator = comoAtor(s);
+  const [visitas, estabs, agentes, procs] = await Promise.all([
+    listarVisitas(db, ator, { de, ate, situacao: q.situacao }),
+    buscarEstabelecimentosVisa(db, ator, q.q ?? ""),
+    escreve ? db.selectDistinct({ id: usuario.id, nome: usuario.nome }).from(usuario).innerJoin(acesso, eq(acesso.usuarioId, usuario.id)).where(and(eq(usuario.ativo, true), eq(acesso.estabelecimentoId, s.estabelecimentoId), inArray(acesso.perfil, ["MEDICO", "ENFERMEIRO", "ADMIN"]))).orderBy(asc(usuario.nome)) : [],
+    escreve ? db.select({ id: sigtapProcedimento.codigo, nome: sigtapProcedimento.nome }).from(sigtapProcedimento).where(like(sigtapProcedimento.codigo, "0102%")).orderBy(asc(sigtapProcedimento.codigo)).limit(120) : [],
+  ]);
+  const th = "border border-[#b9cadb] px-1";
+  return (
+    <Shell titulo="Vigilância Sanitária">
+      <div className="janela mb-4">
+        <div className="janela-titulo">Visitas dos agentes</div>
+        <form className="flex flex-wrap items-end gap-3 p-3 text-[12px]" aria-label="Filtros de visitas">
+          <label>De<input type="date" name="de" defaultValue={de} className="mt-0.5 block border border-[#8aa3bb] px-1 py-0.5" /></label>
+          <label>Até<input type="date" name="ate" defaultValue={ate} className="mt-0.5 block border border-[#8aa3bb] px-1 py-0.5" /></label>
+          <label>Situação<select name="situacao" defaultValue={q.situacao ?? ""} className="mt-0.5 block border border-[#8aa3bb] px-1 py-0.5"><option value="">Todas</option>{Object.entries(SIT).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+          <button className="border border-[#2f5b87] bg-gradient-to-b from-[#5a8fc2] to-[#3f74a8] px-4 py-1 text-white">Buscar</button>
+        </form>
+        <div className="px-3 pb-3">
+          <table className="w-full border-collapse text-[12px]">
+            <thead><tr className="bg-gradient-to-b from-[#f4f8fc] to-[#d5e2ef] text-left"><th className={th}>Data</th><th className={th}>Estabelecimento</th><th className={th}>Processo</th><th className={th}>Agentes</th><th className={th}>Procedimentos</th><th className={th}>Situação</th><th className={th} /></tr></thead>
+            <tbody>
+              {visitas.length === 0 && <tr><td colSpan={7} className="px-3 py-8 text-center text-muted">Nenhum registro</td></tr>}
+              {visitas.map(({ v, nome, fantasia, itens, nomesAgentes }) => (
+                <tr key={v.id} className="border-b border-[#dfe8f1] align-top">
+                  <td className="px-1 tabular-nums">{br(v.data)}{v.hora ? ` ${v.hora}` : ""}</td>
+                  <td className="px-1"><b>{nome}</b>{fantasia ? <><br /><span className="text-muted">{fantasia}</span></> : null}</td>
+                  <td className="px-1">{v.processo ?? ""}</td><td className="px-1">{nomesAgentes.join(", ")}</td>
+                  <td className="px-1">{itens.map((i) => i.procedimento).join(", ")}</td>
+                  <td className="px-1">{SIT[v.situacao] ?? v.situacao}</td>
+                  <td className="px-1">{escreve && v.situacao === "AGENDADA" && (<div className="space-y-1"><FormConcluir id={v.id} procedimentos={procs} /><form action={cancelar}><input type="hidden" name="id" value={v.id} /><button className="text-[12px] text-bad hover:underline">Cancelar</button></form></div>)}</td>
+                </tr>))}
+            </tbody>
+          </table>
+          <p className="mt-1 text-right text-[11px] text-muted">{visitas.length} registro(s)</p>
+        </div>
+      </div>
+      {escreve && <Card className="mb-4"><h2 className="mb-3 text-[17px] font-semibold">Registrar visita</h2><FormVisita estabelecimentos={estabs.map((e) => ({ id: e.id, nome: e.nomeFantasia ? `${e.nome} (${e.nomeFantasia})` : e.nome }))} agentes={agentes} procedimentos={procs} hoje={hoje} /></Card>}
+      <Card className="mb-4">
+        <h2 className="mb-3 text-[17px] font-semibold">Estabelecimentos ({estabs.length}{estabs.length === 100 ? "+" : ""})</h2>
+        <form className="mb-3 flex gap-2 text-[13px]" aria-label="Buscar estabelecimento"><input name="q" defaultValue={q.q ?? ""} placeholder="Nome, fantasia, CNPJ ou CPF" className="w-72 rounded-xl bg-black/[.06] px-3 py-1.5 outline-none" /><button className="rounded-full bg-black/[.06] px-4 py-1.5">Buscar</button></form>
+        <ul className="max-h-60 divide-y divide-hairline overflow-y-auto text-[13px]">{estabs.map((e) => <li key={e.id} className="py-1.5"><b>{e.nome}</b>{e.nomeFantasia ? ` · ${e.nomeFantasia}` : ""} <span className="text-muted">{e.tipoPessoa === "J" ? "PJ" : "PF"}{e.documento ? ` ${e.documento}` : ""}{e.alvara ? ` · alvará ${e.alvara}` : ""}</span></li>)}</ul>
+      </Card>
+      {escreve && <Card><h2 className="mb-3 text-[17px] font-semibold">Novo estabelecimento</h2><FormEstabelecimento /></Card>}
+    </Shell>
+  );
+}

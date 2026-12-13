@@ -496,6 +496,56 @@ export const exameLabLinha = pgTable("exame_lab_linha", {
   alterado: boolean("alterado"), // fora da faixa numérica de referência; nulo quando não dá para decidir
 }, (t) => [uniqueIndex("exame_lab_linha_ordem").on(t.exameId, t.ordem)]);
 
+/** Vigilância sanitária (SIGSS: tb_visa_contribuinte): estabelecimento ou pessoa fiscalizada pela VISA. */
+export const visaEstabelecimento = pgTable("visa_estabelecimento", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tipoPessoa: text("tipo_pessoa").notNull(), // F ou J
+  nome: text("nome").notNull(), // razão social ou nome da pessoa
+  documento: text("documento"), // CPF ou CNPJ, só dígitos
+  nomeFantasia: text("nome_fantasia"),
+  proprietario: text("proprietario"),
+  contador: text("contador"),
+  inscricaoMunicipal: text("inscricao_municipal"),
+  alvara: text("alvara"),
+  areaM2: numeric("area_m2", { precision: 10, scale: 2 }),
+  inicioAtividade: date("inicio_atividade"),
+  cnaes: text("cnaes").array().notNull().default(sql`'{}'::text[]`),
+  contato: text("contato"),
+  email: text("email"),
+  telefone1: text("telefone1"),
+  telefone2: text("telefone2"),
+  cep: text("cep"),
+  logradouro: text("logradouro"),
+  numero: text("numero"),
+  complemento: text("complemento"),
+  bairro: text("bairro"),
+  ativo: boolean("ativo").notNull().default(true),
+  observacao: text("observacao"),
+  ...auditoria,
+}, (t) => [uniqueIndex("visa_estabelecimento_documento").on(t.documento).where(sql`${t.documento} is not null and ${t.excluidoEm} is null`), index("visa_estabelecimento_nome").on(t.nome)]);
+
+/** Visita dos agentes de vigilância sanitária (SIGSS: tb_visa_visita_agente): agenda, realização com procedimentos SIGTAP (01.02) e agentes. */
+export const visaVisita = pgTable("visa_visita", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  estabelecimentoVisaId: uuid("estabelecimento_visa_id").notNull().references(() => visaEstabelecimento.id),
+  unidadeId: uuid("unidade_id").notNull().references(() => estabelecimento.id),
+  data: date("data").notNull(),
+  hora: text("hora"), // HH:MM
+  situacao: text("situacao").notNull(), // AGENDADA, REALIZADA, CANCELADA
+  processo: text("processo"),
+  observacao: text("observacao"),
+  agentes: uuid("agentes").array().notNull().default(sql`'{}'::uuid[]`),
+  ...auditoria,
+}, (t) => [index("visa_visita_unidade_data").on(t.unidadeId, t.data)]);
+
+export const visaVisitaItem = pgTable("visa_visita_item", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  visitaId: uuid("visita_id").notNull().references(() => visaVisita.id),
+  procedimento: text("procedimento").notNull(), // SIGTAP (10 dígitos)
+  executorId: uuid("executor_id").notNull().references(() => usuario.id),
+  observacao: text("observacao"),
+}, (t) => [index("visa_visita_item_visita").on(t.visitaId)]);
+
 export const senha = pgTable(
   "senha",
   {

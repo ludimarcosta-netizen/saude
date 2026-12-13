@@ -2,7 +2,7 @@ import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { notFound } from "next/navigation";
 import { Acao, Card, Shell } from "@/components/Shell";
 import { db } from "@/db/client";
-import { cidadao, envioIntegracao, vacinacao } from "@/db/schema";
+import { cidadao, envioIntegracao, etnia, vacinacao } from "@/db/schema";
 import { exigirSessao } from "@/server/auth";
 import { exigir, pode } from "@/server/rbac";
 import { excluir } from "../actions";
@@ -59,6 +59,7 @@ export default async function Paciente({ params }: { params: Promise<{ id: strin
   const acomps = pode(s.perfil, "prontuario:ler") ? await acompanhamentosDoCidadao(db, comoAtor(s), id) : null;
   const atestados = pode(s.perfil, "prontuario:ler") ? await atestadosDoCidadao(db, comoAtor(s), id) : null;
   const atend = pode(s.perfil, "prontuario:ler") ? await historico(db, comoAtor(s), id) : null;
+  const etnias = pode(s.perfil, "cidadao:escrever") ? await db.select({ codigo: etnia.codigo, nome: etnia.nome }).from(etnia).orderBy(etnia.nome) : []; // catálogo (405) para quem edita o cadastro
   const avisos = p.ativo && pode(s.perfil, "prontuario:ler") ? await avisosDoPaciente(db, comoAtor(s), id) : [];
   return (
     <Shell titulo={p.nome}>
@@ -83,7 +84,7 @@ export default async function Paciente({ params }: { params: Promise<{ id: strin
         )}
         {familiaP && pode(s.perfil, "cidadao:escrever") && familiaP.dom.estabelecimentoId !== s.estabelecimentoId && <p className="mt-4 text-[13px] text-muted">O domicílio desta família é acompanhado por outra unidade; só ela edita microárea, imóvel e moradia.</p>}
         {pode(s.perfil, "cidadao:escrever") && (
-          <details className="mt-4"><summary className="cursor-pointer text-[15px] text-accent">Editar contato e endereço</summary><div className="mt-3"><FormContato id={p.id} c={p} /></div></details>)}
+          <details className="mt-4"><summary className="cursor-pointer text-[15px] text-accent">Editar contato e endereço</summary><div className="mt-3"><FormContato id={p.id} c={p} etnias={etnias} /></div></details>)}
         {pode(s.perfil, "cidadao:excluir") && (
           <form action={excluir} className="mt-4"><input type="hidden" name="id" value={p.id} />
             <button className="text-[14px] text-bad hover:underline">Inativar cadastro (exclusão lógica)</button></form>)}

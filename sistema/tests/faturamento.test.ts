@@ -83,6 +83,27 @@ describe("faturamento BPA a partir do livro-razão da produção (PostgreSQL rea
     expect(minha.slice(94, 96)).toBe("01"); // caráter eletivo
     expect(Number(r.arquivo!.split("\r\n")[0].slice(13, 19))).toBe(linhasDe(r.arquivo, "03").length); // cabeçalho = linhas reais
   });
+  it("etnia indígena: cadastro valida contra raça/cor e catálogo; BPA-I recusa indígena sem etnia e leva o código quando há", async () => {
+    await m.db.insert(m.schema.etnia).values({ codigo: "9" + suf.slice(0, 3), nome: `Etnia Teste ${suf}` }).onConflictDoNothing();
+    const cod = "9" + suf.slice(0, 3);
+    const novoInd = (nome: string, extra: object) => m.cid.criarCidadao(m.db, ator, { nome: `${nome} ${suf}`, nascimento: "1992-04-15", sexo: "F", ...extra } as never);
+    await expect(novoInd("Etnia Branca", { cns: cns("89810" + "11" + suf), racaCor: 1, etnia: cod })).rejects.toThrow(/somente|só pode/i);
+    await expect(novoInd("Etnia Inexistente", { cns: cns("89810" + "12" + suf), racaCor: 5, etnia: "ZZZZ" })).rejects.toThrow(/não encontrada no catálogo/);
+    await expect(novoInd("Etnia Curta", { cns: cns("89810" + "13" + suf), racaCor: 5, etnia: "12" })).rejects.toThrow(/4 caracteres/);
+    const semEtnia = await novoInd("Indigena SemEtnia", { cns: cns("89810" + "14" + suf), racaCor: 5 });
+    const comEtnia = await novoInd("Indigena ComEtnia", { cns: cns("89810" + "15" + suf), racaCor: 5, etnia: cod.toLowerCase() });
+    expect(comEtnia.etnia).toBe(cod);
+    const a = await atender(semEtnia.id, FISIO, fisio), b = await atender(comEtnia.id, FISIO, fisio);
+    const r = await m.f.gerarBpaCompetencia(m.db, ator, hojeBr, cab);
+    expect(r.problemas.find((x) => x.referencia === chaveDe(a, FISIO))?.motivo).toMatch(/indígena sem etnia/);
+    expect(r.problemas.find((x) => x.referencia === chaveDe(b, FISIO))).toBeUndefined();
+    expect(linhasDe(r.arquivo, "03").some((l) => l.includes(`INDIGENA COMETNIA ${suf}`) && l.includes(cod))).toBe(true);
+    // trocar a raça/cor para não indígena limpa a etnia; voltar a indígena exige informar de novo
+    const mudou = await m.cid.atualizarContato(m.db, ator, comEtnia.id, { racaCor: 3 } as never);
+    expect(mudou.etnia).toBeNull();
+    await expect(m.cid.atualizarContato(m.db, ator, comEtnia.id, { racaCor: 3, etnia: cod } as never)).rejects.toThrow(/somente|só pode/i);
+    expect((await m.cid.atualizarContato(m.db, ator, comEtnia.id, { racaCor: 5, etnia: cod } as never)).etnia).toBe(cod);
+  });
   it("paciente sem CNS/CPF vira problema e nome com mais de 30 caracteres é truncado", async () => {
     const semDoc = await atender(ids.semDoc, FISIO, fisio);
     const longo = await m.cid.criarCidadao(m.db, ator, { nome: `NOME MUITO COMPRIDO ${suf} DA SILVA SAURO DOS SANTOS`, nascimento: "1992-04-15", sexo: "F", cns: cns("89808" + "88" + suf) } as never);

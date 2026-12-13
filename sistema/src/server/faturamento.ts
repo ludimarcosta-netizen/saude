@@ -59,12 +59,12 @@ async function avaliar(x: Contexto, p: Linha, c: Paciente | null): Promise<Avali
   if (!c) return { motivo: "sem paciente identificado (BPA-I exige o paciente)" };
   if (c.sexo !== "M" && c.sexo !== "F") return { motivo: "sexo do paciente deve ser M ou F no BPA-I" };
   if (!c.cns && !c.cpf) return { motivo: "paciente sem CNS nem CPF" };
-  if (c.racaCor === 5) return { motivo: "paciente indígena exige a etnia no BPA-I (ainda não capturada no cadastro)" };
+  if (c.racaCor === 5 && !c.etnia) return { motivo: "paciente indígena sem etnia cadastrada (obrigatória no BPA-I)" };
   return { i: {
     cnes: x.est.cnes, competencia: x.competencia, cnsProfissional: p.cnsProfissional, cbo: p.cbo, dataAtendimento: p.data.replace(/-/g, ""), procedimento: p.procedimento,
     cnsPaciente: c.cns ?? undefined, cpfPaciente: c.cns ? undefined : (c.cpf ?? undefined), sexo: c.sexo, ibgeResidencia: c.municipioIbge?.slice(0, 6) || undefined,
     cid: p.cid10?.replace(".", "") || undefined, idade, quantidade: p.quantidade, caraterAtendimento: eUrgencia(proc.nome) ? "02" : "01",
-    nomePaciente: c.nome.slice(0, 30).trimEnd(), nascimento: c.nascimento.replace(/-/g, ""), raca: c.racaCor ? RACA_BPA[c.racaCor] : "99",
+    nomePaciente: c.nome.slice(0, 30).trimEnd(), nascimento: c.nascimento.replace(/-/g, ""), raca: c.racaCor ? RACA_BPA[c.racaCor] : "99", etnia: c.racaCor === 5 ? c.etnia ?? undefined : undefined,
     nacionalidade: c.nacionalidade === 1 || c.nacionalidade === 2 ? "010" : undefined,
     cep: c.cep ?? undefined, endereco: c.logradouro ?? undefined, complemento: c.complemento ?? undefined, numero: c.numero ?? undefined, bairro: c.bairro ?? undefined,
     telefone: c.telefone ?? undefined, email: c.email ?? undefined, ine: undefined,

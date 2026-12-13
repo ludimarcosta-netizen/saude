@@ -79,6 +79,22 @@ describe("AIH a partir da internação (PostgreSQL real)", () => {
     expect(reg.slice(796, 806)).toBe("0301060061"); // slot 2 (posição 797)
     expect(reg.slice(806, 809)).toBe("002");
   });
+  it("paciente indígena sem etnia vira pendência da AIH; com etnia o código vai no registro (posição 491)", async () => {
+    const sc = m.s;
+    await m.db.insert(sc.etnia).values({ codigo: "8" + suf.slice(0, 3), nome: `Etnia AIH ${suf}` }).onConflictDoNothing();
+    const cod = "8" + suf.slice(0, 3);
+    await m.a.salvarDadosAih(m.db, ator, ids.i1, { ...dados(aihNum(suf)), racaCor: "05" as never });
+    const [int] = await m.db.select({ c: sc.internacao.cidadaoId }).from(sc.internacao).where(eq(sc.internacao.id, ids.i1));
+    await m.db.update(sc.cidadao).set({ racaCor: 5, etnia: null }).where(eq(sc.cidadao.id, int.c));
+    const sem = await m.a.gerarLoteAih(m.db, ator, comp, 1);
+    expect(sem.pendencias.find((x) => x.internacaoId === ids.i1)?.motivo).toMatch(/indígena sem etnia/);
+    expect(sem.itens.find((x) => x.internacaoId === ids.i1)).toBeUndefined();
+    await m.db.update(sc.cidadao).set({ etnia: cod }).where(eq(sc.cidadao.id, int.c));
+    const com = await m.a.gerarLoteAih(m.db, ator, comp, 1);
+    expect(com.itens.find((x) => x.internacaoId === ids.i1)!.registro.slice(490, 494)).toBe(cod);
+    await m.a.salvarDadosAih(m.db, ator, ids.i1, dados(aihNum(suf))); // volta ao estado dos demais testes
+    await m.db.update(sc.cidadao).set({ racaCor: 3, etnia: null }).where(eq(sc.cidadao.id, int.c));
+  });
   it("sem motivo de saída informado, usa o tipo de saída registrado na alta", async () => {
     const { motivoSaida: _m, ...semMotivo } = dados(aihNum(suf));
     await expect(m.a.salvarDadosAih(m.db, ator, ids.i1, semMotivo)).rejects.toThrow(/motivo de saída/i); // alta antiga (sem tipo SIH)

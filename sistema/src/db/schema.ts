@@ -63,6 +63,7 @@ export const cidadao = pgTable(
     uf: text("uf"),
     // Identificação complementar (cadastro individual do e-SUS): domínios LEDI.
     racaCor: integer("raca_cor"), // 1 branca, 2 preta, 3 parda, 4 amarela, 5 indígena
+    etnia: text("etnia"), // código da etnia indígena (tabela `etnia`, 4 caracteres); só com raça/cor indígena
     nacionalidade: integer("nacionalidade"), // 1 brasileira, 2 naturalizada, 3 estrangeira
     nomePai: text("nome_pai"),
     municipioNascimentoIbge: text("municipio_nascimento_ibge"), // 7 dígitos
@@ -585,6 +586,12 @@ export const consumoAlimentar = pgTable("consumo_alimentar", {
   respostas: jsonb("respostas").$type<{ pergunta: number; resposta?: number; multipla?: number[] }[]>().notNull(),
   ...auditoria,
 }, (t) => [uniqueIndex("consumo_alimentar_dia").on(t.cidadaoId, t.data).where(sql`${t.excluidoEm} is null`), index("consumo_alimentar_unidade").on(t.estabelecimentoId, t.data)]);
+
+/** Etnias indígenas (SIGSS tb_etnia): código de 4 caracteres usado no BPA-I e na AIH. */
+export const etnia = pgTable("etnia", {
+  codigo: text("codigo").primaryKey(),
+  nome: text("nome").notNull(),
+});
 
 export const senha = pgTable(
   "senha",

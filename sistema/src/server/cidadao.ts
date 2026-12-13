@@ -1,7 +1,7 @@
 import { and, eq, ilike, isNull, or } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
-import { auditLog, cidadao, estabelecimento } from "@/db/schema";
+import { auditLog, cidadao, estabelecimento, etnia } from "@/db/schema";
 import { cnsValido } from "@/lib/domain/cns";
 import { cpfValido, limparDigitos } from "@/lib/domain/cpf";
 import { chaveFonetica } from "@/lib/domain/fonetica";
@@ -28,6 +28,7 @@ function contatoShape() {
     bairro: z.preprocess(vazioParaUndef, z.string().trim().max(100).optional()),
     municipioIbge: z.preprocess(digitos, z.string().regex(/^\d{7}$/, "Código IBGE do município com 7 dígitos").optional()),
     racaCor: z.preprocess(vazioParaUndef, z.coerce.number().int().min(1, "Raça/cor inválida").max(5, "Raça/cor inválida").optional()),
+    etnia: z.preprocess(vazioParaUndef, z.string().trim().regex(/^[A-Za-z0-9]{4}$/, "Etnia: código de 4 caracteres").transform((v) => v.toUpperCase()).optional()),
     nacionalidade: z.preprocess(vazioParaUndef, z.coerce.number().int().min(1, "Nacionalidade inválida").max(3, "Nacionalidade inválida").optional()),
     nomePai: z.preprocess(vazioParaUndef, z.string().trim().max(200).optional()),
     municipioNascimentoIbge: z.preprocess(vazioParaUndef, z.string().regex(/^\d{7}$/, "Município de nascimento: código IBGE com 7 dígitos").optional()),
@@ -59,6 +60,7 @@ export async function criarCidadao(db: Db, ator: Ator, entrada: EntradaCidadao) 
   exigir(ator.perfil, "cidadao:escrever");
   const d = cidadaoSchema.parse(entrada);
   if (new Date(d.nascimento).getTime() > Date.now()) throw new Error("Data de nascimento no futuro");
+  await validarEtnia(db, d.racaCor, d.etnia);
   return db.transaction(async (tx) => {
     for (const [campo, valor] of [["cns", d.cns], ["cpf", d.cpf]] as const) {
       if (!valor) continue;
@@ -107,14 +109,23 @@ export async function excluirCidadao(db: Db, ator: Ator, id: string) {
   });
 }
 
+/** Etnia só vale para raça/cor indígena e precisa existir no catálogo. */
+async function validarEtnia(db: Pick<Db, "select">, racaCor: number | null | undefined, codigo: string | null | undefined) {
+  if (!codigo) return;
+  if (racaCor !== 5) throw new Error("A etnia só pode ser informada para raça/cor indígena");
+  const [e] = await db.select({ codigo: etnia.codigo }).from(etnia).where(eq(etnia.codigo, codigo));
+  if (!e) throw new Error("Etnia não encontrada no catálogo");
+}
+
 /** Atualiza só contato e endereço (campos informados em branco apagam o valor). */
 export async function atualizarContato(db: Db, ator: Ator, id: string, entrada: z.input<typeof contatoSchema>) {
   exigir(ator.perfil, "cidadao:escrever");
   const d = contatoSchema.parse(entrada);
+  await validarEtnia(db, d.racaCor, d.etnia);
   return db.transaction(async (tx) => {
     const [antes] = await tx.select().from(cidadao).where(and(eq(cidadao.id, id), isNull(cidadao.excluidoEm)));
     if (!antes) throw new Error("Cidadão não encontrado");
-    const valores = { telefone: d.telefone ?? null, email: d.email ?? null, cep: d.cep ?? null, logradouro: d.logradouro ?? null, numero: d.numero ?? null, complemento: d.complemento ?? null, bairro: d.bairro ?? null, municipioIbge: d.municipioIbge ?? null, uf: d.uf ?? null, racaCor: d.racaCor ?? null, nacionalidade: d.nacionalidade ?? null, nomePai: d.nomePai ?? null, municipioNascimentoIbge: d.municipioNascimentoIbge ?? null, situacaoRua: d.situacaoRua ?? null };
+    const valores = { telefone: d.telefone ?? null, email: d.email ?? null, cep: d.cep ?? null, logradouro: d.logradouro ?? null, numero: d.numero ?? null, complemento: d.complemento ?? null, bairro: d.bairro ?? null, municipioIbge: d.municipioIbge ?? null, uf: d.uf ?? null, racaCor: d.racaCor ?? null, etnia: d.racaCor === 5 ? (d.etnia ?? null) : null, nacionalidade: d.nacionalidade ?? null, nomePai: d.nomePai ?? null, municipioNascimentoIbge: d.municipioNascimentoIbge ?? null, situacaoRua: d.situacaoRua ?? null };
     const [depois] = await tx.update(cidadao).set({ ...valores, atualizadoEm: new Date() }).where(eq(cidadao.id, id)).returning();
     await tx.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "cidadao", entidadeId: id, acao: "ALTERACAO", antes: Object.fromEntries(Object.keys(valores).map((k) => [k, (antes as Record<string, unknown>)[k]])), depois: valores });
     return depois;

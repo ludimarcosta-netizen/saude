@@ -93,6 +93,7 @@ export async function gerarLoteAih(db: Db, ator: Ator, competencia: string, nume
     if (!a) return pend("Dados da AIH não preenchidos");
     if (!c.cns && !c.cpf) return pend("Paciente sem CNS nem CPF");
     if (!c.nomeMae) return pend("Paciente sem nome da mãe");
+    if (a.racaCor === "05" && !c.etnia) return pend("Paciente indígena sem etnia cadastrada (obrigatória na AIH)");
     try {
       const registro = gerarRegistroAih({
         NU_LOTE: numeroLote, QT_LOTE: total, APRES_LOTE: competencia, SEQ_LOTE: idx + 1, ORG_EMIS_AIH: a.orgaoEmissor,
@@ -105,7 +106,7 @@ export async function gerarLoteAih(db: Db, ator: Ator, competencia: string, nume
         IDENT_DIRCLINICO: ident(a.docDiretorClinico), DOC_DIRCLINICO: a.docDiretorClinico,
         IDENT_AUTORIZ: ident(a.docAutorizador), DOC_AUTORIZ: a.docAutorizador,
         DIAG_PRIN: (i.cidPrincipalAlta ?? i.cidPrincipal).replace(".", ""), NU_CPF_PAC: c.cpf ?? "", NM_PACIENTE: c.nome, DT_NASC_PAC: ymd(c.nascimento), SEXO_PAC: c.sexo,
-        RACA_COR: a.racaCor, NM_MAE_PAC: c.nomeMae, NM_RESP_PAC: a.nomeResponsavel, TP_DOC_PAC: "5", ETNIA_INDIGENA: "0000",
+        RACA_COR: a.racaCor, NM_MAE_PAC: c.nomeMae, NM_RESP_PAC: a.nomeResponsavel, TP_DOC_PAC: "5", ETNIA_INDIGENA: a.racaCor === "05" ? c.etnia ?? "0000" : "0000",
         NU_CNS: c.cns ?? "", NAC_PAC: a.nacionalidade, TP_LOGRADOURO: a.tipoLogradouro, LOGR_PAC: a.logradouro, NU_END_PAC: a.numeroEndereco,
         COMPL_END_PAC: a.complemento ?? "", BAIRRO_PAC: a.bairro, COD_MUN_END_PAC: a.municipioResidencia, UF_PAC: a.uf, CEP_PAC: a.cep ?? "", NU_PRONTUARIO: a.prontuario,
         PACIENTE_TEL_DDD: a.telefone.slice(0, 2), PACIENTE_TEL_NUM: a.telefone.slice(2),

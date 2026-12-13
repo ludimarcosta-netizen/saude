@@ -526,6 +526,13 @@
       "when": 1797139893763,
       "tag": "0074_equipe_membro",
       "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1797140346494,
+      "tag": "0075_etnia",
+      "breakpoints": true
     }
   ]
 }

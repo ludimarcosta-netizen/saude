@@ -27,13 +27,21 @@ export function PainelVivo({ chamadas, servidorDeVoz = false }: { chamadas: { ch
   const [escolhida, setEscolhida] = useState("");
   const vistas = useRef<Set<string> | null>(null);
   const fila = useRef<Promise<void>>(Promise.resolve()); // chamadas tocam uma depois da outra
-  useEffect(() => { const t = setInterval(() => router.refresh(), 5000); return () => clearInterval(t); }, [router]);
+  useEffect(() => { const t = setInterval(() => router.refresh(), 3000); return () => clearInterval(t); }, [router]);
   useEffect(() => {
     if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
     const carregar = () => setVozes(window.speechSynthesis.getVoices().filter((v) => notaDaVoz(v) >= 0).sort((a, b) => notaDaVoz(b) - notaDaVoz(a)));
     const inicio = setTimeout(() => { carregar(); setEscolhida(window.localStorage.getItem("painel.voz") ?? ""); }, 0); // fora do corpo do efeito: o React não aceita setState síncrono aqui
     window.speechSynthesis.addEventListener("voiceschanged", carregar);
     return () => { clearTimeout(inicio); window.speechSynthesis.removeEventListener("voiceschanged", carregar); };
+  }, []);
+  /** Aviso sonoro antes da fala (o SIGSS toca um som e fala 2,8 s depois): dois tons curtos. */
+  const aviso = useCallback(() => {
+    try {
+      const ctx = new AudioContext();
+      [880, 660].forEach((f, i) => { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = f; g.gain.value = 0.25; o.connect(g); g.connect(ctx.destination); o.start(ctx.currentTime + i * 0.28); o.stop(ctx.currentTime + i * 0.28 + 0.22); });
+      setTimeout(() => void ctx.close(), 900);
+    } catch { /* sem áudio: a fala segue */ }
   }, []);
   const falar = useCallback((texto: string) => {
     const u = new SpeechSynthesisUtterance(texto);
@@ -58,8 +66,9 @@ export function PainelVivo({ chamadas, servidorDeVoz = false }: { chamadas: { ch
     novas.forEach((c) => vistas.current!.add(c.chave));
     if (!voz || !novas.length || typeof window === "undefined" || !("speechSynthesis" in window)) return;
     if (!servidorDeVoz) window.speechSynthesis.cancel();
-    for (const c of [...novas].reverse()) tocar(c.fala);
-  }, [chamadas, voz, tocar, servidorDeVoz]);
+    aviso();
+    for (const c of [...novas].reverse()) setTimeout(() => tocar(c.fala), 900);
+  }, [chamadas, voz, tocar, aviso, servidorDeVoz]);
   function alternar() {
     const ligar = !voz;
     setVoz(ligar);

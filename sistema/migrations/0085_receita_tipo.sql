@@ -1,0 +1,1 @@
+ALTER TABLE "receita" ADD COLUMN "tipo" text DEFAULT 'COMUM' NOT NULL;

@@ -32,6 +32,20 @@ describe("receita ambulatorial (PostgreSQL real)", () => {
     expect(l[0].itens.map((i) => i.medicamento).sort()).toEqual(["Dipirona", "Omeprazol"]);
     expect(l[0].itens.find((i) => i.medicamento === "Dipirona")).toMatchObject({ viaAdministracao: "Oral", frequenciaDuracao: "6/6 h por 5 dias" });
   });
+  it("tipo da receita: automático (comum; controle especial se houver produto controlado), explícito e inválido; as vias vêm do tipo", async () => {
+    const { TIPOS_RECEITA } = await import("@/lib/domain/tipos-receita");
+    const schema = await import("@/db/schema");
+    const [ctrl] = await m.db.insert(schema.produto).values({ nome: `Controlado Receita ${suf}`, unidade: "CP", controlado: true }).returning();
+    const item = { medicamento: "Dipirona", posologia: "1 cp", quantidade: 1 };
+    expect((await m.r.emitirReceita(m.db, ator, { cidadaoId: pac, itens: [item] })).tipo).toBe("COMUM");
+    expect((await m.r.emitirReceita(m.db, ator, { cidadaoId: pac, itens: [{ ...item, medicamento: `Controlado Receita ${suf}` }] })).tipo).toBe("CONTROLE_ESPECIAL");
+    expect((await m.r.emitirReceita(m.db, ator, { cidadaoId: pac, tipo: "ANTIMICROBIANO", itens: [item] })).tipo).toBe("ANTIMICROBIANO");
+    expect((await m.r.emitirReceita(m.db, ator, { cidadaoId: pac, tipo: "COMUM", itens: [{ ...item, produtoId: ctrl.id }] })).tipo).toBe("COMUM"); // escolha explícita vale
+    expect((await m.r.emitirReceita(m.db, ator, { cidadaoId: pac, tipo: "" as never, itens: [item] })).tipo).toBe("COMUM");
+    await expect(m.r.emitirReceita(m.db, ator, { cidadaoId: pac, tipo: "INVENTADO" as never, itens: [item] })).rejects.toThrow();
+    expect(Object.fromEntries(Object.entries(TIPOS_RECEITA).map(([k, t]) => [k, t.vias]))).toEqual({ COMUM: 1, ESPECIAL: 1, "2_VIAS": 2, FORMULARIO_AMARELA: 2, CONTROLE_ESPECIAL: 2, ANTIMICROBIANO: 2, OUTRO: 1 });
+    expect(Object.entries(TIPOS_RECEITA).filter(([, t]) => t.identificaComprador).map(([k]) => k).sort()).toEqual(["ANTIMICROBIANO", "CONTROLE_ESPECIAL", "FORMULARIO_AMARELA"]);
+  });
   it("rejeita receita sem itens, quantidade zero e perfil sem permissão", async () => {
     await expect(m.r.emitirReceita(m.db, ator, { cidadaoId: pac, itens: [] })).rejects.toThrow();
     await expect(m.r.emitirReceita(m.db, ator, { cidadaoId: pac, itens: [{ medicamento: "X1", posologia: "dia", quantidade: 0 }] })).rejects.toThrow();

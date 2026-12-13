@@ -796,6 +796,7 @@ export const receita = pgTable(
     emitidaEm: date("emitida_em").notNull(),
     validadeDias: integer("validade_dias").notNull().default(30),
     usoContinuo: boolean("uso_continuo").notNull().default(false),
+    tipo: text("tipo").notNull().default("COMUM"), // SIGSS tb_tipo_receita: COMUM, ESPECIAL, 2_VIAS, FORMULARIO_AMARELA, OUTRO, CONTROLE_ESPECIAL, ANTIMICROBIANO
     ...auditoria,
   },
   (t) => [index("receita_cidadao").on(t.cidadaoId, t.emitidaEm), index("receita_atendimento").on(t.atendimentoId)],

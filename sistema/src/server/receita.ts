@@ -2,6 +2,7 @@ import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
 import { atendimento, auditLog, cidadao, estabelecimento, produto, receita, receitaItem, usuario } from "@/db/schema";
+import { CODIGOS_TIPO_RECEITA } from "@/lib/domain/tipos-receita";
 import type { Ator } from "./cidadao";
 import { exigir } from "./rbac";
 
@@ -19,6 +20,8 @@ export const receitaSchema = z.object({
   atendimentoId: z.uuid().optional(),
   validadeDias: z.coerce.number().int().min(1).max(365).default(30),
   usoContinuo: z.coerce.boolean().default(false),
+  /** Sem informar: CONTROLE_ESPECIAL se algum item for de produto controlado; senão COMUM. */
+  tipo: z.preprocess((v) => (v === "" || v === null ? undefined : v), z.enum(CODIGOS_TIPO_RECEITA).optional()),
   itens: z.array(itemSchema).min(1, "Inclua ao menos um medicamento").max(20),
 });
 
@@ -41,8 +44,11 @@ export async function emitirReceita(db: Db, ator: Ator, entrada: z.input<typeof 
     const [p] = await db.select({ id: produto.id }).from(produto).where(and(sql`lower(${produto.nome}) = lower(${i.medicamento})`, eq(produto.ativo, true), isNull(produto.excluidoEm))).limit(1);
     return p ? { ...i, produtoId: p.id } : i;
   }));
+  const idsProduto = itens.flatMap((i) => (i.produtoId ? [i.produtoId] : []));
+  const controlado = idsProduto.length ? (await db.select({ id: produto.id }).from(produto).where(and(inArray(produto.id, idsProduto), eq(produto.controlado, true)))).length > 0 : false;
+  const tipo = d.tipo ?? (controlado ? "CONTROLE_ESPECIAL" : "COMUM");
   return db.transaction(async (tx) => {
-    const [r] = await tx.insert(receita).values({ cidadaoId: d.cidadaoId, atendimentoId: d.atendimentoId, validadeDias: d.validadeDias, usoContinuo: d.usoContinuo, profissionalId: ator.usuarioId, estabelecimentoId: ator.estabelecimentoId, emitidaEm: new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10) }).returning();
+    const [r] = await tx.insert(receita).values({ cidadaoId: d.cidadaoId, atendimentoId: d.atendimentoId, validadeDias: d.validadeDias, usoContinuo: d.usoContinuo, tipo, profissionalId: ator.usuarioId, estabelecimentoId: ator.estabelecimentoId, emitidaEm: new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10) }).returning();
     await tx.insert(receitaItem).values(itens.map((i) => ({ ...i, receitaId: r.id })));
     await tx.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "receita", entidadeId: r.id, acao: "INCLUSAO", depois: { id: r.id, cidadaoId: d.cidadaoId, itens: itens.length, vinculadosAoEstoque: itens.filter((i) => i.produtoId).length } });
     return r;

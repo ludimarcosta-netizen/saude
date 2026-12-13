@@ -1,5 +1,6 @@
 "use client";
 import { BLOCOS_BUCAL } from "@/lib/domain/risco-bucal-blocos";
+import { TIPOS_RECEITA } from "@/lib/domain/tipos-receita";
 import { useActionState, useState } from "react";
 import { PERGUNTAS, REFEICOES, RESPOSTA, type Faixa } from "@/lib/integracoes/esus/consumo-alimentar";
 import { numeroProntuario, registrarConsumo, laudarApac, anexar, atender, atestar, planejar, problemar, riscoBucal, cadastrar, receitar, salvarContato, registrarEnf, medicar, planejarOdonto, marcarDente, triar, visitar, vacinar, registrarProcedimento, type Estado } from "./actions";
@@ -146,6 +147,7 @@ export function FormReceita({ cidadaoId, produtos = [] }: { cidadaoId: string; p
       <div className="flex flex-wrap items-end gap-4">
         <label className={rotulo}>Validade (dias)<input name="validadeDias" inputMode="numeric" defaultValue={30} className={`${campo} sm:w-28`} /></label>
         <label className="flex items-center gap-2 pb-2 text-[15px]"><input type="checkbox" name="usoContinuo" />Uso contínuo</label>
+        <label className={rotulo}>Tipo de receita<select name="tipo" defaultValue="" className={`${campo} sm:w-56`}><option value="">Automático (controle especial se houver controlado)</option>{Object.entries(TIPOS_RECEITA).map(([k, t]) => <option key={k} value={k}>{t.nome}</option>)}</select></label>
       </div>
       <Msg e={e} />
       <div><button disabled={p} className={botao}>Emitir receita</button></div>

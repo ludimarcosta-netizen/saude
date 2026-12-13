@@ -1,7 +1,7 @@
 import { and, inArray, desc, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
-import { agendamento, atendimento, atendimentoDiagnostico, auditLog, cidadao, estabelecimento, usuario } from "@/db/schema";
+import { agendaHorario, agendamento, atendimento, atendimentoDiagnostico, auditLog, cidadao, estabelecimento, usuario } from "@/db/schema";
 import type { Ator } from "./cidadao";
 import { competenciaDe, dataBrasilia, registrarProducao } from "./producao";
 import { exigir } from "./rbac";
@@ -25,11 +25,11 @@ export const soapSchema = z.object({
 });
 
 /** Procedimento da consulta quando o profissional não escolheu: só onde a regra é inequívoca (médico no hospital = urgência; médico no ambulatório de especialidades = consulta especializada; demais profissionais de nível superior no especializado = consulta de nível superior). Na UBS (PAB) segue pelo e-SUS. */
-export function procedimentoPadraoDaConsulta(tipoEstabelecimento: string, cbo: string | null): string | null {
+export function procedimentoPadraoDaConsulta(tipoEstabelecimento: string, cbo: string | null, especializada = false): string | null {
   if (!cbo) return null;
   const medico = cbo.startsWith("225");
   if (tipoEstabelecimento === "HOSPITAL" && medico) return "0301060061";
-  if (tipoEstabelecimento === "ESPECIALIDADES" && medico) return "0301010072";
+  if ((tipoEstabelecimento === "ESPECIALIDADES" || especializada) && medico) return "0301010072"; // agenda marcada como especializada (SIGSS: proc_agco_especializada)
   if (tipoEstabelecimento === "ESPECIALIDADES" && ["2235", "2237", "2238", "2239", "2515", "2516"].some((p) => cbo.startsWith(p))) return "0301010048";
   return null; // fisioterapia (2236) e demais escolhem o procedimento explicitamente
 }
@@ -90,7 +90,8 @@ export async function finalizarAtendimento(db: Db, ator: Ator, id: string) {
     // A produção nasce aqui, com quem executou e em que unidade: é o que o BPA lê (nada é "descoberto" no fim do mês).
     const [prof] = await tx.select({ cns: usuario.cns, cbo: usuario.cbo }).from(usuario).where(eq(usuario.id, a.profissionalId));
     const [est] = await tx.select({ tipo: estabelecimento.tipo }).from(estabelecimento).where(eq(estabelecimento.id, a.estabelecimentoId));
-    const principal = a.procedimento ?? procedimentoPadraoDaConsulta(est?.tipo ?? "", prof?.cbo ?? null);
+    const [ag] = a.agendamentoId ? await tx.select({ esp: agendaHorario.especializada }).from(agendamento).innerJoin(agendaHorario, eq(agendaHorario.id, agendamento.horarioId)).where(eq(agendamento.id, a.agendamentoId)) : [];
+    const principal = a.procedimento ?? procedimentoPadraoDaConsulta(est?.tipo ?? "", prof?.cbo ?? null, ag?.esp ?? false);
     if (principal && !a.procedimento) await tx.update(atendimento).set({ procedimento: principal }).where(eq(atendimento.id, id));
     const procs = [...new Set([principal, ...(a.procedimentosAdicionais ?? [])].filter((x): x is string => !!x))];
     await registrarProducao(tx as unknown as Db, procs.map((procedimento) => ({

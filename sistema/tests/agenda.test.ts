@@ -36,6 +36,13 @@ describe("agenda (PostgreSQL real)", () => {
     expect(await m.ag.gerarHorarios(m.db, ator, e)).toBe(3);
     expect(await m.ag.gerarHorarios(m.db, ator, e)).toBe(0);
   });
+  it("horário gerado como atendimento especializado guarda o marcador (o padrão é não especializado)", async () => {
+    const dia = new Date(Date.parse(`${longe}T12:00:00Z`) + 86400000 * 3).toISOString().slice(0, 10);
+    expect(await m.ag.gerarHorarios(m.db, ator, { profissionalId: profId, dia, horaInicio: "08:00", horaFim: "08:40", duracaoMin: 20, especializada: "on" } as never)).toBe(2);
+    expect(await m.ag.gerarHorarios(m.db, ator, { profissionalId: profId, dia, horaInicio: "09:00", horaFim: "09:20", duracaoMin: 20 })).toBe(1);
+    const h = (await m.ag.listarDia(m.db, ator, dia)).filter((x) => x.h.profissionalId === profId).map((x) => [x.h.inicio.toISOString().slice(11, 16), x.h.especializada]);
+    expect(h).toEqual([["11:00", true], ["11:20", true], ["12:00", false]]);
+  });
   it("agenda, impede duplo agendamento e libera após cancelar", async () => {
     const dia = (await m.ag.listarDia(m.db, ator, longe)).filter((x) => x.h.profissionalId === profId);
     const h = dia[0].h.id;

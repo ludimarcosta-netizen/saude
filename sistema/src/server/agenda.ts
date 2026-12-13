@@ -12,6 +12,7 @@ export const gerarSchema = z.object({
   horaFim: z.string().regex(/^\d{2}:\d{2}$/),
   duracaoMin: z.coerce.number().int().min(5).max(240),
   atividade: z.string().trim().min(1).default("CONSULTA"),
+  especializada: z.preprocess((v) => v === "on" || v === "true" || v === true, z.boolean()).default(false),
 });
 
 /** Gera horários de um dia (fuso de Brasília, UTC-3). Idempotente: repetições são ignoradas pelo índice único. */
@@ -25,7 +26,7 @@ export async function gerarHorarios(db: Db, ator: Ator, entrada: z.input<typeof 
   if (!prof) throw new Error("Profissional inexistente");
   const linhas = [];
   for (let t = ini; t + d.duracaoMin * 60000 <= fim; t += d.duracaoMin * 60000) {
-    linhas.push({ estabelecimentoId: ator.estabelecimentoId, profissionalId: d.profissionalId, inicio: new Date(t), duracaoMin: d.duracaoMin, atividade: d.atividade });
+    linhas.push({ estabelecimentoId: ator.estabelecimentoId, profissionalId: d.profissionalId, inicio: new Date(t), duracaoMin: d.duracaoMin, atividade: d.atividade, especializada: d.especializada });
   }
   if (linhas.length === 0) return 0;
   const ins = await db.insert(agendaHorario).values(linhas).onConflictDoNothing().returning({ id: agendaHorario.id });

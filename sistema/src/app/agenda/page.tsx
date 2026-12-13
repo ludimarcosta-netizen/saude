@@ -33,7 +33,7 @@ export default async function Agenda({ searchParams }: { searchParams: Promise<{
   const marcados = todosAg.filter(({ a }) => listar === "TODOS" || a.a.status === listar).map(({ x, a }) => ({ ...x, agendamento: a }));
   const livres = noFiltro.filter((x) => !x.agendamento);
   const contagem = (r: string) => todosAg.filter(({ a }) => a.a.risco === r && a.a.status === "CHEGOU").length;
-  const linhasTodas: LinhaAgenda[] = marcados.map((x) => ({ id: x.agendamento!.a.id, cidadaoId: x.agendamento!.a.cidadaoId, hora: hora(x.h.inicio), nome: x.agendamento!.nome, profissional: x.profissional, status: x.agendamento!.a.status, risco: x.agendamento!.a.risco, preparado: x.agendamento!.preparado, urgencia: x.agendamento!.a.urgencia, demandaImediata: x.agendamento!.a.demandaImediata, encaixe: x.agendamento!.a.encaixe, observacao: x.agendamento!.a.observacao, nascimento: x.agendamento!.nascimento, sexo: x.agendamento!.sexo }));
+  const linhasTodas: LinhaAgenda[] = marcados.map((x) => ({ id: x.agendamento!.a.id, cidadaoId: x.agendamento!.a.cidadaoId, hora: hora(x.h.inicio), especializada: x.h.especializada, nome: x.agendamento!.nome, profissional: x.profissional, status: x.agendamento!.a.status, risco: x.agendamento!.a.risco, preparado: x.agendamento!.preparado, urgencia: x.agendamento!.a.urgencia, demandaImediata: x.agendamento!.a.demandaImediata, encaixe: x.agendamento!.a.encaixe, observacao: x.agendamento!.a.observacao, nascimento: x.agendamento!.nascimento, sexo: x.agendamento!.sexo }));
   const linhas = filtrarEOrdenar(linhasTodas, dia, sp);
   const escreve = pode(s.perfil, "agenda:escrever");
   return (

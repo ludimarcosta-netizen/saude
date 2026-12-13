@@ -159,6 +159,9 @@ describe("faturamento BPA a partir do livro-razão da produção (PostgreSQL rea
     expect(m.p.procedimentoPadraoDaConsulta("ESPECIALIDADES", "251510")).toBe("0301010048");
     expect(m.p.procedimentoPadraoDaConsulta("ESPECIALIDADES", "223605")).toBeNull(); // fisioterapia escolhe o procedimento
     expect(m.p.procedimentoPadraoDaConsulta("UBS", "225125")).toBeNull(); // PAB: e-SUS
+    expect(m.p.procedimentoPadraoDaConsulta("UBS", "225124", true)).toBe("0301010072"); // agenda especializada (SIGSS agco_is_especializada)
+    expect(m.p.procedimentoPadraoDaConsulta("UBS", "223565", true)).toBeNull(); // enfermeiro escolhe o procedimento
+    expect(m.p.procedimentoPadraoDaConsulta("HOSPITAL", "225125", true)).toBe("0301060061"); // hospital: urgência vale primeiro
   });
   it("dose administrada no pronto-atendimento e procedimento avulso viram produção", async () => {
     const med = await m.pa.prescreverMedicacao(m.db, ator, { cidadaoId: ids.ok, medicamento: "Dipirona 500mg", posologia: "1 amp EV" });

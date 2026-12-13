@@ -1,0 +1,1 @@
+ALTER TABLE "agenda_horario" ADD COLUMN "especializada" boolean DEFAULT false NOT NULL;

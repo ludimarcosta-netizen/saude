@@ -11,11 +11,12 @@ function Msg({ e }: { e: Estado }) {
 export function FormGerar({ dia }: { dia: string }) {
   const [e, acao, p] = useActionState<Estado, FormData>(gerar, {});
   return (
-    <form action={acao} className="grid gap-3 sm:grid-cols-5" aria-label="Gerar horários">
+    <form action={acao} className="grid gap-3 sm:grid-cols-6" aria-label="Gerar horários">
       <input type="hidden" name="dia" value={dia} />
       <label className="text-[13px] text-muted">Início<input name="horaInicio" type="time" defaultValue="08:00" className={campo} /></label>
       <label className="text-[13px] text-muted">Fim<input name="horaFim" type="time" defaultValue="12:00" className={campo} /></label>
       <label className="text-[13px] text-muted">Minutos<input name="duracaoMin" type="number" defaultValue={20} className={campo} /></label>
+      <label className="flex items-end gap-2 pb-2 text-[14px]"><input type="checkbox" name="especializada" />Atendimento especializado</label>
       <div className="flex items-end"><button disabled={p} className="rounded-full bg-accent px-5 py-2.5 text-[14px] text-white disabled:opacity-60">Gerar</button></div>
       <div className="sm:col-span-5"><Msg e={e} /></div>
     </form>

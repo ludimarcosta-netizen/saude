@@ -7,15 +7,15 @@ import { db, pool } from "../src/db/client";
 import { cidadao, estabelecimento, planoOdonto, planoOdontoDente, usuario } from "../src/db/schema";
 import { denteValido } from "../src/server/odonto";
 
-type L = { ini: string; cnes: string | null; cpf: string | null; cns: string | null; login: string | null; dente: number; tem: boolean; extraido: boolean; extracao: boolean; rx: boolean; sulco: boolean };
+type L = { ini: string; cnes: string | null; cpf: string | null; cns: string | null; login: string | null; cnsProf?: string | null; dente: number; tem: boolean; extraido: boolean; extracao: boolean; rx: boolean; sulco: boolean };
 const arquivo = process.argv[2];
 if (!arquivo) throw new Error("Informe o arquivo .jsonl");
 
 async function main() {
   const linhas = readFileSync(arquivo, "utf8").split(/\r?\n/).filter((l) => l.startsWith("{")).map((l) => JSON.parse(l.replaceAll("\\\\", "\\")) as L);
-  const porCpf = new Map<string, string>(), porCns = new Map<string, string>(), porLogin = new Map<string, string>(), porCnes = new Map<string, string>();
+  const porCpf = new Map<string, string>(), porCns = new Map<string, string>(), porLogin = new Map<string, string>(), porCnsProf = new Map<string, string>(), porCnes = new Map<string, string>();
   for (const c of await db.select({ id: cidadao.id, cpf: cidadao.cpf, cns: cidadao.cns }).from(cidadao)) { if (c.cpf) porCpf.set(c.cpf, c.id); if (c.cns) porCns.set(c.cns, c.id); }
-  for (const u of await db.select({ id: usuario.id, login: usuario.login }).from(usuario)) porLogin.set(u.login, u.id);
+  for (const u of await db.select({ id: usuario.id, login: usuario.login, cns: usuario.cns }).from(usuario)) { porLogin.set(u.login, u.id); if (u.cns) porCnsProf.set(u.cns, u.id); }
   for (const e of await db.select({ id: estabelecimento.id, cnes: estabelecimento.cnes }).from(estabelecimento)) porCnes.set(e.cnes, e.id);
   const planos = new Map<string, string>();
   for (const p of await db.select({ id: planoOdonto.id, c: planoOdonto.cidadaoId, e: planoOdonto.estabelecimentoId, p: planoOdonto.profissionalId, i: planoOdonto.inicio }).from(planoOdonto)) planos.set(`${p.c}|${p.e}|${p.p}|${String(p.i).slice(0, 10)}`, p.id);
@@ -23,7 +23,7 @@ async function main() {
   const lote: (typeof planoOdontoDente.$inferInsert)[] = [];
   for (const l of linhas) {
     const cid = (l.cpf && porCpf.get(l.cpf)) || (l.cns && porCns.get(l.cns));
-    const pid = l.login ? porLogin.get(l.login.trim().toLowerCase()) : undefined;
+    const pid = (l.login ? porLogin.get(l.login.trim().toLowerCase()) : undefined) ?? (l.cnsProf ? porCnsProf.get(l.cnsProf) : undefined); // login do atendimento; senão o profissional do plano (CNS)
     const eid = l.cnes ? porCnes.get(l.cnes) : undefined;
     const planoId = cid && pid && eid ? planos.get(`${cid}|${eid}|${pid}|${l.ini.slice(0, 10)}`) : undefined;
     if (!planoId) { r.semPlano++; continue; }

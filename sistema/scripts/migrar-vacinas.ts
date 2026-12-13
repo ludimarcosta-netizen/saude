@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { db, pool } from "../src/db/client";
 import { cidadao, estabelecimento, vacinacao } from "../src/db/schema";
 
-type V = { data: string; cpf: string | null; cns: string | null; cnes: string | null; imuno: number | null; dose: string | null; lote: string | null; val: string | null; estrat: number | null };
+type V = { data: string; cpf: string | null; cns: string | null; cnes: string | null; imuno: number | null; dose: string | null; lote: string | null; val: string | null; estrat: number | null; turno?: number | null; repetida?: string | null; cid?: string | null };
 const arquivo = process.argv[2], aplicar = process.argv.includes("--aplicar");
 if (!arquivo) throw new Error("Informe o arquivo .jsonl");
 
@@ -28,7 +28,7 @@ async function main() {
     const chave = `${cid}|${eid}|${l.imuno}|${l.dose}|${l.lote}|${l.data}`;
     if (existentes.has(chave)) { r.jaExistiam++; continue; }
     existentes.add(chave);
-    lote.push({ cidadaoId: cid, estabelecimentoId: eid, imunobiologico: String(l.imuno), dose: l.dose, lote: l.lote, aplicadaEm: l.data, validadeLote: l.val, estrategia: l.estrat ? String(l.estrat) : null });
+    lote.push({ cidadaoId: cid, estabelecimentoId: eid, imunobiologico: String(l.imuno), dose: l.dose, lote: l.lote, aplicadaEm: l.data, validadeLote: l.val, estrategia: l.estrat ? String(l.estrat) : null, turno: l.turno && l.turno >= 1 && l.turno <= 3 ? l.turno : null, doseRepetida: l.repetida === "S", cid10Indicacao: l.cid ? l.cid.replace(/[.\s]/g, "").toUpperCase().slice(0, 7) : null });
     r.importados++;
   }
   if (aplicar) for (let i = 0; i < lote.length; i += 1000) await db.insert(vacinacao).values(lote.slice(i, i + 1000));

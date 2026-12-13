@@ -652,6 +652,13 @@
       "when": 1797192618239,
       "tag": "0092_exame_criticidade",
       "breakpoints": true
+    },
+    {
+      "idx": 93,
+      "version": "7",
+      "when": 1797192906985,
+      "tag": "0093_vacinacao_turno_repetida",
+      "breakpoints": true
     }
   ]
 }

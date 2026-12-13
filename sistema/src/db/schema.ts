@@ -90,6 +90,9 @@ export const vacinacao = pgTable("vacinacao", {
   localAplicacao: text("local_aplicacao"),
   viaAdministracao: text("via_administracao"),
   condicaoMaternal: text("condicao_maternal"),
+  turno: integer("turno"), // SIGSS plin_turno: 1 manhã, 2 tarde, 3 noite
+  doseRepetida: boolean("dose_repetida").notNull().default(false), // SIGSS plin_dose_repetida: dose aplicada de novo (3% das doses)
+  cid10Indicacao: text("cid10_indicacao"), // SIGSS tcid_id: CID que indica a vacina (imunobiológicos especiais)
   proximaDose: date("proxima_dose"), // aprazamento (SIPNI: plin_dt_aprazamento): data prevista da próxima dose
   ...auditoria,
 });

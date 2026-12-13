@@ -96,4 +96,21 @@ describe("catálogos da vacinação e conferência de códigos (PostgreSQL real)
       });
     } catch (e) { if (!(e instanceof Desfazer)) throw e; }
   });
+
+  it("turno, dose repetida e CID de indicação: gravam, normalizam e validam", async () => {
+    try {
+      await m.db.transaction(async (tx) => {
+        const db = tx as unknown as typeof m.db;
+        const pac = await m.c.criarCidadao(db, ator, { nome: `Vacina Turno ${suf}`, nascimento: "1980-01-01", sexo: "F" });
+        const base = { cidadaoId: pac.id, imunobiologico: "33", dose: "D1", lote: "T1", aplicadaEm: dia(-1) };
+        const a = await m.v.registrarVacina(db, ator, { ...base, turno: "2", doseRepetida: "on", cid10Indicacao: " b18.1 " } as never);
+        expect([a.dose.turno, a.dose.doseRepetida, a.dose.cid10Indicacao]).toEqual([2, true, "B181"]);
+        const b = await m.v.registrarVacina(db, ator, { ...base, lote: "T2" } as never);
+        expect([b.dose.turno, b.dose.doseRepetida, b.dose.cid10Indicacao]).toEqual([null, false, null]); // opcionais
+        await expect(m.v.registrarVacina(db, ator, { ...base, lote: "T3", turno: "4" } as never)).rejects.toThrow(/Turno/);
+        await expect(m.v.registrarVacina(db, ator, { ...base, lote: "T4", cid10Indicacao: "XYZ" } as never)).rejects.toThrow(/CID-10 de indicação inválido/);
+        throw new Desfazer();
+      });
+    } catch (e) { if (!(e instanceof Desfazer)) throw e; }
+  });
 });

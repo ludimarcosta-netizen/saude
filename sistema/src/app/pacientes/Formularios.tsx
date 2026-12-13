@@ -74,6 +74,9 @@ export function FormVacina({ cidadaoId, cat }: { cidadaoId: string; cat: Catalog
       <label className={rotulo}>Lote<input name="lote" required value={lote} onChange={(ev) => mudarLote(ev.target.value)} list="lotes-vacina" autoComplete="off" className={campo} /><datalist id="lotes-vacina">{lotesDoImuno.map((l) => <option key={`${l.lote}${l.validade}`} value={l.lote}>{l.validade ? `val. ${l.validade.split("-").reverse().join("/")}` : ""}</option>)}</datalist></label>
       <label className={rotulo}>Data de aplicação<input name="aplicadaEm" type="date" required className={campo} /></label>
       <label className={rotulo}>Próxima dose (aprazamento)<input name="proximaDose" type="date" className={campo} /></label>
+      <label className={rotulo}>Turno<select name="turno" defaultValue="" className={campo}><option value="">—</option><option value="1">Manhã</option><option value="2">Tarde</option><option value="3">Noite</option></select></label>
+      <label className={rotulo}>CID-10 de indicação (opcional)<input name="cid10Indicacao" className={campo} placeholder="Ex.: B18" /></label>
+      <label className="flex items-center gap-2 text-[14px]"><input type="checkbox" name="doseRepetida" />Dose repetida</label>
       <details className="sm:col-span-2 rounded-xl bg-black/[.04] p-3 text-[14px]">
         <summary className="cursor-pointer text-muted">Dados para envio à RNDS (obrigatórios fora do modo de teste)</summary>
         <div className="mt-3 grid gap-3 sm:grid-cols-2">

@@ -22,6 +22,9 @@ export const vacinaSchema = z.object({
   localAplicacao: z.string().trim().optional(),
   viaAdministracao: z.string().trim().optional(),
   condicaoMaternal: z.string().trim().optional(),
+  turno: z.preprocess((x) => (x === "" || x === null ? undefined : x), z.coerce.number().int().min(1, "Turno: 1 manhã, 2 tarde, 3 noite").max(3, "Turno: 1 manhã, 2 tarde, 3 noite").optional()),
+  doseRepetida: z.preprocess((x) => x === "on" || x === "true" || x === true, z.boolean()).default(false),
+  cid10Indicacao: z.preprocess((x) => (typeof x === "string" && x.trim() === "" ? undefined : x), z.string().trim().toUpperCase().regex(/^[A-Z]\d{2}(\.?\d{1,2})?$/, "CID-10 de indicação inválido").optional()),
   proximaDose: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Data da próxima dose inválida").optional().or(z.literal("").transform(() => undefined)),
 }).refine((v) => !v.proximaDose || v.proximaDose > v.aplicadaEm, { message: "A próxima dose deve ser depois da data de aplicação", path: ["proximaDose"] });
 
@@ -105,7 +108,7 @@ async function registrarVacinaSemRegras(db: Db, ator: Ator, entrada: z.input<typ
       .insert(vacinacao)
       .values({ cidadaoId: pac.id, estabelecimentoId: est.id, imunobiologico: v.imunobiologico, dose: v.dose, lote: v.lote, aplicadaEm: v.aplicadaEm,
         fabricante: v.fabricante || null, validadeLote: v.validadeLote ?? null, estrategia: v.estrategia || null, grupoAtendimento: v.grupoAtendimento || null,
-        localAplicacao: v.localAplicacao || null, viaAdministracao: v.viaAdministracao || null, condicaoMaternal: v.condicaoMaternal || null, proximaDose: v.proximaDose ?? null })
+        localAplicacao: v.localAplicacao || null, viaAdministracao: v.viaAdministracao || null, condicaoMaternal: v.condicaoMaternal || null, turno: v.turno ?? null, doseRepetida: v.doseRepetida, cid10Indicacao: v.cid10Indicacao ? v.cid10Indicacao.replace(".", "") : null, proximaDose: v.proximaDose ?? null })
       .returning();
     await tx.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "vacinacao", entidadeId: d.id, acao: "INCLUSAO", depois: d });
     return d;

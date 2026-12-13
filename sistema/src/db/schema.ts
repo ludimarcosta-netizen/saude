@@ -1572,3 +1572,12 @@ export const recepcaoHistorico = pgTable("recepcao_historico", {
   usuarioId: uuid("usuario_id").notNull().references(() => usuario.id),
   criadoEm: timestamp("criado_em", { withTimezone: true }).defaultNow().notNull(),
 }, (t) => [index("recepcao_historico_solicitacao").on(t.solicitacaoId, t.criadoEm)]);
+
+/** Cor de cada local de chamada ("Consultório 2", "Triagem 1"), mostrada ao lado do nome nos painéis (SIGSS: cor do local). O nome casa com o texto da chamada, sem diferenciar maiúsculas. */
+export const localChamada = pgTable("local_chamada", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  estabelecimentoId: uuid("estabelecimento_id").notNull().references(() => estabelecimento.id),
+  nome: text("nome").notNull(),
+  cor: text("cor").notNull(),
+  ...auditoria,
+}, (t) => [uniqueIndex("local_chamada_nome").on(t.estabelecimentoId, sql`lower(${t.nome})`)]);

@@ -1179,3 +1179,46 @@ export const atividadeColetivaParticipante = pgTable("atividade_coletiva_partici
   sessao: text("sessao"),
   ...auditoria,
 }, (t) => [uniqueIndex("atividade_participante_unico").on(t.atividadeId, t.cidadaoId).where(sql`${t.excluidoEm} is null`), index("atividade_participante_cidadao").on(t.cidadaoId)]);
+
+/**
+ * Recepção de serviços (SIGSS "Recepção"/ATBA): filas de serviço da unidade (vacina, raio X, ultrassom, procedimentos, serviço social...)
+ * e as solicitações dos pacientes nelas. `procedimentos` = SIGTAP que a fila atende (vazio = qualquer).
+ */
+export const recepcaoFila = pgTable("recepcao_fila", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  estabelecimentoId: uuid("estabelecimento_id").notNull().references(() => estabelecimento.id),
+  tipo: text("tipo").notNull(), // CONSULTA, PROCEDIMENTO, VACINA, GERAL
+  nome: text("nome").notNull(),
+  cor: text("cor"), // #rrggbb
+  ativo: boolean("ativo").notNull().default(true),
+  procedimentos: text("procedimentos").array().notNull().default(sql`'{}'::text[]`),
+  ...auditoria,
+}, (t) => [uniqueIndex("recepcao_fila_nome").on(t.estabelecimentoId, t.nome).where(sql`excluido_em is null`)]);
+
+export const recepcaoSolicitacao = pgTable("recepcao_solicitacao", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  estabelecimentoId: uuid("estabelecimento_id").notNull().references(() => estabelecimento.id),
+  filaId: uuid("fila_id").notNull().references(() => recepcaoFila.id),
+  cidadaoId: uuid("cidadao_id").notNull().references(() => cidadao.id),
+  registradoPorId: uuid("registrado_por_id").notNull().references(() => usuario.id),
+  procedimento: text("procedimento"), // SIGTAP, opcional
+  situacao: text("situacao").notNull().default("SOLICITADO"), // SOLICITADO, AGENDADO, AGUARDANDO, ATENDIDO, ENCERRADO
+  observacao: text("observacao"),
+  solicitadoEm: timestamp("solicitado_em", { withTimezone: true }).defaultNow().notNull(),
+  agendamentoData: date("agendamento_data"),
+  agendamentoHora: text("agendamento_hora"), // HH:MM
+  chegadaEm: timestamp("chegada_em", { withTimezone: true }),
+  chamadaEm: timestamp("chamada_em", { withTimezone: true }),
+  chamadaLocal: text("chamada_local"),
+  saidaEm: timestamp("saida_em", { withTimezone: true }),
+  ...auditoria,
+}, (t) => [index("recepcao_solicitacao_unidade").on(t.estabelecimentoId, t.situacao, t.solicitadoEm), index("recepcao_solicitacao_cidadao").on(t.cidadaoId)]);
+
+export const recepcaoHistorico = pgTable("recepcao_historico", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  solicitacaoId: uuid("solicitacao_id").notNull().references(() => recepcaoSolicitacao.id),
+  descricao: text("descricao").notNull(), // SOLICITADO, AGENDADO, ALTERADO, CHEGADA_PACIENTE, CHEGADA_CANCELADA, REALIZADO, PACIENTE_EVADIDO, ENCERRADO, OBSERVACAO
+  observacao: text("observacao"),
+  usuarioId: uuid("usuario_id").notNull().references(() => usuario.id),
+  criadoEm: timestamp("criado_em", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [index("recepcao_historico_solicitacao").on(t.solicitacaoId, t.criadoEm)]);

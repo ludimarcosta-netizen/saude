@@ -108,7 +108,7 @@ Gerado do menu real do SIGSS (`def_menus`, todas as ramificações, inclusive as
 | Atendimento › ACS › Mapa de Atendimento | mapaAtendimentoDomi.jsp | lacuna (avaliar uso) | — |
 | Atendimento › ACS › Mapa de Visitas | mapaVisitas.jsp | lacuna (avaliar uso) | — |
 | Atendimento › Serviços › Entrada de Serviços | servicosEntrada.jsp | lacuna (avaliar uso) | — |
-| Atendimento › Recepção | recepcaoAgendamento.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Recepção | recepcaoAgendamento.jsp | portado: /recepcao | 0062 |
 | Atendimento › Recepção › Agendamento | recepcaoAgendamento.jsp | lacuna (avaliar uso) | — |
 | Atendimento › Recepção › Atendimento | recepcaoAtendimento.jsp | lacuna (avaliar uso) | — |
 | Atendimento › Recepção › Programa(s) / Protocolo(s) | recepcaoAtendimentoPrestarInfo.jsp | lacuna (avaliar uso) | — |
@@ -192,7 +192,7 @@ Gerado do menu real do SIGSS (`def_menus`, todas as ramificações, inclusive as
 | Atendimento › Procedimentos › Odontol&oacute;gicos | procedimentoOdontologico.jsp | coberto | /pacientes (odonto) |
 | Atendimento › TFD › Laudo TFD | tfdSolicitacao.jsp | lacuna (avaliar uso) | — |
 | Atendimento › TFD › Controle TFD | tfdAnalise.jsp | lacuna (avaliar uso) | — |
-| Atendimento › Recepção › Cadastro de Fila | atbaFila.jsp | lacuna (avaliar uso) | — |
+| Atendimento › Recepção › Cadastro de Fila | atbaFila.jsp | portado: /recepcao/filas | 0062 |
 | Atendimento › Recepção › Fila | recepcaoFila.jsp | coberto | /fila |
 | Atendimento › Recepção › Recepção | atbaRecepcao.jsp | lacuna (avaliar uso) | — |
 | Atendimento › Recepção › Painel de Chamado Fila | #?painelChamadoFila | lacuna (avaliar uso) | — |
@@ -728,3 +728,12 @@ O módulo (plano, procedimentos por dente/face, odontograma) já existia, mas s�
 ### Profissionais sem login e histórico de unificações (autorizado pelo usuário)
 **Profissionais do histórico.** Atividades coletivas e planos odontológicos citam profissionais que nunca tiveram login no SIGSS. `scripts/migrar-profissionais-sem-login.ts` cadastrou 36 (por CNS válido) como **inativos, sem acesso** (`ativo=false`, `senha_hash` inválido que nunca confere, nenhuma linha em `acesso`, login `legado-<cns>`), só para vincular o histórico; reativar ou dar perfil é decisão do administrador. Os importadores odontológicos agora usam o profissional do plano (CNS) quando o atendimento não tem login. Resultado no banco de implantação: atividades coletivas 15.884 de 16.280 (as 396 restantes são da unidade CNES 2440466, que não está cadastrada) e 140.138 participações; planos odontológicos 42.797 ativos (SIGSS: 42.878), 278.134 procedimentos e dentes dos planos. A importação anterior tinha gravado 4.670 planos com o profissional do atendimento; os planos reimportados os duplicavam (mesmo paciente, unidade, data e procedimentos), e essas 4.670 cópias antigas foram marcadas como excluídas (exclusão lógica, reversível).
 **Unificações.** `scripts/legado/extrair-unificacoes.py` + `scripts/migrar-unificacoes.ts` (prévia por padrão; `--aplicar` grava) reaplicam o histórico pela mesma função auditada e reversível da tela: dos 1.516 pares não desfeitos do SIGSS, 469 já estavam deduplicados pela importação, 165 foram unificados (641 registros movidos; 1 recusado por registros incompatíveis), 90 ficaram de fora por ambiguidade e 791 por não haver cadastro correspondente aqui. Casamento por CPF/CNS e, na falta, por nome + nascimento (+ mãe). Cada unificação fica em "Unificação de código" com motivo "Histórico do SIGSS" e pode ser desfeita. As 579 desunificações do SIGSS foram respeitadas (pares desfeitos não são reaplicados).
+
+### Recepção de serviços (módulo ATBA do SIGSS) — portado
+Uso real no SIGSS (só contagem): cerca de 57 mil solicitações por ano e 245 mil atendidas desde 2018, em filas de Procedimentos, Raio X, Vacinas, Ultrassom, Mamografia e procedimentos do hospital. Era a maior área ainda sem equivalente. Fonte: `atbaRecepcao`, `atbaFila`, `atbaRecepcaoChamado` e `atbaChamado` (JSP/JS) e as tabelas `tb_atba_*` (só estrutura e ligações; dados ficam para a fase de importação). O servidor Java não está no backup: as transições foram reconstruídas do JS e das descrições do histórico (SOLICITADO, AGENDADO, ALTERADO, CHEGADA_PACIENTE, CHEGADA_CANCELADA, REALIZADO, PACIENTE_EVADIDO).
+- `/recepcao` (menu Atendimento › Recepção): lista por data da solicitação ou do agendamento, tipo de fila, fila e situação, com resumo; ações por linha: agendar/reagendar, chegou, chamar (com local), atendido, cancelar chegada, evadiu, encerrar (com motivo), excluir (só antes de atender) e histórico. Nova solicitação por paciente (nome, CNS ou CPF), fila e procedimento SIGTAP; com data e hora já nasce agendada.
+- `/recepcao/[id]`: histórico completo (data, hora, evento) e observações livres.
+- `/recepcao/filas` (Cadastro de Fila, exige `usuario:gerir`): nome único por unidade, tipo (consulta, procedimento, vacina, geral), cor, ativa e procedimentos SIGTAP atendidos (vazio = qualquer).
+- `/painel-recepcao`: painel de TV, atualiza a cada 5 s, só nome e inicial do sobrenome e o local.
+Regras no servidor: fila precisa estar ativa e ser da unidade; procedimento tem de pertencer à fila e existir no SIGTAP; data de agendamento não anterior a hoje e data e hora juntas; o mesmo paciente não tem duas solicitações abertas na mesma fila e procedimento (travado sob concorrência); transições atômicas (dois atendentes não passam um por cima do outro); só quem chegou é chamado; fila com solicitação aberta não se exclui. Permissões reaproveitam as existentes (`agenda:ler/escrever`, `fila:chamar/ver`). Tabelas `recepcao_fila`, `recepcao_solicitacao`, `recepcao_historico` (0062); 5 testes em `tests/recepcao.test.ts`.
+Pendente: o campo "Interação" (4 usos no último ano), os botões APAC e CMCE da tela original, o relatório `relatorioAtbaRecepcao`, o aviso por voz do painel (`textToSpeech`) e a ligação com a produção ambulatorial (BPA) a partir do atendido.

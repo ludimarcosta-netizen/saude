@@ -1,0 +1,25 @@
+import { db } from "@/db/client";
+import { comoAtor, exigirSessao } from "@/server/auth";
+import { chamadasRecepcao } from "@/server/recepcao";
+import { exigir } from "@/server/rbac";
+
+export const dynamic = "force-dynamic";
+
+/** Painel de chamado da Recepção para TV (SIGSS: Painel de Chamado Fila): atualiza a cada 5 s, só nome e inicial do sobrenome, sem menu. */
+export default async function PainelRecepcao() {
+  const s = await exigirSessao();
+  exigir(s.perfil, "fila:ver");
+  const chamados = await chamadasRecepcao(db, comoAtor(s), 5);
+  const [atual, ...anteriores] = chamados;
+  return (
+    <main className="grid min-h-dvh place-items-center bg-white px-6 text-center">
+      <meta httpEquiv="refresh" content="5" />
+      <div aria-live="polite">
+        <p className="text-[22px] text-muted">{atual?.fila ?? "Recepção"} — paciente chamado</p>
+        <p className="text-[clamp(40px,9vw,120px)] font-semibold leading-tight">{atual?.nome ?? "Aguarde"}</p>
+        {atual && <p className="mt-2 text-[clamp(28px,6vw,64px)]">{atual.local}</p>}
+        {anteriores.length > 0 && <p className="mt-10 text-[22px] text-muted">Anteriores: {anteriores.map((c) => `${c.nome} (${c.local})`).join(" · ")}</p>}
+      </div>
+    </main>
+  );
+}

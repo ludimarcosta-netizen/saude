@@ -435,6 +435,13 @@
       "when": 1797119239596,
       "tag": "0061_atividade_coletiva",
       "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1797122757611,
+      "tag": "0062_recepcao_servicos",
+      "breakpoints": true
     }
   ]
 }

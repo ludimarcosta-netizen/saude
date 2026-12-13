@@ -1,7 +1,7 @@
 "use client";
 import { useActionState } from "react";
 import type { Estado } from "../pacientes/actions";
-import { novaFamilia, riscoFamiliarAcao, salvarDomicilio } from "./actions";
+import { novaEquipe, novaFamilia, novoMembro, riscoFamiliarAcao, salvarDomicilio } from "./actions";
 
 const campo = "mt-1 w-full rounded-xl bg-black/[.06] px-3 py-2 text-[15px] text-ink outline-none";
 const rot = "block text-[13px] text-muted";
@@ -61,5 +61,36 @@ export function FormRiscoFamiliar({ familiaId }: { familiaId: string }) {
       <div className="flex items-end"><button disabled={p} className={btn}>Calcular e salvar</button></div>
       <div className="sm:col-span-4">{e.erro && <p role="alert" className="text-[13px] text-bad">{e.erro}</p>}{e.ok && <p role="status" className="text-[13px] text-ok">{e.ok}</p>}</div>
     </form>
+  );
+}
+
+function Msg({ e }: { e: Estado }) {
+  return <>{e.erro && <p role="alert" className="text-[13px] text-bad">{e.erro}</p>}{e.ok && <p role="status" className="text-[13px] text-ok">{e.ok}</p>}</>;
+}
+
+/** Cadastro de equipe: o INE precisa ser o do CNES (o PEC recusa a ficha com INE que ele não conhece). */
+export function FormEquipe() {
+  const [e, a, p] = useActionState<Estado, FormData>(novaEquipe, {});
+  return (
+    <form action={a} className="flex flex-wrap items-end gap-3" aria-label="Nova equipe">
+      <label className={rot}>INE (10 dígitos)<input name="ine" required inputMode="numeric" maxLength={10} className={`${campo} w-40`} /></label>
+      <label className={`${rot} min-w-56 flex-1`}>Nome da equipe<input name="nome" required minLength={2} maxLength={100} className={campo} /></label>
+      <button disabled={p} className={btn}>Cadastrar equipe</button><Msg e={e} />
+    </form>
+  );
+}
+
+export function FormMembro({ equipeId, profissionais, hoje }: { equipeId: string; profissionais: { id: string; nome: string }[]; hoje: string }) {
+  const [e, a, p] = useActionState<Estado, FormData>(novoMembro, {});
+  return (
+    <details className="mt-2"><summary className="cursor-pointer text-[13px] text-accent">Adicionar membro</summary>
+      <form action={a} className="mt-2 flex flex-wrap items-end gap-3" aria-label="Adicionar membro à equipe">
+        <input type="hidden" name="equipeId" value={equipeId} />
+        <label className={rot}>Profissional<select name="usuarioId" required defaultValue="" className={campo}><option value="">—</option>{profissionais.map((x) => <option key={x.id} value={x.id}>{x.nome}</option>)}</select></label>
+        <label className={rot}>Microárea<input name="microarea" inputMode="numeric" maxLength={2} placeholder="00" className={`${campo} w-20`} /></label>
+        <label className={rot}>Entrada<input name="entradaEm" type="date" max={hoje} defaultValue={hoje} className={campo} /></label>
+        <label className="flex items-center gap-1 pb-2 text-[13px]"><input type="checkbox" name="equipeMinima" />Equipe mínima</label>
+        <button disabled={p} className={btn}>Adicionar</button><Msg e={e} />
+      </form></details>
   );
 }

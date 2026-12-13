@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { and, between, eq, inArray, isNull } from "drizzle-orm";
 import { zipSync } from "fflate";
 import type { Db } from "@/db/client";
+import { inePorProfissional } from "./territorio";
 import { atividadeColetiva, atividadeColetivaParticipante, auditLog, consumoAlimentar, atendimento, atendimentoDiagnostico, cidadao, domicilio, visitaDomiciliar, estabelecimento, familia, familiaMembro, triagem, usuario } from "@/db/schema";
 import { cnsValido } from "@/lib/domain/cns";
 import { cpfValido } from "@/lib/domain/cpf";
@@ -37,6 +38,7 @@ const turno = (d: Date) => { const h = (d.getUTCHours() + 21) % 24; return h < 1
 export async function gerarLoteAtendimentoIndividual(db: Db, ator: Ator, p: { de: Date; ate: Date; ibge: string; instalacao: InstalacaoLedi; numLote?: number }) {
   exigir(ator.perfil, "faturamento:gerar");
   await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "esus_lote_atendimentoindividual", entidadeId: ator.estabelecimentoId, acao: "LEITURA" }); // exporta dados pessoais e clínicos
+  const ines = await inePorProfissional(db, ator.estabelecimentoId); // INE da equipe ativa de cada profissional (cabeçalho das fichas)
   const [estab] = await db.select().from(estabelecimento).where(eq(estabelecimento.id, ator.estabelecimentoId));
   const linhas = await db
     .select({ a: atendimento, c: cidadao, u: usuario })
@@ -123,7 +125,7 @@ export async function gerarLoteAtendimentoIndividual(db: Db, ator: Ator, p: { de
       const itens = g.itens.slice(i, i + 99);
       const ficha: FichaAtendimentoIndividual = {
         uuidFicha: uuidEstavel(estab.cnes, itens), tpCdsOrigem: 3,
-        headerTransport: { lotacaoFormPrincipal: { profissionalCNS: g.u.cns!, cboCodigo_2002: g.u.cbo!, cnes: estab.cnes }, dataAtendimento: Math.min(...itens.map((x) => x.dataHoraInicialAtendimento)), codigoIbgeMunicipio: p.ibge },
+        headerTransport: { lotacaoFormPrincipal: { profissionalCNS: g.u.cns!, cboCodigo_2002: g.u.cbo!, cnes: estab.cnes, ...(ines.get(g.u.id) ? { ine: ines.get(g.u.id)! } : {}) }, dataAtendimento: Math.min(...itens.map((x) => x.dataHoraInicialAtendimento)), codigoIbgeMunicipio: p.ibge },
         atendimentosIndividuais: itens,
       };
       const erros = validarFichaAtendimentoIndividual(ficha);
@@ -137,7 +139,7 @@ export async function gerarLoteAtendimentoIndividual(db: Db, ator: Ator, p: { de
       const itens = g.itens.slice(i, i + 99);
       const ficha: FichaAtendimentoOdonto = {
         uuidFicha: uuidEstavel(estab.cnes, itens), tpCdsOrigem: 3,
-        headerTransport: { lotacaoFormPrincipal: { profissionalCNS: g.u.cns!, cboCodigo_2002: g.u.cbo!, cnes: estab.cnes }, dataAtendimento: Math.min(...itens.map((x) => x.dataHoraInicialAtendimento)), codigoIbgeMunicipio: p.ibge },
+        headerTransport: { lotacaoFormPrincipal: { profissionalCNS: g.u.cns!, cboCodigo_2002: g.u.cbo!, cnes: estab.cnes, ...(ines.get(g.u.id) ? { ine: ines.get(g.u.id)! } : {}) }, dataAtendimento: Math.min(...itens.map((x) => x.dataHoraInicialAtendimento)), codigoIbgeMunicipio: p.ibge },
         atendimentosOdontologicos: itens,
       };
       const erros = validarFichaAtendimentoOdonto(ficha);
@@ -154,6 +156,7 @@ export async function gerarLoteCadastroIndividual(db: Db, ator: Ator, p: { profi
   exigir(ator.perfil, "faturamento:gerar");
   await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "esus_lote_cadastroindividual", entidadeId: ator.estabelecimentoId, acao: "LEITURA" }); // exporta dados pessoais e clínicos
   const agora = p.agora ?? new Date();
+  const ines = await inePorProfissional(db, ator.estabelecimentoId); // INE da equipe ativa de cada profissional (cabeçalho das fichas)
   const [estab] = await db.select().from(estabelecimento).where(eq(estabelecimento.id, ator.estabelecimentoId));
   const [u] = await db.select().from(usuario).where(eq(usuario.login, p.profissionalLogin.toLowerCase()));
   if (!u?.cns || !cnsValido(u.cns) || !u.cbo || !/^\d{6}$/.test(u.cbo)) throw new Error("Profissional sem CNS válido ou CBO");
@@ -184,7 +187,7 @@ export async function gerarLoteCadastroIndividual(db: Db, ator: Ator, p: { profi
     const ficha: FichaCadastroIndividual = {
       uuid: uuidFicha, uuidFichaOriginadora: uuidFicha, tpCdsOrigem: 3, fichaAtualizada: false, statusTermoRecusaCadastroIndividualAtencaoBasica: false,
       emSituacaoDeRua: { statusSituacaoRua: rua }, informacoesSocioDemograficas: { statusDesejaInformarOrientacaoSexual: false, statusDesejaInformarIdentidadeGenero: false },
-      headerTransport: { profissionalCNS: u.cns, cboCodigo_2002: u.cbo, cnes: estab.cnes, dataAtendimento: agora.getTime(), codigoIbgeMunicipio: p.ibge },
+      headerTransport: { profissionalCNS: u.cns, cboCodigo_2002: u.cbo, cnes: estab.cnes, ...(ines.get(u.id) ? { ine: ines.get(u.id)! } : {}), dataAtendimento: agora.getTime(), codigoIbgeMunicipio: p.ibge },
       identificacaoUsuarioCidadao: {
         codigoIbgeMunicipioNascimento: municipioNasc, nomeCidadao: c.nome, dataNascimentoCidadao: Date.parse(`${c.nascimento}T12:00:00Z`), sexoCidadao: SEXO[c.sexo] ?? 4, racaCorCidadao: c.racaCor, nacionalidadeCidadao: c.nacionalidade,
         nomeMaeCidadao: c.nomeMae, ...(c.nomePai ? { nomePaiCidadao: c.nomePai } : {}),
@@ -212,6 +215,7 @@ export async function gerarLoteCadastroDomiciliar(db: Db, ator: Ator, p: { profi
   exigir(ator.perfil, "faturamento:gerar");
   await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "esus_lote_cadastrodomiciliar", entidadeId: ator.estabelecimentoId, acao: "LEITURA" }); // exporta dados pessoais e clínicos
   const agora = p.agora ?? new Date();
+  const ines = await inePorProfissional(db, ator.estabelecimentoId); // INE da equipe ativa de cada profissional (cabeçalho das fichas)
   const [estab] = await db.select().from(estabelecimento).where(eq(estabelecimento.id, ator.estabelecimentoId));
   const [u] = await db.select().from(usuario).where(eq(usuario.login, p.profissionalLogin.toLowerCase()));
   if (!u?.cns || !cnsValido(u.cns) || !u.cbo || !/^\d{6}$/.test(u.cbo)) throw new Error("Profissional sem CNS válido ou CBO");
@@ -252,7 +256,7 @@ export async function gerarLoteCadastroDomiciliar(db: Db, ator: Ator, p: { profi
     const uuidFicha = `${randomUUID()}-${String(estab.cnes).slice(-4)}`;
     const ficha: FichaCadastroDomiciliar = {
       uuid: uuidFicha, uuidFichaOriginadora: uuidFicha, tpCdsOrigem: 3, fichaAtualizada: false, statusTermoRecusa: false, tipoDeImovel: tipoImovel, tipoEndereco: TIPO_ENDERECO_LOGRADOURO, condicaoMoradia: { localizacao, situacaoMoradiaPosseTerra: situacaoMoradia },
-      headerTransport: { profissionalCNS: u.cns, cboCodigo_2002: u.cbo, cnes: estab.cnes, dataAtendimento: agora.getTime(), codigoIbgeMunicipio: p.ibge },
+      headerTransport: { profissionalCNS: u.cns, cboCodigo_2002: u.cbo, cnes: estab.cnes, ...(ines.get(u.id) ? { ine: ines.get(u.id)! } : {}), dataAtendimento: agora.getTime(), codigoIbgeMunicipio: p.ibge },
       enderecoLocalPermanencia: { nomeLogradouro: tipoLog.nome, ...(numero ? { numero } : { stSemNumero: true }), ...(complemento ? { complemento } : {}), bairro, ...(cep ? { cep } : {}), codigoIbgeMunicipio: p.ibge, numeroDneUf: ufDne, tipoLogradouroNumeroDne: tipoLog.dne },
       familias,
     };
@@ -272,6 +276,7 @@ export async function gerarLoteVisitaDomiciliar(db: Db, ator: Ator, p: { de: str
   exigir(ator.perfil, "faturamento:gerar");
   await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "esus_lote_visitadomiciliar", entidadeId: ator.estabelecimentoId, acao: "LEITURA" }); // exporta dados pessoais e clínicos
   const agora = p.agora ?? new Date();
+  const ines = await inePorProfissional(db, ator.estabelecimentoId); // INE da equipe ativa de cada profissional (cabeçalho das fichas)
   const [estab] = await db.select().from(estabelecimento).where(eq(estabelecimento.id, ator.estabelecimentoId));
   const linhas = await db.select({ v: visitaDomiciliar, c: cidadao, u: usuario }).from(visitaDomiciliar)
     .innerJoin(cidadao, eq(cidadao.id, visitaDomiciliar.cidadaoId)).innerJoin(usuario, eq(usuario.id, visitaDomiciliar.profissionalId))
@@ -307,7 +312,7 @@ export async function gerarLoteVisitaDomiciliar(db: Db, ator: Ator, p: { de: str
     for (let i = 0; i < g.itens.length; i += 99) {
       const ficha: FichaVisitaDomiciliar = {
         uuidFicha: uuidEstavel(estab.cnes, [g.dia, g.u.id, g.itens]), tpCdsOrigem: 3,
-        headerTransport: { profissionalCNS: g.u.cns!, cboCodigo_2002: g.u.cbo!, cnes: estab.cnes, dataAtendimento: horaAtendimento(g.dia, agora), codigoIbgeMunicipio: p.ibge },
+        headerTransport: { profissionalCNS: g.u.cns!, cboCodigo_2002: g.u.cbo!, cnes: estab.cnes, ...(ines.get(g.u.id) ? { ine: ines.get(g.u.id)! } : {}), dataAtendimento: horaAtendimento(g.dia, agora), codigoIbgeMunicipio: p.ibge },
         visitasDomiciliares: g.itens.slice(i, i + 99),
       };
       const erros = validarFichaVisitaDomiciliar(ficha, agora.getTime());
@@ -328,6 +333,7 @@ export async function gerarLoteAtividadeColetiva(db: Db, ator: Ator, p: { de: st
   exigir(ator.perfil, "faturamento:gerar");
   await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "esus_lote_atividadecoletiva", entidadeId: ator.estabelecimentoId, acao: "LEITURA" }); // exporta dados pessoais
   const agora = p.agora ?? new Date();
+  const ines = await inePorProfissional(db, ator.estabelecimentoId); // INE da equipe ativa de cada profissional (cabeçalho das fichas)
   const [estab] = await db.select().from(estabelecimento).where(eq(estabelecimento.id, ator.estabelecimentoId));
   const atividades = await db.select().from(atividadeColetiva)
     .where(and(eq(atividadeColetiva.estabelecimentoId, ator.estabelecimentoId), isNull(atividadeColetiva.excluidoEm), between(atividadeColetiva.data, p.de, p.ate)));
@@ -373,7 +379,7 @@ export async function gerarLoteAtividadeColetiva(db: Db, ator: Ator, p: { de: st
     const alteradasNominais = (porAtividade.get(a.id) ?? []).filter((r) => r.x.avaliacaoAlterada).length;
     const ficha: FichaAtividadeColetiva = {
       uuidFicha: uuidEstavel(estab.cnes, [a.id, a.data, a.procedimento]), tbCdsOrigem: 3,
-      headerTransport: { profissionalCNS: resp.cns, cboCodigo_2002: cboResp, cnes: estab.cnes, dataAtendimento: horaAtendimento(a.data, agora), codigoIbgeMunicipio: p.ibge },
+      headerTransport: { profissionalCNS: resp.cns, cboCodigo_2002: cboResp, cnes: estab.cnes, ...(ines.get(resp.id) ? { ine: ines.get(resp.id)! } : {}), dataAtendimento: horaAtendimento(a.data, agora), codigoIbgeMunicipio: p.ibge },
       atividadeTipo: ATIVIDADE_TIPO_AVALIACAO_PROCEDIMENTO_COLETIVO, ...(der.praticas.includes(PRATICA_OUTRO_PROCEDIMENTO_COLETIVO) ? { procedimento: a.procedimento } : {}),
       cnesLocalAtividade: estab.cnes, profissionais, publicoAlvo, praticasEmSaude: der.praticas, ...(der.temas.length ? { temasParaSaude: der.temas } : {}),
       participantes: lista, numParticipantes, numAvaliacoesAlteradas: Math.min(Math.max(pse?.avaliacoesAlteradas ?? 0, alteradasNominais), numParticipantes),
@@ -392,6 +398,7 @@ export async function gerarLoteConsumoAlimentar(db: Db, ator: Ator, p: { de: str
   exigir(ator.perfil, "faturamento:gerar");
   await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "esus_lote_consumoalimentar", entidadeId: ator.estabelecimentoId, acao: "LEITURA" }); // exporta dados pessoais
   const agora = p.agora ?? new Date();
+  const ines = await inePorProfissional(db, ator.estabelecimentoId); // INE da equipe ativa de cada profissional (cabeçalho das fichas)
   const [estab] = await db.select().from(estabelecimento).where(eq(estabelecimento.id, ator.estabelecimentoId));
   const linhas = await db.select({ f: consumoAlimentar, c: cidadao, u: usuario }).from(consumoAlimentar)
     .innerJoin(cidadao, eq(cidadao.id, consumoAlimentar.cidadaoId)).innerJoin(usuario, eq(usuario.id, consumoAlimentar.profissionalId))
@@ -407,7 +414,7 @@ export async function gerarLoteConsumoAlimentar(db: Db, ator: Ator, p: { de: str
     if (!usaCpf && !JUSTIFICATIVA_SEM_CPF) { pendencias.push(`${rot}: paciente sem CPF; defina ESUS_JUSTIFICATIVA_SEM_CPF (código LEDI)`); continue; }
     const ficha: FichaConsumoAlimentar = {
       uuidFicha: uuidEstavel(estab.cnes, [f.id, f.data]), tpCdsOrigem: 3,
-      headerTransport: { profissionalCNS: u.cns, cboCodigo_2002: u.cbo, cnes: estab.cnes, dataAtendimento: horaAtendimento(f.data, agora), codigoIbgeMunicipio: p.ibge },
+      headerTransport: { profissionalCNS: u.cns, cboCodigo_2002: u.cbo, cnes: estab.cnes, ...(ines.get(u.id) ? { ine: ines.get(u.id)! } : {}), dataAtendimento: horaAtendimento(f.data, agora), codigoIbgeMunicipio: p.ibge },
       ...(usaCpf ? { cpfCidadao: c.cpf!, stCidadaoNaoPossuiCpf: false } : { cnsCidadao: c.cns!, stCidadaoNaoPossuiCpf: true, justificativaCidadaoNaoPossuiCpf: JUSTIFICATIVA_SEM_CPF }),
       dataNascimento: Date.parse(`${c.nascimento}T12:00:00Z`), sexo: SEXO[c.sexo] ?? 4, localAtendimento: f.localAtendimento, faixa: f.faixa as FichaConsumoAlimentar["faixa"], respostas: f.respostas,
     };

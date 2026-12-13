@@ -1,7 +1,7 @@
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
-import { auditLog, cidadao, domicilio, equipe, familia, familiaMembro } from "@/db/schema";
+import { acesso, auditLog, cidadao, domicilio, equipe, equipeMembro, familia, familiaMembro, usuario } from "@/db/schema";
 import type { Ator } from "./cidadao";
 import { contatoSchema } from "./cidadao";
 import { exigir } from "./rbac";
@@ -91,4 +91,67 @@ export async function familiasDaUnidade(db: Db, ator: Ator) {
 export async function equipesDaUnidade(db: Db, ator: Ator) {
   exigir(ator.perfil, "cidadao:ler");
   return db.select().from(equipe).where(and(eq(equipe.estabelecimentoId, ator.estabelecimentoId), eq(equipe.ativa, true))).orderBy(equipe.nome);
+}
+
+const hojeBr = () => new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10);
+export const membroSchema = z.object({
+  equipeId: z.uuid(), usuarioId: z.uuid("Escolha o profissional"),
+  microarea: z.preprocess((v) => (v === "" ? undefined : v), z.string().regex(/^\d{2}$/, "Microárea com 2 dígitos").optional()),
+  equipeMinima: z.coerce.boolean().default(false),
+  entradaEm: z.preprocess((v) => (v === "" || v == null ? undefined : v), z.iso.date("Data de entrada inválida").optional()),
+});
+
+/** Coloca o profissional na equipe (entrada hoje ou na data informada, nunca no futuro). O profissional precisa ter acesso a esta unidade e ainda não estar ativo na mesma equipe. */
+export async function adicionarMembro(db: Db, ator: Ator, entrada: z.input<typeof membroSchema>) {
+  exigir(ator.perfil, "cidadao:escrever");
+  const d = membroSchema.parse(entrada);
+  const entradaEm = d.entradaEm ?? hojeBr();
+  if (entradaEm > hojeBr()) throw new Error("A data de entrada não pode ser futura");
+  return db.transaction(async (tx) => {
+    const [e] = await tx.select({ id: equipe.id }).from(equipe).where(and(eq(equipe.id, d.equipeId), eq(equipe.estabelecimentoId, ator.estabelecimentoId), eq(equipe.ativa, true), isNull(equipe.excluidoEm)));
+    if (!e) throw new Error("Equipe não encontrada nesta unidade");
+    const [u] = await tx.select({ id: usuario.id }).from(usuario).innerJoin(acesso, eq(acesso.usuarioId, usuario.id))
+      .where(and(eq(usuario.id, d.usuarioId), eq(usuario.ativo, true), isNull(usuario.excluidoEm), eq(acesso.estabelecimentoId, ator.estabelecimentoId))).limit(1);
+    if (!u) throw new Error("Profissional inexistente, inativo ou sem acesso a esta unidade");
+    try {
+      const [m] = await tx.insert(equipeMembro).values({ equipeId: d.equipeId, usuarioId: d.usuarioId, microarea: d.microarea ?? null, equipeMinima: d.equipeMinima, entradaEm }).returning();
+      await tx.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "equipe_membro", entidadeId: m.id, acao: "INCLUSAO", depois: { equipeId: d.equipeId, usuarioId: d.usuarioId } });
+      return m;
+    } catch (err) {
+      if ((err as { code?: string; cause?: { code?: string } }).code === "23505" || (err as { cause?: { code?: string } }).cause?.code === "23505") throw new Error("Profissional já é membro ativo desta equipe");
+      throw err;
+    }
+  });
+}
+
+/** Encerra a participação (data de saída hoje ou informada, entre a entrada e hoje). */
+export async function encerrarMembro(db: Db, ator: Ator, id: string, saidaEm?: string) {
+  exigir(ator.perfil, "cidadao:escrever");
+  z.uuid().parse(id);
+  const saida = z.iso.date("Data de saída inválida").default(hojeBr()).parse(saidaEm || undefined);
+  if (saida > hojeBr()) throw new Error("A data de saída não pode ser futura");
+  const [x] = await db.select({ m: equipeMembro }).from(equipeMembro).innerJoin(equipe, eq(equipe.id, equipeMembro.equipeId))
+    .where(and(eq(equipeMembro.id, id), eq(equipe.estabelecimentoId, ator.estabelecimentoId), isNull(equipeMembro.saidaEm), isNull(equipeMembro.excluidoEm)));
+  if (!x) throw new Error("Vínculo não encontrado ou já encerrado");
+  if (saida < x.m.entradaEm) throw new Error("A saída não pode ser anterior à entrada");
+  await db.update(equipeMembro).set({ saidaEm: saida, atualizadoEm: new Date() }).where(eq(equipeMembro.id, id));
+  await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "equipe_membro", entidadeId: id, acao: "ALTERACAO", antes: { saidaEm: null }, depois: { saidaEm: saida } });
+}
+
+/** Equipes da unidade com os membros ativos (nome, microárea, entrada). */
+export async function equipesComMembros(db: Db, ator: Ator) {
+  const equipes = await equipesDaUnidade(db, ator);
+  if (!equipes.length) return [];
+  const ms = await db.select({ m: equipeMembro, nome: usuario.nome, cbo: usuario.cbo }).from(equipeMembro).innerJoin(usuario, eq(usuario.id, equipeMembro.usuarioId))
+    .where(and(inArray(equipeMembro.equipeId, equipes.map((e) => e.id)), isNull(equipeMembro.saidaEm), isNull(equipeMembro.excluidoEm))).orderBy(usuario.nome);
+  return equipes.map((e) => ({ ...e, membros: ms.filter((x) => x.m.equipeId === e.id) }));
+}
+
+/** INE da equipe ativa de cada profissional da unidade (a de entrada mais antiga quando há mais de uma). Usado no cabeçalho das fichas do e-SUS. */
+export async function inePorProfissional(db: Db, estabelecimentoId: string): Promise<Map<string, string>> {
+  const r = await db.select({ usuarioId: equipeMembro.usuarioId, ine: equipe.ine }).from(equipeMembro).innerJoin(equipe, eq(equipe.id, equipeMembro.equipeId))
+    .where(and(eq(equipe.estabelecimentoId, estabelecimentoId), eq(equipe.ativa, true), isNull(equipe.excluidoEm), isNull(equipeMembro.saidaEm), isNull(equipeMembro.excluidoEm))).orderBy(equipeMembro.entradaEm, equipe.ine);
+  const out = new Map<string, string>();
+  for (const x of r) if (!out.has(x.usuarioId)) out.set(x.usuarioId, x.ine);
+  return out;
 }

@@ -909,6 +909,21 @@ export const equipe = pgTable(
   },
 );
 
+/**
+ * Membros da equipe (SIGSS tb_equipes_membros): profissional, microárea que cobre e período de atuação. O INE da equipe ativa do profissional vai no cabeçalho das fichas do e-SUS,
+ * que é o que atribui a produção à equipe nos indicadores.
+ */
+export const equipeMembro = pgTable("equipe_membro", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  equipeId: uuid("equipe_id").notNull().references(() => equipe.id),
+  usuarioId: uuid("usuario_id").notNull().references(() => usuario.id),
+  microarea: text("microarea"), // 2 dígitos
+  equipeMinima: boolean("equipe_minima").notNull().default(false),
+  entradaEm: date("entrada_em").notNull(),
+  saidaEm: date("saida_em"),
+  ...auditoria,
+}, (t) => [uniqueIndex("equipe_membro_ativo").on(t.equipeId, t.usuarioId).where(sql`${t.saidaEm} is null and ${t.excluidoEm} is null`), index("equipe_membro_usuario").on(t.usuarioId)]);
+
 export const domicilio = pgTable(
   "domicilio",
   {

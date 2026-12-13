@@ -6,7 +6,7 @@ import { cidadao } from "@/db/schema";
 import { limparDigitos } from "@/lib/domain/cpf";
 import { comoAtor, exigirSessao } from "@/server/auth";
 import { registrarRiscoFamiliar } from "@/server/risco-familiar";
-import { atualizarDomicilio, criarFamilia } from "@/server/territorio";
+import { adicionarMembro, atualizarDomicilio, criarEquipe, criarFamilia, encerrarMembro } from "@/server/territorio";
 import type { Estado } from "../pacientes/actions";
 
 function msg(e: unknown): string {
@@ -52,4 +52,28 @@ export async function riscoFamiliarAcao(_: Estado, fd: FormData): Promise<Estado
     revalidatePath("/territorio");
     return { ok: `Risco ${r.risco} (escore ${r.escore}).` };
   } catch (e) { return { erro: msg(e) }; }
+}
+
+export async function novaEquipe(_: Estado, fd: FormData): Promise<Estado> {
+  const s = await exigirSessao();
+  try {
+    const e = await criarEquipe(db, comoAtor(s), { ine: String(fd.get("ine") ?? "").replace(/\D/g, ""), nome: String(fd.get("nome") ?? "") });
+    revalidatePath("/territorio");
+    return { ok: `Equipe cadastrada: ${e.nome}` };
+  } catch (e) { return { erro: msg(e) }; }
+}
+
+export async function novoMembro(_: Estado, fd: FormData): Promise<Estado> {
+  const s = await exigirSessao();
+  try {
+    await adicionarMembro(db, comoAtor(s), { equipeId: String(fd.get("equipeId") ?? ""), usuarioId: String(fd.get("usuarioId") ?? ""), microarea: String(fd.get("microarea") ?? ""), equipeMinima: fd.get("equipeMinima") === "on", entradaEm: String(fd.get("entradaEm") ?? "") });
+    revalidatePath("/territorio");
+    return { ok: "Membro adicionado." };
+  } catch (e) { return { erro: msg(e) }; }
+}
+
+export async function sairDaEquipe(fd: FormData): Promise<void> {
+  const s = await exigirSessao();
+  await encerrarMembro(db, comoAtor(s), String(fd.get("id") ?? ""), String(fd.get("saidaEm") ?? ""));
+  revalidatePath("/territorio");
 }

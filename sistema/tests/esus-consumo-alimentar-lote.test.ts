@@ -46,6 +46,22 @@ describe("lote e-SUS de Marcadores de Consumo Alimentar (PostgreSQL real)", () =
     expect(Object.keys(arq)).toHaveLength(1);
     expect(Object.keys(arq)[0].endsWith(".esus")).toBe(true);
   });
+  it("o INE da equipe ativa do profissional vai no arquivo; sem vínculo ativo não vai", async () => {
+    const { PERGUNTAS } = await import("@/lib/integracoes/esus/consumo-alimentar");
+    const completas = PERGUNTAS.MAIOR_2A.map((q) => (q.multipla ? { pergunta: q.codigo, multipla: [0, 2] } : { pergunta: q.codigo, resposta: 1 }));
+    const outroDia = new Date(Date.parse(`${dia}T12:00:00Z`) + 86400000).toISOString().slice(0, 10);
+    const [prof] = await m.db.insert(m.s.usuario).values({ login: `ca-ine-${suf}`, nome: `Prof Ine ${suf}`, senhaHash: "x", cns: cns("70881" + "55" + suf), cbo: "223505" } as never).returning();
+    const [pac] = await m.db.insert(m.s.cidadao).values({ nome: `Cons Ine ${suf}`, chaveFonetica: "CI", nascimento: "1980-01-01", sexo: "F", cpf: "52998224725" } as never).returning();
+    await m.db.insert(m.s.consumoAlimentar).values({ cidadaoId: pac.id, estabelecimentoId: ator.estabelecimentoId, profissionalId: prof.id, data: outroDia, faixa: "MAIOR_2A", localAtendimento: 1, respostas: completas } as never);
+    const txtDe = (zip: Uint8Array | null) => Buffer.from(Object.values(unzipSync(zip!))[0]).toString("latin1");
+    const ine = `7${suf}001`;
+    expect(txtDe((await m.esus.gerarLoteConsumoAlimentar(m.db, ator, { de: outroDia, ate: outroDia, ibge: "5205471", instalacao: inst })).arquivo)).not.toContain(ine);
+    const [eq1] = await m.db.insert(m.s.equipe).values({ estabelecimentoId: ator.estabelecimentoId, ine, nome: `Equipe Ine ${suf}` } as never).returning();
+    const [v] = await m.db.insert(m.s.equipeMembro).values({ equipeId: eq1.id, usuarioId: prof.id, entradaEm: "2020-01-01" } as never).returning();
+    expect(txtDe((await m.esus.gerarLoteConsumoAlimentar(m.db, ator, { de: outroDia, ate: outroDia, ibge: "5205471", instalacao: inst })).arquivo)).toContain(ine);
+    await m.db.update(m.s.equipeMembro).set({ saidaEm: "2021-01-01" }).where(eq(m.s.equipeMembro.id, v.id));
+    expect(txtDe((await m.esus.gerarLoteConsumoAlimentar(m.db, ator, { de: outroDia, ate: outroDia, ibge: "5205471", instalacao: inst })).arquivo)).not.toContain(ine);
+  });
   it("sem fichas no período não gera arquivo; exige permissão de faturamento", async () => {
     const r = await m.esus.gerarLoteConsumoAlimentar(m.db, ator, { de: "1850-01-01", ate: "1850-01-02", ibge: "5205471", instalacao: inst });
     expect(r.fichas).toBe(0); expect(r.arquivo).toBeNull();

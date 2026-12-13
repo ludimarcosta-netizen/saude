@@ -37,8 +37,8 @@ describe("dados pessoais e foto do cadastro (PostgreSQL real)", () => {
   });
 
   it("grava documentos e dados sociais, valida formatos e datas, limpa em branco, audita e exige permissão", async () => {
-    const r = await m.c.atualizarDadosPessoais(m.db, ator, pac, { rg: " 1234567 ", rgUf: "go", rgEmissaoEm: "2000-01-10", pis: "123.45678.91-9", dnv: "12345678901", ocupacaoCbo: "2251-25", estadoCivil: "2", grauInstrucao: "3", religiao: "4" });
-    expect([r.rg, r.rgUf, r.rgEmissaoEm, r.pis, r.dnv, r.ocupacaoCbo, r.estadoCivil, r.grauInstrucao, r.religiao]).toEqual(["1234567", "GO", "2000-01-10", "12345678919", "12345678901", "225125", "2", "3", "4"]);
+    const r = await m.c.atualizarDadosPessoais(m.db, ator, pac, { rg: " 1234567 ", rgUf: "go", rgEmissaoEm: "2000-01-10", pis: "123.45678.91-9", dnv: "12345678901", ocupacaoCbo: "2251-25", estadoCivil: "2", situacaoFamiliar: "4", grauInstrucao: "3", religiao: "4" });
+    expect([r.rg, r.rgUf, r.rgEmissaoEm, r.pis, r.dnv, r.ocupacaoCbo, r.estadoCivil, r.situacaoFamiliar, r.grauInstrucao, r.religiao]).toEqual(["1234567", "GO", "2000-01-10", "12345678919", "12345678901", "225125", "2", "4", "3", "4"]);
     await expect(m.c.atualizarDadosPessoais(m.db, ator, pac, { pis: "12345678918" })).rejects.toThrow(/PIS.PASEP inválido/);
     await expect(m.c.atualizarDadosPessoais(m.db, ator, pac, { dnv: "123" })).rejects.toThrow(/11 dígitos/);
     await expect(m.c.atualizarDadosPessoais(m.db, ator, pac, { ocupacaoCbo: "12345" })).rejects.toThrow(/CBO com 6 dígitos/);

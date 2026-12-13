@@ -216,6 +216,7 @@ export const dadosPessoaisSchema = z.object({
   pis: z.preprocess((v) => (typeof v === "string" && v.trim() ? limparDigitos(v) : undefined), z.string().refine(pisValido, "PIS/PASEP inválido (11 dígitos com dígito verificador)").optional()),
   dnv: z.preprocess((v) => (typeof v === "string" && v.trim() ? limparDigitos(v) : undefined), z.string().regex(/^\d{11}$/, "Declaração de nascido vivo: 11 dígitos").optional()),
   estadoCivil: z.preprocess(op, z.string().trim().max(10).optional()),
+  situacaoFamiliar: z.preprocess(op, z.string().trim().max(10).optional()),
   grauInstrucao: z.preprocess(op, z.string().trim().max(10).optional()),
   religiao: z.preprocess(op, z.string().trim().max(10).optional()),
   ocupacaoCbo: z.preprocess((v) => (typeof v === "string" && v.trim() ? limparDigitos(v) : undefined), z.string().regex(/^\d{6}$/, "Ocupação: CBO com 6 dígitos").optional()),
@@ -226,7 +227,7 @@ export async function dominiosPessoais(db: Db, ator: Ator) {
   exigir(ator.perfil, "cidadao:ler");
   const r = await db.select().from(dominioPessoal).orderBy(dominioPessoal.tipo, dominioPessoal.nome);
   const por = (t: string) => r.filter((x) => x.tipo === t).map((x) => ({ codigo: x.codigo, nome: x.nome }));
-  return { estadoCivil: por("ESTADO_CIVIL"), grauInstrucao: por("GRAU_INSTRUCAO"), orgaoEmissor: por("ORGAO_EMISSOR"), religiao: por("RELIGIAO") };
+  return { estadoCivil: por("ESTADO_CIVIL"), grauInstrucao: por("GRAU_INSTRUCAO"), orgaoEmissor: por("ORGAO_EMISSOR"), religiao: por("RELIGIAO"), situacaoFamiliar: por("SITUACAO_FAMILIAR") };
 }
 
 /**
@@ -240,13 +241,13 @@ export async function atualizarDadosPessoais(db: Db, ator: Ator, id: string, ent
   const hoje = new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10);
   const doms = await dominiosPessoais(db, ator);
   const conferir = (rot: string, lista: { codigo: string }[], v: string | undefined) => { if (v && lista.length && !lista.some((x) => x.codigo === v)) throw new Error(`${rot} não consta no catálogo`); };
-  conferir("Estado civil", doms.estadoCivil, d.estadoCivil); conferir("Grau de instrução", doms.grauInstrucao, d.grauInstrucao); conferir("Órgão emissor", doms.orgaoEmissor, d.rgOrgaoEmissor); conferir("Religião", doms.religiao, d.religiao);
+  conferir("Estado civil", doms.estadoCivil, d.estadoCivil); conferir("Grau de instrução", doms.grauInstrucao, d.grauInstrucao); conferir("Órgão emissor", doms.orgaoEmissor, d.rgOrgaoEmissor); conferir("Religião", doms.religiao, d.religiao); conferir("Situação familiar", doms.situacaoFamiliar, d.situacaoFamiliar);
   if (d.rgEmissaoEm && d.rgEmissaoEm > hoje) throw new Error("Data de emissão do RG no futuro");
   return db.transaction(async (tx) => {
     const [antes] = await tx.select().from(cidadao).where(and(eq(cidadao.id, id), isNull(cidadao.excluidoEm)));
     if (!antes) throw new Error("Paciente não encontrado");
     if (d.rgEmissaoEm && d.rgEmissaoEm < antes.nascimento) throw new Error("Data de emissão do RG anterior ao nascimento");
-    const v = { rg: d.rg ?? null, rgOrgaoEmissor: d.rgOrgaoEmissor ?? null, rgUf: d.rgUf ?? null, rgEmissaoEm: d.rgEmissaoEm ?? null, pis: d.pis ?? null, dnv: d.dnv ?? null, estadoCivil: d.estadoCivil ?? null,
+    const v = { rg: d.rg ?? null, rgOrgaoEmissor: d.rgOrgaoEmissor ?? null, rgUf: d.rgUf ?? null, rgEmissaoEm: d.rgEmissaoEm ?? null, pis: d.pis ?? null, dnv: d.dnv ?? null, estadoCivil: d.estadoCivil ?? null, situacaoFamiliar: d.situacaoFamiliar ?? null,
       grauInstrucao: d.grauInstrucao ?? null, religiao: d.religiao ?? null, ocupacaoCbo: d.ocupacaoCbo ?? null };
     const [depois] = await tx.update(cidadao).set({ ...v, atualizadoEm: new Date() }).where(eq(cidadao.id, id)).returning();
     await tx.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "cidadao", entidadeId: id, acao: "ALTERACAO", antes: Object.fromEntries(Object.keys(v).map((k) => [k, (antes as Record<string, unknown>)[k]])), depois: v });

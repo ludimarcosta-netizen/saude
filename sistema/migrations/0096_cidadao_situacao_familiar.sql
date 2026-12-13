@@ -1,0 +1,1 @@
+ALTER TABLE "cidadao" ADD COLUMN "situacao_familiar" text;

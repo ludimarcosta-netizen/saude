@@ -65,7 +65,7 @@ export const cidadao = pgTable(
     racaCor: integer("raca_cor"), // 1 branca, 2 preta, 3 parda, 4 amarela, 5 indígena
     rg: text("rg"), rgOrgaoEmissor: text("rg_orgao_emissor"), rgUf: text("rg_uf"), rgEmissaoEm: date("rg_emissao_em"), // SIGSS entf_rg*; órgão pelo catálogo dominio_pessoal (ORGAO_EMISSOR)
     pis: text("pis"), dnv: text("dnv"), // PIS/PASEP (11 dígitos, dígito verificador) e declaração de nascido vivo (11 dígitos)
-    estadoCivil: text("estado_civil"), grauInstrucao: text("grau_instrucao"), religiao: text("religiao"), ocupacaoCbo: text("ocupacao_cbo"), // códigos do SIGSS (dominio_pessoal) e CBO 2002 de 6 dígitos
+    estadoCivil: text("estado_civil"), situacaoFamiliar: text("situacao_familiar"), grauInstrucao: text("grau_instrucao"), religiao: text("religiao"), ocupacaoCbo: text("ocupacao_cbo"), // códigos do SIGSS (dominio_pessoal) e CBO 2002 de 6 dígitos
     fotoCaminho: text("foto_caminho"), fotoSha256: text("foto_sha256"), fotoExt: text("foto_ext"), fotoEm: timestamp("foto_em", { withTimezone: true }), // foto do cadastro (JPG ou PNG, até 2 MB), guardada na pasta de anexos
     bloqueioTipo: text("bloqueio_tipo"), // SIGSS isen_is_bloqueado + tb_tipo_bloqueio: OBITO, CADASTRO_INCOMPLETO, OUTRO_MUNICIPIO, FALTA_DOCUMENTACAO, OUTROS_MOTIVOS, ABSENTEISMO; alerta, não impede agendar
     bloqueioObs: text("bloqueio_obs"),
@@ -692,7 +692,7 @@ export const prontuarioNumero = pgTable("prontuario_numero", {
   uniqueIndex("prontuario_numero_unidade_numero").on(t.estabelecimentoId, t.numero).where(sql`${t.excluidoEm} is null`),
 ]);
 
-/** Domínios do cadastro pessoal (SIGSS def_estado_civil, def_grau_instrucao, def_orgaos_emissores_rg, tb_religiao): tipo ESTADO_CIVIL, GRAU_INSTRUCAO, ORGAO_EMISSOR ou RELIGIAO. */
+/** Domínios do cadastro pessoal (SIGSS def_estado_civil, def_grau_instrucao, def_orgaos_emissores_rg, tb_religiao): tipo ESTADO_CIVIL, GRAU_INSTRUCAO, ORGAO_EMISSOR, RELIGIAO ou SITUACAO_FAMILIAR. */
 export const dominioPessoal = pgTable("dominio_pessoal", {
   tipo: text("tipo").notNull(),
   codigo: text("codigo").notNull(),

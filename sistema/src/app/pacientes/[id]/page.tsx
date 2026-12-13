@@ -91,7 +91,7 @@ export default async function Paciente({ params }: { params: Promise<{ id: strin
           // eslint-disable-next-line @next/next/no-img-element
           <img src={`/pacientes/foto/${p.id}`} alt={`Foto de ${p.nome}`} className="mt-3 h-28 w-28 rounded-xl object-cover" />)}
         {pode(s.perfil, "cidadao:escrever") && <FormFoto cidadaoId={p.id} tem={!!p.fotoCaminho} />}
-        {doms && <FormDadosPessoais id={p.id} doms={doms} d={{ rg: p.rg, rgOrgaoEmissor: p.rgOrgaoEmissor, rgUf: p.rgUf, rgEmissaoEm: p.rgEmissaoEm, pis: p.pis, dnv: p.dnv, estadoCivil: p.estadoCivil, grauInstrucao: p.grauInstrucao, religiao: p.religiao, ocupacaoCbo: p.ocupacaoCbo }} />}
+        {doms && <FormDadosPessoais id={p.id} doms={doms} d={{ rg: p.rg, rgOrgaoEmissor: p.rgOrgaoEmissor, rgUf: p.rgUf, rgEmissaoEm: p.rgEmissaoEm, pis: p.pis, dnv: p.dnv, estadoCivil: p.estadoCivil, situacaoFamiliar: p.situacaoFamiliar, grauInstrucao: p.grauInstrucao, religiao: p.religiao, ocupacaoCbo: p.ocupacaoCbo }} />}
         {pode(s.perfil, "cidadao:escrever") && <FormBloqueioCadastro cidadaoId={p.id} tipoAtual={p.bloqueioTipo} obsAtual={p.bloqueioObs} />}
         {pode(s.perfil, "prontuario:escrever") && <FormAlergias cidadaoId={p.id} medicamentos={p.alergiaMedicamentos} alimentos={p.alergiaAlimentos} outros={p.alergiaOutros} />}
         {pode(s.perfil, "cidadao:escrever") && <FormProntuario cidadaoId={p.id} atual={numerosProntuario.find((n) => n.estabelecimentoId === s.estabelecimentoId)?.numero ?? null} />}

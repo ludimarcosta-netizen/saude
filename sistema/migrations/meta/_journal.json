@@ -673,6 +673,13 @@
       "when": 1797193769145,
       "tag": "0095_cidadao_dados_pessoais",
       "breakpoints": true
+    },
+    {
+      "idx": 96,
+      "version": "7",
+      "when": 1797194331618,
+      "tag": "0096_cidadao_situacao_familiar",
+      "breakpoints": true
     }
   ]
 }

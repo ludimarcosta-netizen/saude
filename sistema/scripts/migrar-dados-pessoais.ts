@@ -10,7 +10,7 @@ import { db, pool } from "../src/db/client";
 import { cidadao, dominioPessoal } from "../src/db/schema";
 import { pisValido } from "../src/lib/domain/pis";
 
-type L = { t: string; tipo?: string; codigo?: string; nome?: string; cpf?: string | null; cns?: string | null; rg?: string | null; oerg?: number | null; rguf?: string | null; rgdt?: string | null; pis?: string | null; dnv?: string | null; estc?: number | null; grin?: number | null; reli?: number | null; cbo?: string | null };
+type L = { t: string; tipo?: string; codigo?: string; nome?: string; cpf?: string | null; cns?: string | null; rg?: string | null; oerg?: number | null; rguf?: string | null; rgdt?: string | null; pis?: string | null; dnv?: string | null; estc?: number | null; sifa?: number | null; grin?: number | null; reli?: number | null; cbo?: string | null };
 
 async function main() {
   const [arq, ...flags] = process.argv.slice(2);
@@ -38,6 +38,7 @@ async function main() {
     if (x.pis) { if (pisValido(x.pis)) poe("pis", x.pis); else r.pisInvalido++; }
     if (x.dnv) { if (/^\d{11}$/.test(x.dnv)) poe("dnv", x.dnv); else r.dnvInvalido++; }
     if (x.estc !== null && x.estc !== undefined && cat.has(`ESTADO_CIVIL|${x.estc}`)) poe("estadoCivil", String(x.estc));
+    if (x.sifa !== null && x.sifa !== undefined && cat.has(`SITUACAO_FAMILIAR|${x.sifa}`)) poe("situacaoFamiliar", String(x.sifa));
     if (x.grin !== null && x.grin !== undefined && cat.has(`GRAU_INSTRUCAO|${x.grin}`)) poe("grauInstrucao", String(x.grin));
     if (x.reli !== null && x.reli !== undefined && cat.has(`RELIGIAO|${x.reli}`)) poe("religiao", String(x.reli));
     if (x.cbo) { if (/^\d{6}$/.test(x.cbo)) poe("ocupacaoCbo", x.cbo); else r.cboInvalido++; }

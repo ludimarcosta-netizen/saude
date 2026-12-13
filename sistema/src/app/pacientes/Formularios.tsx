@@ -514,13 +514,13 @@ export function FormAlergias({ cidadaoId, medicamentos, alimentos, outros }: { c
 }
 
 type Dom = { codigo: string; nome: string }[];
-export type DadosPessoais = { rg: string | null; rgOrgaoEmissor: string | null; rgUf: string | null; rgEmissaoEm: string | null; pis: string | null; dnv: string | null; estadoCivil: string | null; grauInstrucao: string | null; religiao: string | null; ocupacaoCbo: string | null };
+export type DadosPessoais = { rg: string | null; rgOrgaoEmissor: string | null; rgUf: string | null; rgEmissaoEm: string | null; pis: string | null; dnv: string | null; estadoCivil: string | null; situacaoFamiliar: string | null; grauInstrucao: string | null; religiao: string | null; ocupacaoCbo: string | null };
 const Seletor = ({ nome, rot, lista, valor }: { nome: string; rot: string; lista: Dom; valor: string | null }) => lista.length
   ? <label className={rotulo}>{rot}<select name={nome} defaultValue={valor ?? ""} className={campo}><option value="">Não informado</option>{lista.map((x) => <option key={x.codigo} value={x.codigo}>{x.nome}</option>)}</select></label>
   : <label className={rotulo}>{rot}<input name={nome} defaultValue={valor ?? ""} maxLength={10} className={campo} /></label>;
 
 /** Documentos e dados sociais: RG (órgão, UF, emissão), PIS, nascido vivo, estado civil, grau de instrução, religião e ocupação (CBO). Campo em branco limpa. */
-export function FormDadosPessoais({ id, d, doms }: { id: string; d: DadosPessoais; doms: { estadoCivil: Dom; grauInstrucao: Dom; orgaoEmissor: Dom; religiao: Dom } }) {
+export function FormDadosPessoais({ id, d, doms }: { id: string; d: DadosPessoais; doms: { estadoCivil: Dom; grauInstrucao: Dom; orgaoEmissor: Dom; religiao: Dom; situacaoFamiliar: Dom } }) {
   const [e, acao, p] = useActionState<Estado, FormData>(dadosPessoais, {});
   return (
     <form action={acao} className="mt-3 grid gap-2 sm:grid-cols-4" aria-label="Documentos e dados sociais">
@@ -532,6 +532,7 @@ export function FormDadosPessoais({ id, d, doms }: { id: string; d: DadosPessoai
       <label className={rotulo}>PIS/PASEP<input name="pis" inputMode="numeric" defaultValue={d.pis ?? ""} className={campo} /></label>
       <label className={rotulo}>Nº da declaração de nascido vivo<input name="dnv" inputMode="numeric" defaultValue={d.dnv ?? ""} className={campo} /></label>
       <Seletor nome="estadoCivil" rot="Estado civil" lista={doms.estadoCivil} valor={d.estadoCivil} />
+      <Seletor nome="situacaoFamiliar" rot="Situação familiar" lista={doms.situacaoFamiliar} valor={d.situacaoFamiliar} />
       <Seletor nome="grauInstrucao" rot="Grau de instrução" lista={doms.grauInstrucao} valor={d.grauInstrucao} />
       <Seletor nome="religiao" rot="Religião" lista={doms.religiao} valor={d.religiao} />
       <label className={rotulo}>Ocupação (CBO, 6 dígitos)<input name="ocupacaoCbo" inputMode="numeric" maxLength={6} defaultValue={d.ocupacaoCbo ?? ""} className={campo} /></label>

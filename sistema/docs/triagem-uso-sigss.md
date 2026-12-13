@@ -493,3 +493,21 @@ Gerada em 12/12/2026 por `scripts/legado/triagem-uso-telas.py` (somente leitura 
 | Gerencial › Cadastro Motivo Chamada | samuCadastroMotivoChamada.jsp (JSP não está no backup) |
 | Gerencial › Configuração Equipe | samuCadastroEquipe.jsp (JSP não está no backup) |
 | Relatórios › Ocorrências | samuRelatorioOcorrencias.jsp (JSP não está no backup) |
+
+## Avaliação por área (12/12/2026, contagens reais das tabelas próprias, banco antigo somente leitura)
+A coluna "Linhas" acima pode vir de tabela errada (o prefixo do campo é compartilhado). Conferindo as tabelas específicas de cada área sem nenhuma menção no código novo:
+
+**Sem uso comprovado no SIGSS (tabela própria vazia ou com 1 registro de teste):**
+- Ouvidoria (`tb_ouvidoria` 1, anexos 0, mensagens 0).
+- Financeiro/Créditos e Débitos (`tb_lancamentos` 0, `tb_lancamento_servico` 0; só 17 tipos cadastrados).
+- Serviço Social: atendimento social (`tb_atendimento_social` 0), benefícios (`tb_beneficios` 1, `tb_beneficios_atendimento` 0).
+- PPDC (cadastro 5, CIDs 9, evoluções e procedimentos 0), SISVAN (19), Atividades/turmas (`tb_turma_ofic_cursos` 0).
+- Questionários dinâmicos (`tb_pergunta` 0), cotas automatizadas (`tb_cota_gerada_auto` 0), plano terapêutico (0), plano de assistência familiar (0).
+
+**A conferir (dados reais e nada equivalente encontrado no código novo):**
+- Planos de saúde (`tb_planos_saude` 419) e plano diagnóstico (`tb_planos_diagnosticos` 23, com `tb_planos_diagnosticos_exam` 200): cadastros de apoio; verificar se alguma tela ou relatório os usa.
+- Plano de cuidados (`tb_plano_cuidados` 125).
+- SIPNI: 111.519 lançamentos individuais e tabelas de regra vacinal (1.199) e lotes (1.869). O sistema novo registra vacinação e envia à RNDS; falta confirmar se o histórico do SIPNI foi coberto pela importação de vacinação.
+- Personal Health / Visualizador Único (6.568 registros): confirmar se equivale à visão geral do paciente.
+
+As demais áreas (agenda, Consulta Integrada, Recepção, estoque, internação, odontologia, pré-natal, vigilância, laboratório, CNES, transporte, convênios) já têm rota nova; a conferência de profundidade, tela a tela, segue pendente.

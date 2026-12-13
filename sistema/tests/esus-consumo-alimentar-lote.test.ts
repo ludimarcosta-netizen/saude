@@ -53,7 +53,8 @@ describe("lote e-SUS de Marcadores de Consumo Alimentar (PostgreSQL real)", () =
     const [prof] = await m.db.insert(m.s.usuario).values({ login: `ca-ine-${suf}`, nome: `Prof Ine ${suf}`, senhaHash: "x", cns: cns("70881" + "55" + suf), cbo: "223505" } as never).returning();
     const [pac] = await m.db.insert(m.s.cidadao).values({ nome: `Cons Ine ${suf}`, chaveFonetica: "CI", nascimento: "1980-01-01", sexo: "F", cpf: "52998224725" } as never).returning();
     await m.db.insert(m.s.consumoAlimentar).values({ cidadaoId: pac.id, estabelecimentoId: ator.estabelecimentoId, profissionalId: prof.id, data: outroDia, faixa: "MAIOR_2A", localAtendimento: 1, respostas: completas } as never);
-    const txtDe = (zip: Uint8Array | null) => Buffer.from(Object.values(unzipSync(zip!))[0]).toString("latin1");
+    // o dia remoto do relógio se repete a cada ~10 h; rodadas anteriores podem ter deixado fichas nele, então o zip pode ter vários arquivos: lê todos
+    const txtDe = (zip: Uint8Array | null) => Object.values(unzipSync(zip!)).map((u) => Buffer.from(u).toString("latin1")).join("\n");
     const ine = `7${suf}001`;
     expect(txtDe((await m.esus.gerarLoteConsumoAlimentar(m.db, ator, { de: outroDia, ate: outroDia, ibge: "5205471", instalacao: inst })).arquivo)).not.toContain(ine);
     const [eq1] = await m.db.insert(m.s.equipe).values({ estabelecimentoId: ator.estabelecimentoId, ine, nome: `Equipe Ine ${suf}` } as never).returning();

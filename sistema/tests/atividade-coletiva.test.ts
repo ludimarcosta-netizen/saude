@@ -77,4 +77,17 @@ describe("atividade coletiva (PostgreSQL real)", () => {
     await expect(m.a.registrarAtividade(m.db, ator, { ...base(), publicoAlvo: [18] as never })).rejects.toThrow(/Público-alvo inválido/);
     await expect(m.a.registrarAtividade(m.db, ator, { ...base(), pse: { setor: "OUTRO" as never, marcadores: [] } })).rejects.toThrow();
   });
+  it("a atividade gera a produção do responsável (quantidade e CBO), some ao excluir e não se exclui depois de enviada em lote", async () => {
+    const chaveDe = async (id: string) => (await m.db.select().from(m.s.producaoAmbulatorial).where(eq(m.s.producaoAmbulatorial.chave, `COLETIVA:${id}`)));
+    const a = await m.a.registrarAtividade(m.db, ator, { ...base(), quantidade: 18, cbo: "223208", publicoAlvo: [1] as never });
+    const [p] = await chaveDe(a.id);
+    expect(p).toMatchObject({ origem: "COLETIVA", procedimento: PROC, quantidade: 18, cbo: "223208", cidadaoId: null, profissionalId: ator.usuarioId, estabelecimentoId: ator.estabelecimentoId, data: a.data, excluidoEm: null });
+    await m.a.excluirAtividade(m.db, ator, a.id);
+    expect((await chaveDe(a.id))[0].excluidoEm).not.toBeNull();
+    const b = await m.a.registrarAtividade(m.db, ator, { ...base(), quantidade: 5, publicoAlvo: [1] as never });
+    const [lote] = await m.db.insert(m.s.envioIntegracao).values({ sistema: "BPA", modo: "TESTE", referencia: `coletiva-${suf}`, status: "ENVIADO" }).returning();
+    await m.db.update(m.s.producaoAmbulatorial).set({ loteId: lote.id }).where(eq(m.s.producaoAmbulatorial.chave, `COLETIVA:${b.id}`));
+    await expect(m.a.excluirAtividade(m.db, ator, b.id)).rejects.toThrow(/já foi enviada em lote/);
+    expect((await m.a.detalheAtividade(m.db, ator, b.id)).a.excluidoEm).toBeNull(); // nada mudou
+  });
 });

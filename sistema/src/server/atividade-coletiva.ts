@@ -1,8 +1,9 @@
 import { and, asc, desc, eq, gte, inArray, isNull, lte, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
-import { acesso, atividadeColetiva, atividadeColetivaParticipante, auditLog, cidadao, sigtapProcedimento, usuario } from "@/db/schema";
+import { acesso, atividadeColetiva, atividadeColetivaParticipante, auditLog, cidadao, producaoAmbulatorial, sigtapProcedimento, usuario } from "@/db/schema";
 import type { Ator } from "./cidadao";
+import { competenciaDe, registrarProducao } from "./producao";
 import { exigir } from "./rbac";
 
 export const AGRAVOS = { DST_AIDS: "DST/AIDS", DIABETES: "Diabetes", HIPERTENSAO: "Hipertensão", HANSENIASE: "Hanseníase", TUBERCULOSE: "Tuberculose" } as const;
@@ -36,7 +37,14 @@ export async function registrarAtividade(db: Db, ator: Ator, entrada: z.input<ty
   const achados = await db.select({ id: usuario.id }).from(usuario).where(inArray(usuario.id, equipe));
   if (achados.length !== equipe.length) throw new Error("Profissional não encontrado");
   const apoio = d.profissionaisApoio.filter((x) => x !== d.profissionalId);
-  const [a] = await db.insert(atividadeColetiva).values({ ...d, profissionaisApoio: apoio, cbo: d.cbo ?? null, faixaIdade: d.faixaIdade ?? null, observacao: d.observacao ?? null, pse: d.pse ?? null, competencia: d.data.slice(0, 7).replace("-", ""), estabelecimentoId: ator.estabelecimentoId, registradoPorId: ator.usuarioId }).returning();
+  const a = await db.transaction(async (tx) => {
+      const [a] = await tx.insert(atividadeColetiva).values({ ...d, profissionaisApoio: apoio, cbo: d.cbo ?? null, faixaIdade: d.faixaIdade ?? null, observacao: d.observacao ?? null, pse: d.pse ?? null, competencia: d.data.slice(0, 7).replace("-", ""), estabelecimentoId: ator.estabelecimentoId, registradoPorId: ator.usuarioId }).returning();
+    // Atividade coletiva é produção do responsável: quantidade, CBO e CNS dele. O instrumento (BPA ou e-SUS) sai do financiamento SIGTAP do procedimento.
+    const [resp] = await tx.select({ cns: usuario.cns, cbo: usuario.cbo }).from(usuario).where(eq(usuario.id, d.profissionalId));
+    await registrarProducao(tx as unknown as Db, [{ chave: `COLETIVA:${a.id}`, estabelecimentoId: ator.estabelecimentoId, cidadaoId: null, profissionalId: d.profissionalId, cnsProfissional: resp?.cns ?? null,
+      cbo: d.cbo ?? resp?.cbo ?? null, data: a.data, procedimento: a.procedimento, quantidade: a.quantidade, origem: "COLETIVA", competenciaApresentacao: competenciaDe(new Date()) }]);
+    return a;
+  });
   await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "atividade_coletiva", entidadeId: a.id, acao: "INCLUSAO", depois: { procedimento: a.procedimento, data: a.data, quantidade: a.quantidade } });
   return a;
 }
@@ -71,7 +79,12 @@ export async function removerParticipante(db: Db, ator: Ator, atividadeId: strin
 export async function excluirAtividade(db: Db, ator: Ator, id: string) {
   exigir(ator.perfil, "prontuario:escrever");
   const a = await daUnidade(db, ator, id);
-  await db.update(atividadeColetiva).set({ excluidoEm: new Date() }).where(eq(atividadeColetiva.id, a.id));
+  await db.transaction(async (tx) => {
+    const [p] = await tx.select({ id: producaoAmbulatorial.id, lote: producaoAmbulatorial.loteId }).from(producaoAmbulatorial).where(and(eq(producaoAmbulatorial.chave, `COLETIVA:${a.id}`), isNull(producaoAmbulatorial.excluidoEm)));
+    if (p?.lote) throw new Error("A produção desta atividade já foi enviada em lote; não é possível excluí-la");
+    if (p) await tx.update(producaoAmbulatorial).set({ excluidoEm: new Date(), atualizadoEm: new Date() }).where(eq(producaoAmbulatorial.id, p.id));
+    await tx.update(atividadeColetiva).set({ excluidoEm: new Date() }).where(eq(atividadeColetiva.id, a.id));
+  });
   await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "atividade_coletiva", entidadeId: a.id, acao: "EXCLUSAO", antes: { procedimento: a.procedimento, data: a.data, quantidade: a.quantidade } });
 }
 

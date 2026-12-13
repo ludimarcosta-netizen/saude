@@ -1,6 +1,7 @@
 import { db } from "@/db/client";
 import { comoAtor, exigirSessao } from "@/server/auth";
 import { chamadasRecepcao } from "@/server/recepcao";
+import { PainelVivo } from "@/components/PainelVivo";
 import { exigir } from "@/server/rbac";
 
 export const dynamic = "force-dynamic";
@@ -13,7 +14,7 @@ export default async function PainelRecepcao() {
   const [atual, ...anteriores] = chamados;
   return (
     <main className="grid min-h-dvh place-items-center bg-white px-6 text-center">
-      <meta httpEquiv="refresh" content="5" />
+      <PainelVivo chamadas={chamados.map((c) => ({ chave: `${c.nome}|${c.local}|${c.em?.getTime()}`, fala: `${c.nome.replace(".", "")}, ${c.local}` }))} />
       <div aria-live="polite">
         <p className="text-[22px] text-muted">{atual?.fila ?? "Recepção"} — paciente chamado</p>
         <p className="text-[clamp(40px,9vw,120px)] font-semibold leading-tight">{atual?.nome ?? "Aguarde"}</p>

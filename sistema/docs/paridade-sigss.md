@@ -756,3 +756,8 @@ Leiaute conferido no IDL público (`ficha_atividade_coletiva.thrift`, repositór
 - O cadastro ganhou **público-alvo** (domínio 1–17, igual ao do SIGSS e ao exemplo oficial) e **setor do PSE**, migração 0063, porque a ficha exige. Sem eles, ou sem CNS/CBO do responsável, a atividade vira pendência e não sai. Participante sem CPF válido (ou CNS sem justificativa configurada) fica fora da lista nominal, mas conta no total.
 - Total de participantes pode ser maior que a lista nominal (como no exemplo oficial). Temas para saúde e práticas em saúde **não são enviados**: são opcionais e o domínio do SIGSS (16 e 13 itens) não bate com o oficial (códigos até 21 e 30), então não se inventa valor.
 - Não validado no PEC: gerado conforme o IDL público; não foi enviado nem importado em PEC. Atividades antigas importadas não têm público-alvo e aparecerão como pendência até serem completadas.
+
+### Atividade coletiva → produção ambulatorial e voz nos painéis
+- Registrar uma atividade coletiva gera a produção `COLETIVA:<id>` (origem `COLETIVA`, sem paciente) em nome do responsável, com a quantidade e o CBO da atividade, na mesma transação. O instrumento (BPA-C ou e-SUS/PAB) sai do financiamento SIGTAP do procedimento, como nas demais produções. Excluir a atividade exclui a produção; se ela já foi enviada em lote, a exclusão é recusada.
+- Os três painéis (senha, recepção e triagem) usam `PainelVivo`: atualizam a cada 5 s sem recarregar a página e, com o botão "Ligar voz", falam só as chamadas novas (Web Speech, pt-BR), como o `textToSpeech` do SIGSS. A voz depende de o navegador permitir áudio após um clique; **não foi testada num navegador real**.
+- Atividades coletivas antigas importadas não têm produção gerada (a importação é outra fase).

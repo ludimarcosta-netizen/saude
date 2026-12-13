@@ -29,6 +29,19 @@ describe("laboratório: pedido, coleta e resultado (PostgreSQL real, SIGTAP real
     expect((await m.l.listarExames(m.db, ator, { pendentes: true })).some((x) => x.e.id === id)).toBe(true);
   });
 
+  it("criticidade do pedido (normal, gestante, urgência): padrão normal, valida o valor e põe urgência e gestante primeiro na fila", async () => {
+    const cidM = await import("@/server/cidadao");
+    const p = (await cidM.criarCidadao(m.db, ator, { nome: `Critic ${suf}`, nascimento: "1992-03-03", sexo: "F" } as never)).id;
+    const normal = await m.l.solicitarExame(m.db, ator, { cidadaoId: p, procedimento: "0202010015" } as never);
+    const gestante = await m.l.solicitarExame(m.db, ator, { cidadaoId: p, procedimento: "0202010015", criticidade: "GESTANTE" } as never);
+    const urgente = await m.l.solicitarExame(m.db, ator, { cidadaoId: p, procedimento: "0202010015", criticidade: "URGENCIA" } as never);
+    expect([normal.criticidade, gestante.criticidade, urgente.criticidade]).toEqual(["NORMAL", "GESTANTE", "URGENCIA"]);
+    expect((await m.l.solicitarExame(m.db, ator, { cidadaoId: p, procedimento: "0202010015", criticidade: "" } as never)).criticidade).toBe("NORMAL");
+    await expect(m.l.solicitarExame(m.db, ator, { cidadaoId: p, procedimento: "0202010015", criticidade: "MUITO" } as never)).rejects.toThrow();
+    const fila = (await m.l.listarExames(m.db, ator, { cidadaoId: p })).map((x) => x.e.criticidade);
+    expect(fila.slice(0, 2)).toEqual(["URGENCIA", "GESTANTE"]); // a ordem põe urgência e gestante antes dos normais
+    expect(fila.slice(2).every((c) => c === "NORMAL")).toBe(true);
+  });
   it("não aceita resultado sem coleta; depois da coleta aceita uma vez só", async () => {
     await expect(m.l.lancarResultado(m.db, ator, id, { resultado: "100" })).rejects.toThrow(/sem coleta/);
     await m.l.registrarColeta(m.db, ator, id);

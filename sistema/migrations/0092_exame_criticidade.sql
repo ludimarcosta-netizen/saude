@@ -1,0 +1,1 @@
+ALTER TABLE "exame_lab" ADD COLUMN "criticidade" text DEFAULT 'NORMAL' NOT NULL;

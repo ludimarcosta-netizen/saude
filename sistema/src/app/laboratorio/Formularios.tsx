@@ -18,6 +18,7 @@ export function FormPedido() {
     <form action={a} className="grid gap-3 sm:grid-cols-3" aria-label="Pedir exame">
       <label className={`${rot} sm:col-span-2`}>Paciente (nome, CNS ou CPF)<input name="busca" required className={campo} /></label>
       <label className={rot}>Procedimento SIGTAP (grupo 02.02)<input name="procedimento" required inputMode="numeric" maxLength={10} placeholder="0202010015" className={campo} /></label>
+      <label className={rot}>Criticidade<select name="criticidade" defaultValue="NORMAL" className={campo}><option value="NORMAL">Normal</option><option value="GESTANTE">Gestante</option><option value="URGENCIA">Urgência</option></select></label>
       <div className="sm:col-span-3 space-y-2"><Msg e={e} /><button disabled={p} className={btn}>Solicitar exame</button></div>
     </form>
   );

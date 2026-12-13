@@ -645,6 +645,13 @@
       "when": 1797186045588,
       "tag": "0091_agenda_cotas_origem",
       "breakpoints": true
+    },
+    {
+      "idx": 92,
+      "version": "7",
+      "when": 1797192618239,
+      "tag": "0092_exame_criticidade",
+      "breakpoints": true
     }
   ]
 }

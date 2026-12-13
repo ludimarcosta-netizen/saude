@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, inArray, isNull, lt } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, lt, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
 import { auditLog, cidadao, estabelecimento, exameLab, exameLabLinha, labModeloLinha, labModeloReferencia, usuario } from "@/db/schema";
@@ -7,7 +7,8 @@ import { competenciaDe, dataBrasilia, registrarProducao } from "./producao";
 import { exigir } from "./rbac";
 import { procedimento as buscarProcedimento } from "./sigtap";
 
-export const pedidoSchema = z.object({ cidadaoId: z.uuid(), procedimento: z.string().trim().regex(/^\d{10}$/, "Procedimento SIGTAP deve ter 10 dígitos") });
+export const CRITICIDADES = ["NORMAL", "GESTANTE", "URGENCIA"] as const;
+export const pedidoSchema = z.object({ cidadaoId: z.uuid(), procedimento: z.string().trim().regex(/^\d{10}$/, "Procedimento SIGTAP deve ter 10 dígitos"), criticidade: z.preprocess((v) => (v === "" || v === null ? undefined : v), z.enum(CRITICIDADES).default("NORMAL")) });
 export const resultadoSchema = z.object({
   resultado: z.string().trim().min(1, "Informe o resultado").max(2000),
   unidade: z.string().trim().max(30).optional(),
@@ -76,7 +77,7 @@ export async function listarExames(db: Db, ator: Ator, filtro: { cidadaoId?: str
   if (filtro.cidadaoId) cond.push(eq(exameLab.cidadaoId, filtro.cidadaoId));
   if (filtro.pendentes) cond.push(inArray(exameLab.status, ["SOLICITADO", "COLETADO"]));
   if (filtro.aEntregar) cond.push(eq(exameLab.status, "RESULTADO"));
-  const itens = await db.select({ e: exameLab, paciente: cidadao.nome }).from(exameLab).innerJoin(cidadao, eq(cidadao.id, exameLab.cidadaoId)).where(and(...cond)).orderBy(desc(exameLab.criadoEm)).limit(100);
+  const itens = await db.select({ e: exameLab, paciente: cidadao.nome }).from(exameLab).innerJoin(cidadao, eq(cidadao.id, exameLab.cidadaoId)).where(and(...cond)).orderBy(sql`case ${exameLab.criticidade} when 'URGENCIA' then 0 when 'GESTANTE' then 1 else 2 end`, desc(exameLab.criadoEm)).limit(100); // urgência e gestante primeiro
   await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "exame_lab", entidadeId: filtro.cidadaoId ?? ator.estabelecimentoId, acao: "LEITURA" });
   return itens;
 }

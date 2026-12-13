@@ -103,4 +103,21 @@ describe("estoque e farmácia (PostgreSQL real)", () => {
     expect((await m.e.saldo(m.db, ator)).find((x) => x.produtoId === ctrl)?.total).toBe(7); // as tentativas recusadas não baixaram nada
     await expect(m.e.dispensar(m.db, ator, { produtoId: prod, cidadaoId: pac, quantidade: 1 })).resolves.toBeTruthy(); // não controlado: sem prescritor
   });
+  it("produto com classe e concentração: valida a classe no catálogo e o tamanho; o saldo filtra por classe", async () => {
+    const cod = `T${suf}`.slice(0, 10);
+    await m.db.insert(m.schema.produtoClasse).values({ codigo: cod, nome: `Classe de teste ${suf}`, medicamento: true }).onConflictDoNothing();
+    await expect(m.e.criarProduto(m.db, ator, { nome: `Prod classe inválida ${suf}`, unidade: "CP", classeCodigo: "ZZZ-INEXISTENTE" })).rejects.toThrow(/Classe de produto não encontrada/);
+    await expect(m.e.criarProduto(m.db, ator, { nome: `Prod concentração longa ${suf}`, unidade: "CP", concentracao: "x".repeat(61) })).rejects.toThrow(/até 60/);
+    const p1 = await m.e.criarProduto(m.db, ator, { nome: `Cefalexina Classe ${suf}`, unidade: "CP", classeCodigo: cod, concentracao: " 500 mg " });
+    expect(p1).toMatchObject({ classeCodigo: cod, concentracao: "500 mg" });
+    const p2 = await m.e.criarProduto(m.db, ator, { nome: `Sem classe ${suf}`, unidade: "UN", classeCodigo: "" as never });
+    expect(p2).toMatchObject({ classeCodigo: null, concentracao: null });
+    const so = await m.e.saldo(m.db, ator, { classeCodigo: cod });
+    expect(so.map((x) => x.produtoId)).toContain(p1.id);
+    expect(so.map((x) => x.produtoId)).not.toContain(p2.id);
+    expect(so.find((x) => x.produtoId === p1.id)).toMatchObject({ classeCodigo: cod, concentracao: "500 mg" });
+    expect((await m.e.saldo(m.db, ator)).map((x) => x.produtoId)).toEqual(expect.arrayContaining([p1.id, p2.id]));
+    expect((await m.e.classesDeProduto(m.db, ator)).some((c) => c.codigo === cod && c.medicamento)).toBe(true);
+    await expect(m.e.classesDeProduto(m.db, { ...ator, perfil: "RECEPCAO" as const })).rejects.toThrow(/negado/);
+  });
 });

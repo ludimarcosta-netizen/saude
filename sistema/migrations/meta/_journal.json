@@ -554,6 +554,13 @@
       "when": 1797141446890,
       "tag": "0078_triagem_glicemia_tipo",
       "breakpoints": true
+    },
+    {
+      "idx": 79,
+      "version": "7",
+      "when": 1797141777032,
+      "tag": "0079_produto_classe",
+      "breakpoints": true
     }
   ]
 }

@@ -15,13 +15,15 @@ function Select({ produtos }: { produtos: Prod[] }) {
   return <select name="produtoId" required className={campo}>{produtos.map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}</select>;
 }
 
-export function FormProduto() {
+export function FormProduto({ classes = [] }: { classes?: { codigo: string; nome: string }[] }) {
   const [e, a, p] = useActionState<Estado, FormData>(novoProduto, {});
   return (
     <form action={a} className="grid gap-3 sm:grid-cols-4" aria-label="Novo produto">
       <label className={`${rot} sm:col-span-2`}>Nome<input name="nome" required className={campo} /></label>
       <label className={rot}>Unidade<input name="unidade" required placeholder="CP, AMP…" className={campo} /></label>
       <label className="flex items-end gap-2 pb-2 text-[14px]"><input type="checkbox" name="controlado" />Controlado</label>
+      <label className={`${rot} sm:col-span-2`}>Classe do produto<select name="classeCodigo" defaultValue="" className={campo}><option value="">—</option>{classes.map((c) => <option key={c.codigo} value={c.codigo}>{c.nome}</option>)}</select></label>
+      <label className={rot}>Concentração<input name="concentracao" maxLength={60} placeholder="500 mg" className={campo} /></label>
       <div className="sm:col-span-4 space-y-2"><Msg e={e} /><button disabled={p} className={btn}>Cadastrar produto</button></div>
     </form>
   );

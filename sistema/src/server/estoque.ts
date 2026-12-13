@@ -2,25 +2,33 @@ import { TIPOS_ENTRADA, type TipoEntrada } from "@/lib/domain/tipos-entrada";
 import { and, asc, desc, eq, gt, gte, isNull, lt, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
-import { auditLog, cidadao, loteEstoque, movimentacaoEstoque, produto, usuario } from "@/db/schema";
+import { auditLog, cidadao, loteEstoque, movimentacaoEstoque, produto, produtoClasse, usuario } from "@/db/schema";
 import type { Ator } from "./cidadao";
 import { exigir } from "./rbac";
 
 export const hoje = () => new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10); // data em Brasília
 
-export const produtoSchema = z.object({ nome: z.string().trim().min(2).max(200), unidade: z.string().trim().min(1).max(10), controlado: z.coerce.boolean().default(false) });
+const vazioUndef = (v: unknown) => (typeof v === "string" && v.trim() === "" ? undefined : v);
+export const produtoSchema = z.object({
+  nome: z.string().trim().min(2).max(200), unidade: z.string().trim().min(1).max(10), controlado: z.coerce.boolean().default(false),
+  classeCodigo: z.preprocess(vazioUndef, z.string().trim().min(1).max(20).optional()),
+  concentracao: z.preprocess(vazioUndef, z.string().trim().max(60, "Concentração: até 60 caracteres").optional()),
+});
 
 export async function criarProduto(db: Db, ator: Ator, entrada: z.input<typeof produtoSchema>) {
   exigir(ator.perfil, "estoque:escrever");
   const d = produtoSchema.parse(entrada);
-  const [p] = await db.insert(produto).values(d).returning();
+  if (d.classeCodigo) {
+    const [c] = await db.select({ codigo: produtoClasse.codigo }).from(produtoClasse).where(eq(produtoClasse.codigo, d.classeCodigo));
+    if (!c) throw new Error("Classe de produto não encontrada");
+  }
+  const [p] = await db.insert(produto).values({ ...d, classeCodigo: d.classeCodigo ?? null, concentracao: d.concentracao ?? null }).returning();
   await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "produto", entidadeId: p.id, acao: "INCLUSAO", depois: p });
   return p;
 }
 
 const qtd = z.coerce.number().int().positive().max(1_000_000);
 
-const vazioUndef = (v: unknown) => (typeof v === "string" && v.trim() === "" ? undefined : v);
 const txtOpc = (max: number) => z.preprocess(vazioUndef, z.string().trim().max(max).optional());
 const entradaSchema = z.object({
   produtoId: z.uuid(), lote: z.string().trim().min(1).max(30), validade: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), quantidade: qtd,
@@ -88,15 +96,15 @@ export async function dispensar(db: Db, ator: Ator, e: { produtoId: string; cida
   });
 }
 
-export async function saldo(db: Db, ator: Ator) {
+export async function saldo(db: Db, ator: Ator, filtro: { classeCodigo?: string } = {}) {
   exigir(ator.perfil, "estoque:ler");
-  return db.select({ produtoId: produto.id, nome: produto.nome, unidade: produto.unidade, controlado: produto.controlado,
+  return db.select({ produtoId: produto.id, nome: produto.nome, unidade: produto.unidade, controlado: produto.controlado, classeCodigo: produto.classeCodigo, concentracao: produto.concentracao,
       total: sql<number>`coalesce(sum(${loteEstoque.quantidade}) filter (where ${loteEstoque.validade} >= ${hoje()}), 0)::int`,
       vencido: sql<number>`coalesce(sum(${loteEstoque.quantidade}) filter (where ${loteEstoque.validade} < ${hoje()}), 0)::int`,
       proxVencimento: sql<string | null>`min(${loteEstoque.validade}) filter (where ${loteEstoque.quantidade} > 0 and ${loteEstoque.validade} >= ${hoje()})` })
     .from(produto)
     .leftJoin(loteEstoque, and(eq(loteEstoque.produtoId, produto.id), eq(loteEstoque.estabelecimentoId, ator.estabelecimentoId)))
-    .where(and(eq(produto.ativo, true), isNull(produto.excluidoEm)))
+    .where(and(eq(produto.ativo, true), isNull(produto.excluidoEm), filtro.classeCodigo ? eq(produto.classeCodigo, filtro.classeCodigo) : undefined))
     .groupBy(produto.id).orderBy(asc(produto.nome));
 }
 
@@ -142,4 +150,10 @@ export async function movimentacoes(db: Db, ator: Ator, f: { de: string; ate: st
     .where(and(...cond)).orderBy(desc(movimentacaoEstoque.em)).limit(500);
   await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "movimentacao_estoque", entidadeId: ator.estabelecimentoId, acao: "LEITURA" });
   return r;
+}
+
+/** Classes de produto (32), para o cadastro do produto e o filtro do saldo. */
+export async function classesDeProduto(db: Db, ator: Ator) {
+  exigir(ator.perfil, "estoque:ler");
+  return db.select().from(produtoClasse).orderBy(asc(produtoClasse.nome));
 }

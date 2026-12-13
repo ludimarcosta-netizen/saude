@@ -197,6 +197,8 @@ export const produto = pgTable(
     controlado: boolean("controlado").notNull().default(false), // psicotrópicos (portaria 344)
     catmat: text("catmat"), // código BR do catálogo nacional (BNAFAR)
     tipoProduto: text("tipo_produto").notNull().default("B"), // B básico, S estratégico/especializado (BNAFAR)
+    classeCodigo: text("classe_codigo"), // grupo do produto (tabela produto_classe): medicamento, material médico, odontológico, limpeza...
+    concentracao: text("concentracao"), // ex.: 500 mg, 0,25 mg/mL
     ativo: boolean("ativo").notNull().default(true),
     ...auditoria,
   },
@@ -617,6 +619,13 @@ export const protocoloRisco = pgTable("protocolo_risco", {
   verde: text("verde").array().notNull().default(sql`'{}'::text[]`),
   azul: text("azul").array().notNull().default(sql`'{}'::text[]`),
   sinaisAlerta: text("sinais_alerta"),
+});
+
+/** Classes (grupos) de produto (SIGSS tb_grupos_produtos): 32 grupos, entre eles medicamento, material médico-hospitalar, odontológico, limpeza e escritório. */
+export const produtoClasse = pgTable("produto_classe", {
+  codigo: text("codigo").primaryKey(),
+  nome: text("nome").notNull(),
+  medicamento: boolean("medicamento").notNull().default(false),
 });
 
 export const senha = pgTable(

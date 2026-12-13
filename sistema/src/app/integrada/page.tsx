@@ -3,7 +3,7 @@ import { Shell } from "@/components/Shell";
 import { db } from "@/db/client";
 import { comoAtor, exigirSessao } from "@/server/auth";
 import { chegadasDoDia } from "@/server/chegada-triagem";
-import { filaDoDia, ORDEM_RISCO, ultimoLocal } from "@/server/fila-integrada";
+import { canceladosDoDia, filaDoDia, ORDEM_RISCO, ultimoLocal } from "@/server/fila-integrada";
 import { pode } from "@/server/rbac";
 import { BotaoChamar } from "./BotaoChamar";
 
@@ -15,13 +15,14 @@ const hora = (d: Date) => d.toLocaleTimeString("pt-BR", { hour: "2-digit", minut
 const hoje = () => new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10);
 const idade = (n: string | null, dia: string) => { if (!n) return ""; const a = new Date(`${dia}T12:00:00Z`), b = new Date(`${n}T12:00:00Z`); let anos = a.getUTCFullYear() - b.getUTCFullYear(); if (a.getUTCMonth() < b.getUTCMonth() || (a.getUTCMonth() === b.getUTCMonth() && a.getUTCDate() < b.getUTCDate())) anos--; return `${anos} ano(s)`; };
 
-export default async function Integrada({ searchParams }: { searchParams: Promise<{ dia?: string; mostrar?: string; faltantes?: string; cbo?: string }> }) {
+export default async function Integrada({ searchParams }: { searchParams: Promise<{ dia?: string; mostrar?: string; faltantes?: string; cancelados?: string; cbo?: string }> }) {
   const s = await exigirSessao();
   const sp = await searchParams;
   const dia = sp.dia && /^\d{4}-\d{2}-\d{2}$/.test(sp.dia) ? sp.dia : hoje();
   const [todas, localPadrao] = await Promise.all([filaDoDia(db, comoAtor(s), dia), pode(s.perfil, "fila:chamar") ? ultimoLocal(db, comoAtor(s)) : Promise.resolve("")]);
   const chama = pode(s.perfil, "fila:chamar");
   const faltantes = sp.faltantes === "1" ? (await chegadasDoDia(db, comoAtor(s), dia)).filter((c) => c.situacao === "FALTANTE") : [];
+  const cancelados = sp.cancelados === "1" ? await canceladosDoDia(db, comoAtor(s), dia) : [];
   const especialidades = [...new Set(todas.flatMap((l) => l.cbos))].sort();
   const cboSel = sp.cbo && /^\d{6}$/.test(sp.cbo) ? sp.cbo : "";
   const linhas = (sp.mostrar === "todos" ? todas : todas.filter((l) => l.situacao !== "ATENDIDO")).filter((l) => !cboSel || l.cbos.includes(cboSel));
@@ -35,20 +36,22 @@ export default async function Integrada({ searchParams }: { searchParams: Promis
           <label>Especialidade (CBO)<select name="cbo" defaultValue={cboSel} className="mt-0.5 block border border-[#8aa3bb] px-1 py-0.5"><option value="">Todas</option>{especialidades.map((c) => <option key={c} value={c}>{c}</option>)}</select></label>
           <label className="flex items-center gap-1 pb-1"><input type="checkbox" name="mostrar" value="todos" defaultChecked={sp.mostrar === "todos"} />Mostrar atendidos</label>
           <label className="flex items-center gap-1 pb-1" title="Exibe quem registrou chegada e foi marcado como faltante"><input type="checkbox" name="faltantes" value="1" defaultChecked={sp.faltantes === "1"} />Mostrar faltantes</label>
+          <label className="flex items-center gap-1 pb-1" title="Exibe os agendamentos do dia cancelados ou desmarcados, com o motivo"><input type="checkbox" name="cancelados" value="1" defaultChecked={sp.cancelados === "1"} />Mostrar canc./desm.</label>
           <button className="border border-[#2f5b87] bg-gradient-to-b from-[#5a8fc2] to-[#3f74a8] px-4 py-1 text-white">Buscar</button>
         </form>
         <div className="flex flex-wrap gap-4 border-t border-hairline px-3 py-1.5 text-[12px] font-bold">{ORDEM_RISCO.map((r) => <span key={r} style={{ color: COR[r] }}>{NOME[r]}({cont(r)})</span>)}</div>
         <div className="p-3">
           <table className="w-full border-collapse text-[12px]">
-            <thead><tr className="bg-gradient-to-b from-[#f4f8fc] to-[#d5e2ef] text-left"><th className={th}>Ficha</th><th className={th}>Risco</th><th className={th}>Hora</th><th className={th}>Nome do Usuário do Serviço</th><th className={th}>Preparado</th><th className={th}>Tempo de espera</th><th className={th}>Situação</th>{chama && <th className={`${th} text-center`}>Chamar</th>}<th className={`${th} text-center`}>Atender</th><th className={`${th} text-center`}>Reclassificar</th></tr></thead>
+            <thead><tr className="bg-gradient-to-b from-[#f4f8fc] to-[#d5e2ef] text-left"><th className={th}>Ficha</th><th className={th}>Risco</th><th className={th}>Hora</th><th className={th}>Nome do Usuário do Serviço</th><th className={th}>Obs.</th><th className={th}>Preparado</th><th className={th}>Tempo de espera</th><th className={th}>Situação</th>{chama && <th className={`${th} text-center`}>Chamar</th>}<th className={`${th} text-center`}>Atender</th><th className={`${th} text-center`}>Reclassificar</th></tr></thead>
             <tbody>
-              {linhas.length === 0 && faltantes.length === 0 && <tr><td colSpan={10} className="px-3 py-8 text-center text-muted">Nenhum registro</td></tr>}
+              {linhas.length === 0 && faltantes.length === 0 && cancelados.length === 0 && <tr><td colSpan={11} className="px-3 py-8 text-center text-muted">Nenhum registro</td></tr>}
               {linhas.map((l) => (
                 <tr key={l.cidadaoId} className="border-b border-[#dfe8f1] hover:bg-[#f2f7fc]">
                   <td className="px-1 tabular-nums">{l.ficha}</td>
                   <td className="px-1 text-center font-bold text-white" style={{ background: COR[l.risco] }}>{SIGLA[l.risco]}</td>
                   <td className="px-1 tabular-nums">{hora(l.chegada)}</td>
-                  <td className="px-1"><b>{l.nome}</b><br /><span className="text-muted">{idade(l.nascimento, dia)}</span></td>
+                  <td className="px-1"><b>{l.nome}</b>{l.urgencia && <b title="Urgência marcada ao agendar" className="ml-1 rounded bg-[#d00000] px-1 text-[10px] text-white">U</b>}<br /><span className="text-muted">{idade(l.nascimento, dia)}</span></td>
+                  <td className="px-1 text-muted">{l.obs}</td>
                   <td className="px-1 tabular-nums">{hora(l.preparadoEm)}</td>
                   <td className="px-1 tabular-nums">{l.esperaMin == null ? "" : `${String(Math.floor(l.esperaMin / 60)).padStart(2, "0")}:${String(l.esperaMin % 60).padStart(2, "0")}`}</td>
                   <td className={`px-1 ${l.situacao === "EM_ATENDIMENTO" ? "bg-yellow-200 font-semibold" : ""}`}>{SIT[l.situacao]}</td>
@@ -57,10 +60,12 @@ export default async function Integrada({ searchParams }: { searchParams: Promis
                   <td className="px-1 text-center"><Link className="text-accent" href={`/integrada/reclassificar/${l.cidadaoId}`}>Reclassificar</Link></td>
                 </tr>))}
               {faltantes.map((c) => (
-                <tr key={c.id} className="border-b border-[#dfe8f1] bg-black/[.03] text-muted"><td className="px-1">—</td><td className="px-1">—</td><td className="px-1 tabular-nums">{hora(c.chegouEm)}</td><td className="px-1"><b>{c.nome}</b></td><td className="px-1" /><td className="px-1" /><td className="px-1 font-semibold">FALTANTE</td>{chama && <td className="px-1" />}<td className="px-1" /><td className="px-1" /></tr>))}
+                <tr key={c.id} className="border-b border-[#dfe8f1] bg-black/[.03] text-muted"><td className="px-1">—</td><td className="px-1">—</td><td className="px-1 tabular-nums">{hora(c.chegouEm)}</td><td className="px-1"><b>{c.nome}</b></td><td className="px-1" /><td className="px-1" /><td className="px-1" /><td className="px-1 font-semibold">FALTANTE</td>{chama && <td className="px-1" />}<td className="px-1" /><td className="px-1" /></tr>))}
+              {cancelados.map((c) => (
+                <tr key={c.id} className="border-b border-[#dfe8f1] bg-black/[.03] text-muted"><td className="px-1">—</td><td className="px-1">—</td><td className="px-1 tabular-nums">{hora(c.inicio)}</td><td className="px-1"><b>{c.nome}</b><br /><span>{c.profissional}</span></td><td className="px-1">{c.motivo ?? ""}</td><td className="px-1" /><td className="px-1" /><td className="px-1 font-semibold">CANC./DESM.</td>{chama && <td className="px-1" />}<td className="px-1" /><td className="px-1" /></tr>))}
             </tbody>
           </table>
-          <p className="mt-1 text-right text-[11px] text-muted">{linhas.length + faltantes.length} registro(s)</p>
+          <p className="mt-1 text-right text-[11px] text-muted">{linhas.length + faltantes.length + cancelados.length} registro(s)</p>
         </div>
       </div>
     </Shell>

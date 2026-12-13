@@ -76,4 +76,20 @@ describe("fila do dia por risco (PostgreSQL real)", () => {
     const x = (await m.f.filaDoDia(m.db, ator, hoje)).find((i) => i.cidadaoId === b)!;
     expect(x.cbos).toEqual([cbo]);
   });
+  it("mostra urgência e observação do agendamento do dia na fila e lista os cancelados/desmarcados com o motivo", async () => {
+    const sc = await import("@/db/schema");
+    const [prof] = await m.db.insert(sc.usuario).values({ login: `fi-${suf}`, nome: `Prof Fila ${suf}`, senhaHash: "x", cbo: "225125" }).returning();
+    const novo = async (n: string) => (await m.cid.criarCidadao(m.db, ator, { nome: `Fila ${n} ${suf}`, nascimento: "1985-02-02", sexo: "M", cns: cns(`8982${n}66` + suf) })).id;
+    const [u, c] = [await novo("4"), await novo("5")];
+    const inicio = (h: number) => new Date(`${hoje}T${String(h).padStart(2, "0")}:00:00-03:00`);
+    const [h1, h2] = await m.db.insert(sc.agendaHorario).values([8, 9].map((h) => ({ estabelecimentoId: ator.estabelecimentoId, profissionalId: prof.id, inicio: inicio(h), duracaoMin: 30 }))).returning();
+    await m.db.insert(sc.agendamento).values([{ horarioId: h1.id, cidadaoId: u, urgencia: true, observacao: "dor no peito" }, { horarioId: h2.id, cidadaoId: c, status: "CANCELADO", motivoCancelamento: "Paciente viajou" }]);
+    await m.t.registrarTriagem(m.db, ator, { cidadaoId: u, risco: "URGENTE", pesoKg: "70" } as never);
+    const x = (await m.f.filaDoDia(m.db, ator, hoje)).find((i) => i.cidadaoId === u)!;
+    expect(x).toMatchObject({ urgencia: true, obs: "dor no peito" });
+    const cancelados = await m.f.canceladosDoDia(m.db, ator, hoje);
+    expect(cancelados.find((i) => i.cidadaoId === c)).toMatchObject({ motivo: "Paciente viajou", profissional: `Prof Fila ${suf}` });
+    expect(cancelados.find((i) => i.cidadaoId === u)).toBeUndefined();
+    await expect(m.f.canceladosDoDia(m.db, { ...ator, perfil: "FARMACEUTICO" }, hoje)).rejects.toThrow(/negado/);
+  });
 });

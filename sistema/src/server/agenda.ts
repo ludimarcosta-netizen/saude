@@ -1,4 +1,4 @@
-import { and, asc, eq, gte, inArray, isNull, lt } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNull, lt, lte, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
 import { agendaHorario, agendamento, auditLog, cidadao, estabelecimento, triagem, usuario } from "@/db/schema";
@@ -178,4 +178,40 @@ export async function mapaDiarioConsultas(db: Db, ator: Ator, entrada: z.input<t
     return { hora: hm(x.h.inicio), paciente: c ? { nome: c.nome, nascimento: c.nascimento, cns: c.cns, endereco: [c.logradouro, c.numero, c.bairro].filter(Boolean).join(", ") } : null };
   });
   return { modelo: d.modelo, dia: d.dia, profissional: p, unidade: u, linhas };
+}
+
+export const vagasSchema = z.object({
+  de: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), ate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  estabelecimentoId: z.preprocess((v) => (v === "" ? undefined : v), z.uuid().optional()),
+  cbo: z.preprocess((v) => (typeof v === "string" && v.trim() === "" ? undefined : v), z.string().trim().regex(/^\d{6}$/, "CBO tem 6 dígitos").optional()),
+  profissionalId: z.preprocess((v) => (v === "" ? undefined : v), z.uuid().optional()),
+  somenteComVagas: z.boolean().default(false),
+}).refine((v) => v.de <= v.ate, { message: "A data inicial não pode ser depois da final", path: ["ate"] })
+  .refine((v) => (Date.parse(v.ate) - Date.parse(v.de)) / 86400000 <= 92, { message: "Período de no máximo 92 dias", path: ["ate"] });
+
+/**
+ * Agenda Integrada (SIGSS): vagas de consulta de todas as unidades, por profissional e dia (total, ocupadas e livres), com filtro de unidade, CBO e profissional.
+ * Só contagens, sem dado de paciente: qualquer perfil com leitura de agenda vê as vagas de outras unidades, como no SIGSS (serve à regulação e ao encaminhamento).
+ * Vaga ocupada = horário com agendamento regular ativo; horário no passado não conta como vaga livre.
+ */
+export async function vagasIntegradas(db: Db, ator: Ator, entrada: z.input<typeof vagasSchema>) {
+  exigir(ator.perfil, "agenda:ler");
+  const f = vagasSchema.parse(entrada);
+  const ini = new Date(`${f.de}T00:00:00-03:00`), fim = new Date(new Date(`${f.ate}T00:00:00-03:00`).getTime() + 86400000);
+  const agora = new Date();
+  const dia = sql<string>`to_char(${agendaHorario.inicio} at time zone 'America/Sao_Paulo', 'YYYY-MM-DD')`;
+  const ocupado = sql`exists (select 1 from agendamento a where a.horario_id = ${agendaHorario.id} and not a.encaixe and a.status in ('AGENDADO','CHEGOU','CONSULTADO','FALTOU'))`;
+  const linhas = await db.select({
+    estabelecimentoId: estabelecimento.id, unidade: estabelecimento.nome, profissionalId: usuario.id, profissional: usuario.nome, cbo: usuario.cbo, dia,
+    total: sql<number>`count(*)::int`,
+    livres: sql<number>`count(*) filter (where not ${ocupado} and ${agendaHorario.inicio} > ${agora})::int`,
+    ocupadas: sql<number>`count(*) filter (where ${ocupado})::int`,
+  }).from(agendaHorario)
+    .innerJoin(usuario, eq(usuario.id, agendaHorario.profissionalId)).innerJoin(estabelecimento, eq(estabelecimento.id, agendaHorario.estabelecimentoId))
+    .where(and(isNull(agendaHorario.excluidoEm), gte(agendaHorario.inicio, ini), lt(agendaHorario.inicio, fim), eq(agendaHorario.atividade, "CONSULTA"),
+      f.estabelecimentoId ? eq(agendaHorario.estabelecimentoId, f.estabelecimentoId) : undefined, f.cbo ? eq(usuario.cbo, f.cbo) : undefined, f.profissionalId ? eq(usuario.id, f.profissionalId) : undefined))
+    .groupBy(estabelecimento.id, estabelecimento.nome, usuario.id, usuario.nome, usuario.cbo, dia)
+    .having(f.somenteComVagas ? sql`count(*) filter (where not ${ocupado} and ${agendaHorario.inicio} > ${agora}) > 0` : undefined)
+    .orderBy(asc(dia), asc(estabelecimento.nome), asc(usuario.nome)).limit(1000);
+  return linhas;
 }

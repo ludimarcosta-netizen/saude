@@ -143,4 +143,15 @@ describe("agenda (PostgreSQL real)", () => {
     const [y] = await m.db.select().from(m.schema.agendamento).where(eq(m.schema.agendamento.id, b.id));
     expect(y.motivoCancelamento).toBe("Pediu cancelamento");
   });
+  it("Agenda Integrada: vagas por profissional e dia (total, ocupadas e livres), com filtros e sem contar encaixe como ocupação", async () => {
+    const r = await m.ag.vagasIntegradas(m.db, ator, { de: longe2, ate: longe2, profissionalId: profId } as never);
+    expect(r).toHaveLength(1);
+    // dia longe2: 3 horários; o 1º está ocupado (+1 encaixe, que não conta), o 3º foi ocupado e desmarcado
+    expect(r[0]).toMatchObject({ dia: longe2, profissionalId: profId, total: 3, ocupadas: 1, livres: 2 });
+    expect((await m.ag.vagasIntegradas(m.db, ator, { de: longe2, ate: longe2, profissionalId: profId, somenteComVagas: true } as never))).toHaveLength(1);
+    expect(await m.ag.vagasIntegradas(m.db, ator, { de: longe2, ate: longe2, profissionalId: profId, cbo: "999999" } as never)).toHaveLength(0); // CBO do profissional de teste é nulo
+    await expect(m.ag.vagasIntegradas(m.db, ator, { de: "2026-12-10", ate: "2026-12-01" } as never)).rejects.toThrow(/data inicial/);
+    await expect(m.ag.vagasIntegradas(m.db, ator, { de: "2026-01-01", ate: "2026-12-31" } as never)).rejects.toThrow(/92 dias/);
+    await expect(m.ag.vagasIntegradas(m.db, { ...ator, perfil: "FATURAMENTO" as const }, { de: longe2, ate: longe2 } as never)).rejects.toThrow(/negado/);
+  });
 });

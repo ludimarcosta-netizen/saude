@@ -55,5 +55,5 @@ describe("fila de atendimento e painel (PostgreSQL real)", () => {
     const nums = r.map((x) => x.numero).sort((x, y) => x - y);
     expect(new Set(nums).size).toBe(150);
     expect(nums[149] - nums[0]).toBe(149); // contíguos
-  });
+  }, 30_000); // as emissões são serializadas por advisory lock: com a suíte inteira rodando em paralelo passa dos 5 s padrão
 });

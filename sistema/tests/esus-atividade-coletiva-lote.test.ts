@@ -12,7 +12,8 @@ function cns(b13: string) {
 }
 const suf = String(Date.now()).slice(-6);
 const ator = { usuarioId: "", estabelecimentoId: "", perfil: "ADMIN" as const };
-const dia = new Date(Date.UTC(1996, 0, 1) + Math.floor(Math.random() * 9000) * 86400000).toISOString().slice(0, 10); // dia remoto e único por execução
+// dia remoto derivado do relógio, defasado meio ciclo do outro arquivo de teste de atividades
+const dia = new Date(Date.UTC(1900, 0, 1) + ((Math.floor(Date.now() / 1000) + 18250) % 36500) * 86400000).toISOString().slice(0, 10);
 const inst = { remetente: { contraChave: "Saude - 0.1", uuidInstalacao: "u1", cpfOuCnpj: "12345678000195", nomeOuRazaoSocial: "Fundo" }, originadora: { contraChave: "Saude - 0.1", uuidInstalacao: "u1", cpfOuCnpj: "12345678000195", nomeOuRazaoSocial: "Fundo" }, versaoFicha: { major: 8, minor: 7, revision: 5 } };
 const PROC = "0101020023";
 

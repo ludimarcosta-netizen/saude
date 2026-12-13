@@ -3,7 +3,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/db/client";
 import { comoAtor, exigirSessao } from "@/server/auth";
 import { buscarCidadaos } from "@/server/cidadao";
-import { cancelarExame, entregarResultado, lancarResultado, registrarColeta, solicitarExame } from "@/server/laboratorio";
+import { cancelarExame, entregarResultado, lancarResultado, lancarResultadoEstruturado, registrarColeta, solicitarExame } from "@/server/laboratorio";
 import type { Estado } from "../pacientes/actions";
 
 function msg(e: unknown): string {
@@ -42,4 +42,15 @@ export async function entregar(_: Estado, fd: FormData): Promise<Estado> {
   const s = await exigirSessao();
   try { await entregarResultado(db, comoAtor(s), txt(fd, "id")); revalidatePath("/laboratorio"); return { ok: "Entrega registrada." }; }
   catch (e) { return { erro: msg(e) }; }
+}
+
+/** Resultado por parâmetro: os campos do formulário são `v_<ordem>`; o servidor copia campo, unidade e referência do modelo. */
+export async function resultadoEstruturado(_: Estado, fd: FormData): Promise<Estado> {
+  const s = await exigirSessao();
+  try {
+    const linhas = [...fd.entries()].filter(([k]) => /^v_\d+$/.test(k)).map(([k, v]) => ({ ordem: Number(k.slice(2)), valor: String(v) }));
+    await lancarResultadoEstruturado(db, comoAtor(s), String(fd.get("id") ?? ""), { linhas });
+    revalidatePath("/laboratorio");
+    return { ok: "Resultado lançado." };
+  } catch (e) { return { erro: msg(e) }; }
 }

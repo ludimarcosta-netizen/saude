@@ -9,7 +9,8 @@ function cns(b13: string) {
   throw new Error("x");
 }
 const suf = String(Date.now()).slice(-6);
-const dia = new Date(Date.UTC(1995, 0, 1) + Math.floor(Math.random() * 9000) * 86400000).toISOString().slice(0, 10); // dia remoto e único por execução
+// dia remoto derivado do relógio (1 dia a cada segundo, ciclo de 100 anos): não repete entre execuções e não colide com o outro arquivo de teste de atividades
+const dia = new Date(Date.UTC(1900, 0, 1) + (Math.floor(Date.now() / 1000) % 36500) * 86400000).toISOString().slice(0, 10);
 const PROC = "0101010010";
 
 describe("atividade coletiva (PostgreSQL real)", () => {

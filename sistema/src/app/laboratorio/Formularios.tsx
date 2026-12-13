@@ -1,7 +1,8 @@
 "use client";
 import { useActionState } from "react";
 import type { Estado } from "../pacientes/actions";
-import { cancelar, coletar, entregar, pedirExame, resultado } from "./actions";
+import type { LinhaModelo } from "@/server/laboratorio";
+import { cancelar, coletar, entregar, pedirExame, resultado, resultadoEstruturado } from "./actions";
 
 const campo = "mt-1 w-full rounded-xl bg-black/[.06] px-3 py-2 text-[15px] text-ink outline-none";
 const rot = "block text-[13px] text-muted";
@@ -36,6 +37,28 @@ export function FormResultado({ id }: { id: string }) {
       <button disabled={p} className={mini}>Lançar</button>
       {e.erro && <span role="alert" className="text-[12px] text-bad">{e.erro}</span>}
     </form>
+  );
+}
+/** Resultado por parâmetro, no modelo de laudo do exame: uma linha por campo, com a unidade e a referência do paciente (idade e sexo). */
+export function FormResultadoModelo({ id, modelo }: { id: string; modelo: LinhaModelo[] }) {
+  const [e, a, p] = useActionState<Estado, FormData>(resultadoEstruturado, {});
+  return (
+    <details className="w-full">
+      <summary className={`${mini} inline-block cursor-pointer`}>Lançar resultado ({modelo.filter((l) => l.digitavel).length} parâmetro(s))</summary>
+      <form action={a} className="mt-2 space-y-2">
+        <input type="hidden" name="id" value={id} />
+        <table className="w-full border-collapse text-[12px]">
+          <thead><tr className="bg-gradient-to-b from-[#f4f8fc] to-[#d5e2ef] text-left"><th className="border border-[#b9cadb] px-1">Parâmetro</th><th className="border border-[#b9cadb] px-1">Resultado</th><th className="border border-[#b9cadb] px-1">Unidade</th><th className="border border-[#b9cadb] px-1">Referência</th></tr></thead>
+          <tbody>{modelo.map((l) => (
+            <tr key={l.ordem} className="border-b border-[#dfe8f1]">
+              <td className={`px-1 ${l.negrito ? "font-bold" : ""}`} style={{ paddingLeft: 4 + l.identacao * 14 }}>{l.campo}</td>
+              <td className="px-1">{l.digitavel && <input name={`v_${l.ordem}`} maxLength={200} defaultValue={l.valorPadrao ?? ""} aria-label={l.campo} className="w-32 rounded bg-black/[.06] px-1 py-0.5" />}</td>
+              <td className="px-1 text-muted">{l.unidade ?? ""}</td><td className="px-1 text-muted">{l.referencia ?? ""}</td>
+            </tr>))}</tbody>
+        </table>
+        <div className="flex items-center gap-2"><button disabled={p} className={mini}>Lançar</button>{e.erro && <span role="alert" className="text-[12px] text-bad">{e.erro}</span>}</div>
+      </form>
+    </details>
   );
 }
 export function FormCancelar({ id }: { id: string }) {

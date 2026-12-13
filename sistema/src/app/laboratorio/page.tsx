@@ -1,14 +1,15 @@
 import { Card, Shell } from "@/components/Shell";
 import { db } from "@/db/client";
 import { comoAtor, exigirSessao } from "@/server/auth";
-import { exameDoDia, hojeBr, listarExames } from "@/server/laboratorio";
+import { exameDoDia, hojeBr, listarExames, modelosDosExames } from "@/server/laboratorio";
 import { exigir, pode } from "@/server/rbac";
-import { FormCancelar, FormColeta, FormEntrega, FormPedido, FormResultado } from "./Formularios";
+import { FormCancelar, FormColeta, FormEntrega, FormPedido, FormResultado, FormResultadoModelo } from "./Formularios";
 
 export default async function Laboratorio({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
   const s = await exigirSessao();
   exigir(s.perfil, "lab:ler");
   const itens = await listarExames(db, comoAtor(s), { pendentes: true });
+  const modelos = await modelosDosExames(db, comoAtor(s), itens.filter((x) => x.e.status === "COLETADO").map((x) => x.e.id));
   const hoje = hojeBr();
   const [dia, entregar] = await Promise.all([exameDoDia(db, comoAtor(s), hoje), listarExames(db, comoAtor(s), { aEntregar: true })]);
   const q = ((await searchParams).q ?? "").trim().toLowerCase();
@@ -42,7 +43,7 @@ export default async function Laboratorio({ searchParams }: { searchParams: Prom
           {itens.map(({ e, paciente }) => (
             <li key={e.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
               <span><span className="font-medium">{e.nomeExame}</span> · {paciente} · <span className="text-muted">{e.status === "SOLICITADO" ? "Aguardando coleta" : "Coletado"}</span> · <a href={`/imprimir/exames/${e.cidadaoId}`} target="_blank" className="text-accent">Imprimir requisição</a></span>
-              {processa && <span className="flex flex-wrap items-center gap-2">{e.status === "SOLICITADO" ? <FormColeta id={e.id} /> : <FormResultado id={e.id} />}<FormCancelar id={e.id} /></span>}
+              {processa && <span className="flex flex-wrap items-center gap-2">{e.status === "SOLICITADO" ? <FormColeta id={e.id} /> : modelos.get(e.id) ? <FormResultadoModelo id={e.id} modelo={modelos.get(e.id)!} /> : <FormResultado id={e.id} />}<FormCancelar id={e.id} /></span>}
             </li>))}
         </ul>
       </Card>

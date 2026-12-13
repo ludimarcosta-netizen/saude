@@ -1,7 +1,7 @@
-import { and, desc, eq, gte, inArray, isNull, lt } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, lt } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
-import { auditLog, cidadao, estabelecimento, exameLab, usuario } from "@/db/schema";
+import { auditLog, cidadao, estabelecimento, exameLab, exameLabLinha, labModeloLinha, labModeloReferencia, usuario } from "@/db/schema";
 import type { Ator } from "./cidadao";
 import { competenciaDe, dataBrasilia, registrarProducao } from "./producao";
 import { exigir } from "./rbac";
@@ -46,12 +46,16 @@ export async function registrarColeta(db: Db, ator: Ator, id: string, material?:
 /** Resultado só após a coleta; depois de lançado fica imutável. */
 export async function lancarResultado(db: Db, ator: Ator, id: string, entrada: z.input<typeof resultadoSchema>) {
   exigir(ator.perfil, "lab:processar");
-  const d = resultadoSchema.parse(entrada);
+  return liberar(db, ator, id, resultadoSchema.parse(entrada));
+}
+
+async function liberar(db: Db, ator: Ator, id: string, d: z.output<typeof resultadoSchema>, linhas: (typeof exameLabLinha.$inferInsert)[] = []) {
   const agora = new Date();
   const e = await db.transaction(async (tx) => {
     const [x] = await tx.update(exameLab).set({ ...d, status: "RESULTADO", resultadoPorId: ator.usuarioId, resultadoEm: agora, atualizadoEm: agora })
       .where(and(eq(exameLab.id, id), eq(exameLab.estabelecimentoId, ator.estabelecimentoId), eq(exameLab.status, "COLETADO"), isNull(exameLab.excluidoEm))).returning();
     if (!x) throw new Error("Pedido não encontrado, sem coleta registrada ou resultado já lançado");
+    if (linhas.length) await tx.insert(exameLabLinha).values(linhas.map((l) => ({ ...l, exameId: id })));
     // Exame com resultado liberado é produção do LABORATÓRIO (CNES de quem executou), executada pelo profissional que liberou.
     const [prof] = await tx.select({ cns: usuario.cns, cbo: usuario.cbo }).from(usuario).where(eq(usuario.id, ator.usuarioId));
     await registrarProducao(tx as unknown as Db, [{
@@ -138,4 +142,103 @@ export async function laudoParaImpressao(db: Db, ator: Ator, id: string) {
   if (!x) throw new Error("Exame sem resultado liberado");
   await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "exame_lab", entidadeId: id, acao: "LEITURA" });
   return x;
+}
+
+// ---- Resultado estruturado (modelo de laudo por exame, como no SIGSS) ----
+
+/** Converte "1.234,5" ou "12,3" em número; null quando não é número puro. */
+export function numeroPtBr(v: string): number | null {
+  const t = v.trim().replace(/\s/g, "");
+  if (!/^-?\d{1,3}(\.\d{3})*(,\d+)?$|^-?\d+(,\d+)?$|^-?\d+\.\d+$/.test(t)) return null;
+  const n = Number(/,/.test(t) ? t.replace(/\./g, "").replace(",", ".") : t);
+  return Number.isFinite(n) ? n : null;
+}
+/** Fora da faixa numérica de referência? null quando o valor não é número ou a referência não tem limite numérico. */
+export function foraDaFaixa(valor: string, minimo: number | null, maximo: number | null): boolean | null {
+  const n = numeroPtBr(valor);
+  if (n === null || (minimo === null && maximo === null)) return null;
+  return (minimo !== null && n < minimo) || (maximo !== null && n > maximo);
+}
+
+export type LinhaModelo = { ordem: number; campo: string; identacao: number; digitavel: boolean; unidade: string | null; valorPadrao: string | null; negrito: boolean; referencia: string | null; minimo: number | null; maximo: number | null };
+
+/** Modelos de laudo dos procedimentos, com a referência que vale para a idade (em dias) e o sexo do paciente: a do sexo vence a de "ambos". */
+export async function modelosParaPaciente(db: Db, procedimentos: string[], paciente: { nascimento: string; sexo: string }, dataRef: string): Promise<Map<string, LinhaModelo[]>> {
+  const out = new Map<string, LinhaModelo[]>();
+  const procs = [...new Set(procedimentos)];
+  if (!procs.length) return out;
+  const linhas = await db.select().from(labModeloLinha).where(and(inArray(labModeloLinha.procedimento, procs), isNull(labModeloLinha.excluidoEm))).orderBy(asc(labModeloLinha.procedimento), asc(labModeloLinha.ordem));
+  if (!linhas.length) return out;
+  const refs = await db.select().from(labModeloReferencia).where(inArray(labModeloReferencia.linhaId, linhas.map((l) => l.id)));
+  const dias = Math.floor((Date.parse(`${dataRef}T12:00:00Z`) - Date.parse(`${paciente.nascimento}T12:00:00Z`)) / 86400000);
+  for (const l of linhas) {
+    const validas = refs.filter((r) => r.linhaId === l.id && dias >= r.idadeMinDias && dias <= r.idadeMaxDias && (r.sexo === "A" || r.sexo === paciente.sexo));
+    const r = validas.find((x) => x.sexo === paciente.sexo) ?? validas[0];
+    const item: LinhaModelo = { ordem: l.ordem, campo: l.campo, identacao: l.identacao, digitavel: l.digitavel, unidade: l.unidade, valorPadrao: l.valorPadrao, negrito: l.negrito,
+      referencia: r?.texto ?? null, minimo: r?.minimo == null ? null : Number(r.minimo), maximo: r?.maximo == null ? null : Number(r.maximo) };
+    out.set(l.procedimento, [...(out.get(l.procedimento) ?? []), item]);
+  }
+  return out;
+}
+
+export const linhasResultadoSchema = z.object({
+  linhas: z.array(z.object({ ordem: z.coerce.number().int().min(0).max(999), valor: z.string().trim().max(200) })).min(1).max(200),
+  observacao: z.string().trim().max(500).optional(),
+});
+
+/**
+ * Lança o resultado de um exame que tem modelo de laudo: um valor por parâmetro digitável (ao menos um preenchido). O servidor copia campo, unidade
+ * e referência do modelo (o cliente só manda ordem e valor), marca o que está fora da faixa numérica e monta o texto-resumo do resultado.
+ */
+export async function lancarResultadoEstruturado(db: Db, ator: Ator, id: string, entrada: z.input<typeof linhasResultadoSchema>) {
+  exigir(ator.perfil, "lab:processar");
+  z.uuid().parse(id);
+  const d = linhasResultadoSchema.parse(entrada);
+  const [x] = await db.select({ e: exameLab, nascimento: cidadao.nascimento, sexo: cidadao.sexo }).from(exameLab).innerJoin(cidadao, eq(cidadao.id, exameLab.cidadaoId))
+    .where(and(eq(exameLab.id, id), eq(exameLab.estabelecimentoId, ator.estabelecimentoId), eq(exameLab.status, "COLETADO"), isNull(exameLab.excluidoEm)));
+  if (!x) throw new Error("Pedido não encontrado, sem coleta registrada ou resultado já lançado");
+  const modelo = (await modelosParaPaciente(db, [x.e.procedimento], x, dataBrasilia(new Date()))).get(x.e.procedimento);
+  if (!modelo) throw new Error("Este exame não tem modelo de laudo: lance o resultado em texto");
+  const enviados = new Map<number, string>();
+  for (const l of d.linhas) {
+    if (enviados.has(l.ordem)) throw new Error(`Parâmetro repetido (linha ${l.ordem})`);
+    const m = modelo.find((y) => y.ordem === l.ordem);
+    if (!m || !m.digitavel) throw new Error(`Linha ${l.ordem} não é um parâmetro deste exame`);
+    if (l.valor) enviados.set(l.ordem, l.valor);
+  }
+  if (enviados.size === 0) throw new Error("Informe o valor de ao menos um parâmetro");
+  const linhas = modelo.map((m) => {
+    const valor = m.digitavel ? (enviados.get(m.ordem) ?? null) : null;
+    return { ordem: m.ordem, campo: m.campo, identacao: m.identacao, negrito: m.negrito, valor, unidade: valor ? m.unidade : null, referencia: valor ? m.referencia : null,
+      alterado: valor ? foraDaFaixa(valor, m.minimo, m.maximo) : null } satisfies Omit<typeof exameLabLinha.$inferInsert, "exameId">;
+  }).filter((l) => l.valor !== null || modelo.find((m) => m.ordem === l.ordem)!.negrito || !modelo.find((m) => m.ordem === l.ordem)!.digitavel);
+  const resumo = linhas.filter((l) => l.valor).map((l) => `${l.campo}: ${l.valor}${l.unidade ? ` ${l.unidade}` : ""}${l.alterado ? " (alterado)" : ""}`).join("; ").slice(0, 2000);
+  return liberar(db, ator, id, { resultado: resumo || "ver linhas", unidade: undefined, referencia: undefined }, linhas as (typeof exameLabLinha.$inferInsert)[]);
+}
+
+/** Linhas do resultado estruturado de um exame com resultado liberado, na ordem do laudo. */
+export async function linhasDoExame(db: Db, ator: Ator, exameId: string) {
+  exigir(ator.perfil, "lab:ler");
+  z.uuid().parse(exameId);
+  const [x] = await db.select({ id: exameLab.id }).from(exameLab).where(and(eq(exameLab.id, exameId), eq(exameLab.estabelecimentoId, ator.estabelecimentoId), isNull(exameLab.excluidoEm)));
+  if (!x) throw new Error("Exame não encontrado");
+  return db.select().from(exameLabLinha).where(eq(exameLabLinha.exameId, exameId)).orderBy(asc(exameLabLinha.ordem));
+}
+
+/** Modelos de laudo (com a referência do paciente) dos exames coletados ainda sem resultado: o formulário vira uma linha por parâmetro. */
+export async function modelosDosExames(db: Db, ator: Ator, exameIds: string[]) {
+  exigir(ator.perfil, "lab:ler");
+  const out = new Map<string, LinhaModelo[]>();
+  if (!exameIds.length) return out;
+  const xs = await db.select({ id: exameLab.id, procedimento: exameLab.procedimento, nascimento: cidadao.nascimento, sexo: cidadao.sexo }).from(exameLab).innerJoin(cidadao, eq(cidadao.id, exameLab.cidadaoId))
+    .where(and(inArray(exameLab.id, exameIds), eq(exameLab.estabelecimentoId, ator.estabelecimentoId), eq(exameLab.status, "COLETADO"), isNull(exameLab.excluidoEm)));
+  const hoje = dataBrasilia(new Date());
+  const porPac = new Map<string, Map<string, LinhaModelo[]>>();
+  for (const x of xs) {
+    const chave = `${x.nascimento}|${x.sexo}`;
+    if (!porPac.has(chave)) porPac.set(chave, await modelosParaPaciente(db, xs.filter((y) => `${y.nascimento}|${y.sexo}` === chave).map((y) => y.procedimento), x, hoje));
+    const m = porPac.get(chave)!.get(x.procedimento);
+    if (m) out.set(x.id, m);
+  }
+  return out;
 }

@@ -448,6 +448,48 @@ export const exameLab = pgTable(
   (t) => [index("exame_lab_cidadao").on(t.cidadaoId, t.criadoEm), index("exame_lab_status").on(t.estabelecimentoId, t.status)],
 );
 
+/**
+ * Modelo de laudo por exame (SIGSS tb_lab_laudo_linhas_padrao): as linhas (parâmetros) que o laboratório preenche para cada procedimento SIGTAP,
+ * com unidade e, em `labModeloReferencia`, o valor de referência por faixa de idade (em dias) e sexo.
+ */
+export const labModeloLinha = pgTable("lab_modelo_linha", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  procedimento: text("procedimento").notNull(), // SIGTAP, 10 dígitos
+  ordem: integer("ordem").notNull(),
+  campo: text("campo").notNull(), // nome do parâmetro (ex.: HEMOGLOBINA)
+  identacao: integer("identacao").notNull().default(0),
+  digitavel: boolean("digitavel").notNull().default(true), // falso = título/rótulo, sem valor
+  unidade: text("unidade"),
+  valorPadrao: text("valor_padrao"),
+  negrito: boolean("negrito").notNull().default(false),
+  ...auditoria,
+}, (t) => [uniqueIndex("lab_modelo_linha_unica").on(t.procedimento, t.ordem).where(sql`${t.excluidoEm} is null`)]);
+
+export const labModeloReferencia = pgTable("lab_modelo_referencia", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  linhaId: uuid("linha_id").notNull().references(() => labModeloLinha.id),
+  idadeMinDias: integer("idade_min_dias").notNull().default(0),
+  idadeMaxDias: integer("idade_max_dias").notNull().default(43800), // 120 anos
+  sexo: text("sexo").notNull().default("A"), // A (ambos), F, M
+  texto: text("texto").notNull(), // como impresso no laudo (ex.: "40 a 474 U/L")
+  minimo: numeric("minimo"), // limites numéricos (quando há) para marcar resultado fora da faixa
+  maximo: numeric("maximo"),
+}, (t) => [index("lab_modelo_referencia_linha").on(t.linhaId)]);
+
+/** Linhas do resultado estruturado de um exame: cópia (campo, unidade, referência) do modelo no momento da liberação, imutável como o resultado. */
+export const exameLabLinha = pgTable("exame_lab_linha", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  exameId: uuid("exame_id").notNull().references(() => exameLab.id),
+  ordem: integer("ordem").notNull(),
+  campo: text("campo").notNull(),
+  identacao: integer("identacao").notNull().default(0),
+  negrito: boolean("negrito").notNull().default(false),
+  valor: text("valor"), // nulo nas linhas de título
+  unidade: text("unidade"),
+  referencia: text("referencia"),
+  alterado: boolean("alterado"), // fora da faixa numérica de referência; nulo quando não dá para decidir
+}, (t) => [uniqueIndex("exame_lab_linha_ordem").on(t.exameId, t.ordem)]);
+
 export const senha = pgTable(
   "senha",
   {

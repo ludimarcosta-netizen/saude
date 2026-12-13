@@ -477,6 +477,13 @@
       "when": 1797129944878,
       "tag": "0067_estoque_prescritor",
       "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1797130312409,
+      "tag": "0068_lab_modelo_laudo",
+      "breakpoints": true
     }
   ]
 }

@@ -570,6 +570,22 @@ export const laudoApac = pgTable("laudo_apac", {
   ...auditoria,
 }, (t) => [index("laudo_apac_cidadao").on(t.cidadaoId, t.criadoEm)]);
 
+/**
+ * Marcadores de consumo alimentar (SIGSS tb_ficha_consumo_alimentar; ficha e-SUS "Marcadores de Consumo Alimentar"): um questionário por faixa etária
+ * (menor de 6 meses, 6 a 23 meses, 2 anos ou mais) respondido no atendimento. `respostas` guarda (pergunta, resposta) nos códigos oficiais do e-SUS.
+ */
+export const consumoAlimentar = pgTable("consumo_alimentar", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  cidadaoId: uuid("cidadao_id").notNull().references(() => cidadao.id),
+  estabelecimentoId: uuid("estabelecimento_id").notNull().references(() => estabelecimento.id),
+  profissionalId: uuid("profissional_id").notNull().references(() => usuario.id),
+  data: date("data").notNull(),
+  faixa: text("faixa").notNull(), // MENOR_6M, DE_6_A_23M, MAIOR_2A (pela idade na data)
+  localAtendimento: integer("local_atendimento").notNull().default(1), // domínio LEDI 1–10 (1 = UBS)
+  respostas: jsonb("respostas").$type<{ pergunta: number; resposta?: number; multipla?: number[] }[]>().notNull(),
+  ...auditoria,
+}, (t) => [uniqueIndex("consumo_alimentar_dia").on(t.cidadaoId, t.data).where(sql`${t.excluidoEm} is null`), index("consumo_alimentar_unidade").on(t.estabelecimentoId, t.data)]);
+
 export const senha = pgTable(
   "senha",
   {

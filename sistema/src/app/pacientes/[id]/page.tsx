@@ -18,12 +18,15 @@ import { receitasDoCidadao } from "@/server/receita";
 import { problemasDoCidadao } from "@/server/problema";
 import { acompanhamentosDoCidadao, planosDoCidadao } from "@/server/cuidado";
 import { avisosDoPaciente } from "@/server/avisos";
+import { hoje as hojeBrasilia } from "@/server/estoque";
+import { consumoAlimentarDoCidadao } from "@/server/consumo-alimentar";
+import { FAIXAS, faixaPorIdade } from "@/lib/integracoes/esus/consumo-alimentar";
 import { laudosApacDoCidadao } from "@/server/laudo-apac";
 import { CRITERIOS_BUCAL, riscosBucaisDoCidadao } from "@/server/risco-bucal";
 import { atestadosDoCidadao, ROTULO_ATESTADO } from "@/server/atestado";
 import { imc, triagensDoCidadao } from "@/server/triagem";
 import { anexosDoCidadao } from "@/server/anexo";
-import { FormLaudoApac, FormPlanoCuidados, FormRiscoBucal, FormProblema, FormAtestado, FormAnexo, FormAtendimento, FormContato, FormDente, FormMedicacao, FormPlanoOdonto, FormProcedimento, FormReceita, FormRegistroEnfermagem, FormTriagem, FormVisita, FormVacina } from "../Formularios";
+import { FormConsumoAlimentar, FormLaudoApac, FormPlanoCuidados, FormRiscoBucal, FormProblema, FormAtestado, FormAnexo, FormAtendimento, FormContato, FormDente, FormMedicacao, FormPlanoOdonto, FormProcedimento, FormReceita, FormRegistroEnfermagem, FormTriagem, FormVisita, FormVacina } from "../Formularios";
 
 export default async function Paciente({ params }: { params: Promise<{ id: string }> }) {
   const s = await exigirSessao();
@@ -50,6 +53,9 @@ export default async function Paciente({ params }: { params: Promise<{ id: strin
   const riscosBucais = pode(s.perfil, "prontuario:ler") ? await riscosBucaisDoCidadao(db, comoAtor(s), id) : null;
   const planosCuid = pode(s.perfil, "prontuario:ler") ? await planosDoCidadao(db, comoAtor(s), id) : null;
   const laudosApac = pode(s.perfil, "prontuario:ler") ? await laudosApacDoCidadao(db, comoAtor(s), id) : null;
+  const consumos = pode(s.perfil, "prontuario:ler") ? await consumoAlimentarDoCidadao(db, comoAtor(s), id) : null;
+  const hojePac = hojeBrasilia();
+  const faixaConsumo = faixaPorIdade(p.nascimento, hojePac);
   const acomps = pode(s.perfil, "prontuario:ler") ? await acompanhamentosDoCidadao(db, comoAtor(s), id) : null;
   const atestados = pode(s.perfil, "prontuario:ler") ? await atestadosDoCidadao(db, comoAtor(s), id) : null;
   const atend = pode(s.perfil, "prontuario:ler") ? await historico(db, comoAtor(s), id) : null;
@@ -234,6 +240,8 @@ export default async function Paciente({ params }: { params: Promise<{ id: strin
       {pode(s.perfil, "prontuario:escrever") && (<Acao titulo="Registrar visita domiciliar"><FormVisita cidadaoId={p.id} motivos={Object.entries(MOTIVOS_VISITA)} /></Acao>)}
       {pode(s.perfil, "prontuario:escrever") && (<Acao titulo="Plano de tratamento odontológico"><FormPlanoOdonto cidadaoId={p.id} /></Acao>)}
       {pode(s.perfil, "prontuario:escrever") && planos && planos.some((x) => x.p.estabelecimentoId === s.estabelecimentoId) && (<Acao titulo="Odontograma (marcar dente)"><FormDente cidadaoId={p.id} planos={planos.filter((x) => x.p.estabelecimentoId === s.estabelecimentoId).map((x) => ({ id: x.p.id, rotulo: `Início ${x.p.inicio}` }))} /></Acao>)}
+      {pode(s.perfil, "prontuario:escrever") && p.ativo && (<Acao titulo={`Marcadores de consumo alimentar (${FAIXAS[faixaConsumo]})`}><FormConsumoAlimentar cidadaoId={p.id} faixa={faixaConsumo} hoje={hojePac} />
+        {consumos && consumos.length > 0 && (<ul className="mt-4 divide-y divide-hairline text-[14px]">{consumos.map((c) => <li key={c.id} className="py-2">{c.data.split("-").reverse().join("/")} · {FAIXAS[c.faixa as keyof typeof FAIXAS]}</li>)}</ul>)}</Acao>)}
       {pode(s.perfil, "prontuario:escrever") && (<Acao titulo="Laudo para solicitação de APAC"><FormLaudoApac cidadaoId={p.id} />
         {laudosApac && laudosApac.length > 0 && (<ul className="mt-4 divide-y divide-hairline text-[14px]">{laudosApac.map((l) => <li key={l.id} className="flex justify-between py-2"><span>{l.criadoEm.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })} · {l.procedimentoPrincipal}{l.secundarios.length ? ` + ${l.secundarios.length}` : ""}</span><a className="text-accent" target="_blank" href={`/imprimir/laudo-apac/${l.id}`}>Imprimir</a></li>)}</ul>)}</Acao>)}
       {pode(s.perfil, "prontuario:escrever") && (<Acao titulo="Plano de cuidados"><FormPlanoCuidados cidadaoId={p.id} /></Acao>)}

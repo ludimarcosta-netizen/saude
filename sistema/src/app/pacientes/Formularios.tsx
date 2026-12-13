@@ -1,6 +1,7 @@
 "use client";
-import { useActionState } from "react";
-import { laudarApac, anexar, atender, atestar, planejar, problemar, riscoBucal, cadastrar, receitar, salvarContato, registrarEnf, medicar, planejarOdonto, marcarDente, triar, visitar, vacinar, registrarProcedimento, type Estado } from "./actions";
+import { useActionState, useState } from "react";
+import { PERGUNTAS, REFEICOES, RESPOSTA, type Faixa } from "@/lib/integracoes/esus/consumo-alimentar";
+import { registrarConsumo, laudarApac, anexar, atender, atestar, planejar, problemar, riscoBucal, cadastrar, receitar, salvarContato, registrarEnf, medicar, planejarOdonto, marcarDente, triar, visitar, vacinar, registrarProcedimento, type Estado } from "./actions";
 
 const campo = "mt-1 w-full rounded-xl bg-black/[.06] px-4 py-3 text-[17px] text-ink outline-none";
 const rotulo = "block text-[14px] text-muted";
@@ -350,6 +351,28 @@ export function FormRiscoBucal({ cidadaoId, criterios }: { cidadaoId: string; cr
       {criterios.map(([k, nome]) => (
         <label key={k} className={rotulo}>{nome}<select name={k} defaultValue="0" className={campo}>{[0, 1, 2, 3].map((n) => <option key={n} value={n}>{n} ponto{n === 1 ? "" : "s"}</option>)}</select></label>))}
       <div className="sm:col-span-3 space-y-2"><p className="text-[13px] text-muted">Pontos de cada resposta como no formulário do SIGSS; o total e a classe (baixo, médio, alto) são calculados ao salvar.</p><Msg e={e} /><button disabled={p} className={botao}>Registrar estratificação</button></div>
+    </form>
+  );
+}
+
+/** Marcadores de consumo alimentar: as perguntas da faixa etária do paciente (todas obrigatórias, como no PEC); subperguntas aparecem quando a pergunta de origem é "Sim". */
+export function FormConsumoAlimentar({ cidadaoId, faixa, hoje }: { cidadaoId: string; faixa: Faixa; hoje: string }) {
+  const [e, acao, p] = useActionState<Estado, FormData>(registrarConsumo, {});
+  const [sim, setSim] = useState<Record<number, boolean>>({});
+  return (
+    <form action={acao} className="space-y-3" aria-label="Marcadores de consumo alimentar">
+      <input type="hidden" name="cidadaoId" value={cidadaoId} />
+      <label className={rotulo}>Data<input name="data" type="date" max={hoje} defaultValue={hoje} className={`${campo} sm:w-48`} /></label>
+      {PERGUNTAS[faixa].filter((q) => q.seSim === undefined || sim[q.seSim]).map((q) => (
+        <fieldset key={q.codigo} className="rounded-xl bg-black/[.04] p-3">
+          <legend className="px-1 text-[14px]">{q.texto}</legend>
+          <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-[14px]">
+            {q.multipla
+              ? q.respostas.map((r) => <label key={r} className="flex items-center gap-1"><input type="checkbox" name={`m_${q.codigo}`} value={r} />{REFEICOES[r]}</label>)
+              : q.respostas.map((r) => <label key={r} className="flex items-center gap-1"><input type="radio" required name={`p_${q.codigo}`} value={r} onChange={() => setSim((s) => ({ ...s, [q.codigo]: r === 0 }))} />{RESPOSTA[r]}</label>)}
+          </div>
+        </fieldset>))}
+      <div className="space-y-2">{e.erro && <p role="alert" className="text-[13px] text-bad">{e.erro}</p>}{e.ok && <p role="status" className="text-[13px] text-ok">{e.ok}</p>}<button disabled={p} className="rounded-full bg-accent px-5 py-2 text-[14px] text-white disabled:opacity-60">Registrar</button></div>
     </form>
   );
 }

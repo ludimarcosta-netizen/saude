@@ -512,6 +512,13 @@
       "when": 1797132405101,
       "tag": "0072_laudo_apac",
       "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1797138672598,
+      "tag": "0073_consumo_alimentar",
+      "breakpoints": true
     }
   ]
 }

@@ -110,6 +110,23 @@ export async function riscoBucal(_: Estado, fd: FormData): Promise<Estado> {
   } catch (e) { return { erro: mensagem(e) }; }
 }
 
+export async function registrarConsumo(_: Estado, fd: FormData): Promise<Estado> {
+  const s = await exigirSessao();
+  const { registrarConsumoAlimentar } = await import("@/server/consumo-alimentar");
+  try {
+    const respostas: { pergunta: number; resposta?: number; multipla?: number[] }[] = [];
+    for (const [k] of fd.entries()) {
+      const m = /^p_(\d+)$/.exec(k);
+      if (m) respostas.push({ pergunta: Number(m[1]), resposta: Number(fd.get(k)) });
+    }
+    const refeicoes = fd.getAll("m_1").map(Number);
+    if (refeicoes.length) respostas.push({ pergunta: 1, multipla: refeicoes });
+    await registrarConsumoAlimentar(db, comoAtor(s), { cidadaoId: String(fd.get("cidadaoId") ?? ""), data: String(fd.get("data") ?? ""), respostas });
+    revalidatePath(`/pacientes/${String(fd.get("cidadaoId"))}`);
+    return { ok: "Marcadores de consumo alimentar registrados." };
+  } catch (e) { return { erro: mensagem(e) }; }
+}
+
 export async function laudarApac(_: Estado, fd: FormData): Promise<Estado> {
   const s = await exigirSessao();
   const { registrarLaudoApac } = await import("@/server/laudo-apac");

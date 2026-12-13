@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { and, between, eq, inArray, isNull } from "drizzle-orm";
 import { zipSync } from "fflate";
 import type { Db } from "@/db/client";
-import { atividadeColetiva, atividadeColetivaParticipante, auditLog, atendimento, atendimentoDiagnostico, cidadao, domicilio, visitaDomiciliar, estabelecimento, familia, familiaMembro, triagem, usuario } from "@/db/schema";
+import { atividadeColetiva, atividadeColetivaParticipante, auditLog, consumoAlimentar, atendimento, atendimentoDiagnostico, cidadao, domicilio, visitaDomiciliar, estabelecimento, familia, familiaMembro, triagem, usuario } from "@/db/schema";
 import { cnsValido } from "@/lib/domain/cns";
 import { cpfValido } from "@/lib/domain/cpf";
 import { dadoTransporteAtendimentoIndividual, validarFichaAtendimentoIndividual, type AtendimentoIndividualChild, type Medicoes, type FichaAtendimentoIndividual } from "@/lib/integracoes/esus/atendimento-individual";
@@ -11,6 +11,7 @@ import { MOTIVO_VISITA_LEDI, separarTipoLogradouro, TIPO_ENDERECO_LOGRADOURO, UF
 import { dadoTransporteCadastroDomiciliar, validarFichaCadastroDomiciliar, type FichaCadastroDomiciliar } from "@/lib/integracoes/esus/cadastro-domiciliar";
 import { dadoTransporteCadastroIndividual, validarFichaCadastroIndividual, type FichaCadastroIndividual } from "@/lib/integracoes/esus/cadastro-individual";
 import { dadoTransporteAtendimentoOdonto, validarFichaAtendimentoOdonto, type AtendimentoOdontoChild, type FichaAtendimentoOdonto } from "@/lib/integracoes/esus/atendimento-odonto";
+import { dadoTransporteConsumoAlimentar, validarFichaConsumoAlimentar, type FichaConsumoAlimentar } from "@/lib/integracoes/esus/consumo-alimentar";
 import { ATIVIDADE_TIPO_AVALIACAO_PROCEDIMENTO_COLETIVO, PRATICA_OUTRO_PROCEDIMENTO_COLETIVO, dadoTransporteAtividadeColetiva, derivarDeMarcadores, validarFichaAtividadeColetiva, type FichaAtividadeColetiva, type ParticipanteAtividade } from "@/lib/integracoes/esus/atividade-coletiva";
 import { nomeArquivoEsus, type InstalacaoLedi } from "@/lib/integracoes/esus/ledi";
 import type { Ator } from "./cidadao";
@@ -18,6 +19,8 @@ import { exigir } from "./rbac";
 
 // Sem CPF o PEC exige um código de justificativa (domínio LEDI). Só é enviado se o gestor configurar explicitamente o código.
 const JUSTIFICATIVA_SEM_CPF = Number(process.env.ESUS_JUSTIFICATIVA_SEM_CPF) || 0;
+/** Instante do atendimento de uma ficha sem hora registrada: meio-dia de Brasília, mas nunca no futuro (o PEC recusa; vale para registros de hoje feitos antes do meio-dia). */
+export const horaAtendimento = (dia: string, agora: Date) => Math.min(Date.parse(`${dia}T12:00:00-03:00`), agora.getTime() - 60_000);
 
 // PROVISÓRIO: tipo de consulta odontológica (domínio LEDI); 1 = primeira consulta odontológica programática. Confirmar no PEC.
 const TIPO_CONSULTA_ODONTO_PADRAO = 1;
@@ -304,7 +307,7 @@ export async function gerarLoteVisitaDomiciliar(db: Db, ator: Ator, p: { de: str
     for (let i = 0; i < g.itens.length; i += 99) {
       const ficha: FichaVisitaDomiciliar = {
         uuidFicha: uuidEstavel(estab.cnes, [g.dia, g.u.id, g.itens]), tpCdsOrigem: 3,
-        headerTransport: { profissionalCNS: g.u.cns!, cboCodigo_2002: g.u.cbo!, cnes: estab.cnes, dataAtendimento: Date.parse(`${g.dia}T12:00:00-03:00`), codigoIbgeMunicipio: p.ibge },
+        headerTransport: { profissionalCNS: g.u.cns!, cboCodigo_2002: g.u.cbo!, cnes: estab.cnes, dataAtendimento: horaAtendimento(g.dia, agora), codigoIbgeMunicipio: p.ibge },
         visitasDomiciliares: g.itens.slice(i, i + 99),
       };
       const erros = validarFichaVisitaDomiciliar(ficha, agora.getTime());
@@ -370,7 +373,7 @@ export async function gerarLoteAtividadeColetiva(db: Db, ator: Ator, p: { de: st
     const alteradasNominais = (porAtividade.get(a.id) ?? []).filter((r) => r.x.avaliacaoAlterada).length;
     const ficha: FichaAtividadeColetiva = {
       uuidFicha: uuidEstavel(estab.cnes, [a.id, a.data, a.procedimento]), tbCdsOrigem: 3,
-      headerTransport: { profissionalCNS: resp.cns, cboCodigo_2002: cboResp, cnes: estab.cnes, dataAtendimento: Date.parse(`${a.data}T12:00:00-03:00`), codigoIbgeMunicipio: p.ibge },
+      headerTransport: { profissionalCNS: resp.cns, cboCodigo_2002: cboResp, cnes: estab.cnes, dataAtendimento: horaAtendimento(a.data, agora), codigoIbgeMunicipio: p.ibge },
       atividadeTipo: ATIVIDADE_TIPO_AVALIACAO_PROCEDIMENTO_COLETIVO, ...(der.praticas.includes(PRATICA_OUTRO_PROCEDIMENTO_COLETIVO) ? { procedimento: a.procedimento } : {}),
       cnesLocalAtividade: estab.cnes, profissionais, publicoAlvo, praticasEmSaude: der.praticas, ...(der.temas.length ? { temasParaSaude: der.temas } : {}),
       participantes: lista, numParticipantes, numAvaliacoesAlteradas: Math.min(Math.max(pse?.avaliacoesAlteradas ?? 0, alteradasNominais), numParticipantes),
@@ -379,6 +382,38 @@ export async function gerarLoteAtividadeColetiva(db: Db, ator: Ator, p: { de: st
     const erros = validarFichaAtividadeColetiva(ficha, agora.getTime());
     if (erros.length) { pendencias.push(`${rot}: ${erros.join("; ")}`); continue; }
     arquivos[nomeArquivoEsus(ficha.uuidFicha)] = dadoTransporteAtividadeColetiva(ficha, p.instalacao, p.numLote ?? 0, agora.getTime());
+  }
+  const fichas = Object.keys(arquivos).length;
+  return { arquivo: fichas ? zipSync(arquivos) : null, fichas, pendencias };
+}
+
+/** Lote de fichas de Marcadores de Consumo Alimentar do período: uma ficha por registro. Falta de CNS/CPF, de CNS/CBO do profissional ou de resposta vira pendência. */
+export async function gerarLoteConsumoAlimentar(db: Db, ator: Ator, p: { de: string; ate: string; ibge: string; instalacao: InstalacaoLedi; numLote?: number; agora?: Date }) {
+  exigir(ator.perfil, "faturamento:gerar");
+  await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "esus_lote_consumoalimentar", entidadeId: ator.estabelecimentoId, acao: "LEITURA" }); // exporta dados pessoais
+  const agora = p.agora ?? new Date();
+  const [estab] = await db.select().from(estabelecimento).where(eq(estabelecimento.id, ator.estabelecimentoId));
+  const linhas = await db.select({ f: consumoAlimentar, c: cidadao, u: usuario }).from(consumoAlimentar)
+    .innerJoin(cidadao, eq(cidadao.id, consumoAlimentar.cidadaoId)).innerJoin(usuario, eq(usuario.id, consumoAlimentar.profissionalId))
+    .where(and(eq(consumoAlimentar.estabelecimentoId, ator.estabelecimentoId), isNull(consumoAlimentar.excluidoEm), between(consumoAlimentar.data, p.de, p.ate)));
+  const pendencias: string[] = [];
+  const arquivos: Record<string, Uint8Array> = {};
+  const uuidEstavel = (cnes: string, conteudo: unknown) => { const h = createHash("sha1").update(JSON.stringify(conteudo)).digest("hex"); return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20, 32)}-${String(cnes).slice(-4)}`; };
+  for (const { f, c, u } of linhas) {
+    const rot = `Consumo alimentar ${f.data} (${f.id.slice(0, 8)})`;
+    if (!u.cns || !cnsValido(u.cns) || !u.cbo || !/^\d{6}$/.test(u.cbo)) { pendencias.push(`${rot}: profissional ${u.login} sem CNS válido ou CBO`); continue; }
+    const usaCpf = !!c.cpf && cpfValido(c.cpf);
+    if (!usaCpf && !(c.cns && cnsValido(c.cns))) { pendencias.push(`${rot}: paciente sem CNS/CPF válido`); continue; }
+    if (!usaCpf && !JUSTIFICATIVA_SEM_CPF) { pendencias.push(`${rot}: paciente sem CPF; defina ESUS_JUSTIFICATIVA_SEM_CPF (código LEDI)`); continue; }
+    const ficha: FichaConsumoAlimentar = {
+      uuidFicha: uuidEstavel(estab.cnes, [f.id, f.data]), tpCdsOrigem: 3,
+      headerTransport: { profissionalCNS: u.cns, cboCodigo_2002: u.cbo, cnes: estab.cnes, dataAtendimento: horaAtendimento(f.data, agora), codigoIbgeMunicipio: p.ibge },
+      ...(usaCpf ? { cpfCidadao: c.cpf!, stCidadaoNaoPossuiCpf: false } : { cnsCidadao: c.cns!, stCidadaoNaoPossuiCpf: true, justificativaCidadaoNaoPossuiCpf: JUSTIFICATIVA_SEM_CPF }),
+      dataNascimento: Date.parse(`${c.nascimento}T12:00:00Z`), sexo: SEXO[c.sexo] ?? 4, localAtendimento: f.localAtendimento, faixa: f.faixa as FichaConsumoAlimentar["faixa"], respostas: f.respostas,
+    };
+    const erros = validarFichaConsumoAlimentar(ficha, agora.getTime());
+    if (erros.length) { pendencias.push(`${rot}: ${erros.join("; ")}`); continue; }
+    arquivos[nomeArquivoEsus(ficha.uuidFicha)] = dadoTransporteConsumoAlimentar(ficha, p.instalacao, p.numLote ?? 0, agora.getTime());
   }
   const fichas = Object.keys(arquivos).length;
   return { arquivo: fichas ? zipSync(arquivos) : null, fichas, pendencias };

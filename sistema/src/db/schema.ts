@@ -89,6 +89,7 @@ export const vacinacao = pgTable("vacinacao", {
   localAplicacao: text("local_aplicacao"),
   viaAdministracao: text("via_administracao"),
   condicaoMaternal: text("condicao_maternal"),
+  proximaDose: date("proxima_dose"), // aprazamento (SIPNI: plin_dt_aprazamento): data prevista da próxima dose
   ...auditoria,
 });
 

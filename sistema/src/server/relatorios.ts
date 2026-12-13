@@ -1,4 +1,4 @@
-import { and, asc, eq, gte, isNull, lt, sql } from "drizzle-orm";
+import { and, asc, eq, gte, isNotNull, isNull, lt, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
 import { atendimento, auditLog, cidadao, estabelecimento, exameLab, vacinacao, loteEstoque, movimentacaoEstoque, produto, usuario } from "@/db/schema";
@@ -63,4 +63,21 @@ export async function relatorioVacinas(db: Db, ator: Ator, periodo: { de: string
   const [{ pessoas }] = await db.select({ pessoas: sql<number>`count(distinct ${vacinacao.cidadaoId})::int` }).from(vacinacao).where(filtro);
   await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "relatorio", entidadeId: ator.estabelecimentoId, acao: "LEITURA", depois: { relatorio: "vacinas" } });
   return { doses, pessoas };
+}
+
+/**
+ * Doses aprazadas (SIPNI: aprazamento): vacinas com data da próxima dose no período ou já vencida, sem dose posterior do mesmo imunobiológico para o paciente.
+ * Lista nomes (dado de saúde): exige leitura de prontuário e fica registrada na auditoria.
+ */
+export async function relatorioVacinasAprazadas(db: Db, ator: Ator, periodo: { de: string; ate: string }) {
+  exigir(ator.perfil, "prontuario:ler");
+  const p = periodoSchema.parse(periodo);
+  const linhas = await db.select({ id: vacinacao.id, cidadaoId: vacinacao.cidadaoId, nome: cidadao.nome, imunobiologico: vacinacao.imunobiologico, dose: vacinacao.dose, proximaDose: vacinacao.proximaDose, aplicadaEm: vacinacao.aplicadaEm })
+    .from(vacinacao).innerJoin(cidadao, eq(cidadao.id, vacinacao.cidadaoId))
+    .where(and(eq(vacinacao.estabelecimentoId, ator.estabelecimentoId), isNull(vacinacao.excluidoEm), isNotNull(vacinacao.proximaDose), sql`${vacinacao.proximaDose} <= ${p.ate}`,
+      sql`not exists (select 1 from vacinacao v2 where v2.cidadao_id = ${vacinacao.cidadaoId} and v2.imunobiologico = ${vacinacao.imunobiologico} and v2.excluido_em is null and v2.aplicada_em > ${vacinacao.aplicadaEm})`))
+    .orderBy(vacinacao.proximaDose).limit(500);
+  await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "relatorio", entidadeId: ator.estabelecimentoId, acao: "LEITURA", depois: { relatorio: "vacinas_aprazadas" } });
+  const hojeBr = new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10);
+  return linhas.map((l) => ({ ...l, atrasada: l.proximaDose! < hojeBr }));
 }

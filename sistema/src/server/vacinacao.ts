@@ -21,7 +21,8 @@ export const vacinaSchema = z.object({
   localAplicacao: z.string().trim().optional(),
   viaAdministracao: z.string().trim().optional(),
   condicaoMaternal: z.string().trim().optional(),
-});
+  proximaDose: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Data da próxima dose inválida").optional().or(z.literal("").transform(() => undefined)),
+}).refine((v) => !v.proximaDose || v.proximaDose > v.aplicadaEm, { message: "A próxima dose deve ser depois da data de aplicação", path: ["proximaDose"] });
 
 /**
  * Registra a dose e tenta enviá-la à RNDS. O registro clínico nunca se perde se o envio falhar:
@@ -41,7 +42,7 @@ export async function registrarVacina(db: Db, ator: Ator, entrada: z.input<typeo
       .insert(vacinacao)
       .values({ cidadaoId: pac.id, estabelecimentoId: est.id, imunobiologico: v.imunobiologico, dose: v.dose, lote: v.lote, aplicadaEm: v.aplicadaEm,
         fabricante: v.fabricante || null, validadeLote: v.validadeLote ?? null, estrategia: v.estrategia || null, grupoAtendimento: v.grupoAtendimento || null,
-        localAplicacao: v.localAplicacao || null, viaAdministracao: v.viaAdministracao || null, condicaoMaternal: v.condicaoMaternal || null })
+        localAplicacao: v.localAplicacao || null, viaAdministracao: v.viaAdministracao || null, condicaoMaternal: v.condicaoMaternal || null, proximaDose: v.proximaDose ?? null })
       .returning();
     await tx.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "vacinacao", entidadeId: d.id, acao: "INCLUSAO", depois: d });
     return d;

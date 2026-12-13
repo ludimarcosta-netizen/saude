@@ -1,0 +1,1 @@
+ALTER TABLE "vacinacao" ADD COLUMN "proxima_dose" date;

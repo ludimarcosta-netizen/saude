@@ -55,6 +55,7 @@ export function FormVacina({ cidadaoId }: { cidadaoId: string }) {
       <label className={rotulo}>Dose<input name="dose" required className={campo} /></label>
       <label className={rotulo}>Lote<input name="lote" required className={campo} /></label>
       <label className={rotulo}>Data de aplicação<input name="aplicadaEm" type="date" required className={campo} /></label>
+      <label className={rotulo}>Próxima dose (aprazamento)<input name="proximaDose" type="date" className={campo} /></label>
       <details className="sm:col-span-2 rounded-xl bg-black/[.04] p-3 text-[14px]">
         <summary className="cursor-pointer text-muted">Dados para envio à RNDS (obrigatórios fora do modo de teste)</summary>
         <div className="mt-3 grid gap-3 sm:grid-cols-2">

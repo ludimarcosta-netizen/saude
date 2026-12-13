@@ -78,7 +78,7 @@ export default async function Paciente({ params }: { params: Promise<{ id: strin
           <ul className="divide-y divide-hairline">
             {doses.map(({ d, status, protocolo }) => (
               <li key={d.id} className="flex justify-between py-2 text-[15px]">
-                <span>{d.imunobiologico} · dose {d.dose} · lote {d.lote} · {d.aplicadaEm}</span>
+                <span>{d.imunobiologico} · dose {d.dose} · lote {d.lote} · {d.aplicadaEm}{d.proximaDose ? ` · próxima dose ${d.proximaDose.split("-").reverse().join("/")}` : ""}</span>
                 <span className="text-muted">RNDS: {status ?? "—"}{protocolo ? ` (${protocolo})` : ""}</span></li>))}
           </ul>)}
       </Card>

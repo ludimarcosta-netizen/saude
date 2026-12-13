@@ -91,4 +91,24 @@ describe("recepção de serviços (PostgreSQL real)", () => {
     await expect(m.r.registrarSolicitacao(m.db, { ...ator, perfil: "FARMACEUTICO" }, { filaId: fila, cidadaoId: p1 })).rejects.toThrow(/Acesso negado/);
     await expect(m.r.excluirFila(m.db, ator, filaLivre)).rejects.toThrow(/em aberto/);
   });
+
+  it("atendido com procedimento gera produção uma vez, em nome do executor; executor inválido desfaz tudo; sem procedimento não gera", async () => {
+    const cont = async (id: string) => (await m.db.select().from(m.s.producaoAmbulatorial).where(eq(m.s.producaoAmbulatorial.chave, `RECEPCAO:${id}`)));
+    const c = await m.cid.criarCidadao(m.db, ator, { nome: `Recepcao Tres ${suf}`, nascimento: "1992-05-05", sexo: "F", cns: cns("89862" + "55" + suf) });
+    const s1 = await m.r.registrarSolicitacao(m.db, ator, { filaId: fila, cidadaoId: c.id, procedimento: PROC });
+    await expect(m.r.concluir(m.db, ator, s1.id, "00000000-0000-4000-8000-000000000000")).rejects.toThrow(/executor/);
+    expect((await m.r.detalheSolicitacao(m.db, ator, s1.id))!.s.situacao).toBe("SOLICITADO"); // a falha desfez a mudança
+    expect(await cont(s1.id)).toHaveLength(0);
+    await m.r.concluir(m.db, ator, s1.id);
+    const linhas = await cont(s1.id);
+    expect(linhas).toHaveLength(1);
+    expect(linhas[0]).toMatchObject({ origem: "RECEPCAO", procedimento: PROC, cidadaoId: c.id, profissionalId: ator.usuarioId, estabelecimentoId: ator.estabelecimentoId });
+    await expect(m.r.concluir(m.db, ator, s1.id)).rejects.toThrow(/Não é possível/);
+    expect(await cont(s1.id)).toHaveLength(1);
+    const s2 = await m.r.registrarSolicitacao(m.db, ator, { filaId: filaLivre, cidadaoId: c.id });
+    await m.r.concluir(m.db, ator, s2.id);
+    expect(await cont(s2.id)).toHaveLength(0);
+    const ex = await m.r.executoresDaUnidade(m.db, ator);
+    expect(ex.some((e) => e.id === ator.usuarioId)).toBe(true);
+  });
 });

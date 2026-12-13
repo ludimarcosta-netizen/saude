@@ -1,8 +1,9 @@
 import { and, asc, desc, eq, gte, inArray, isNull, lte, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
-import { auditLog, cidadao, recepcaoFila, recepcaoHistorico, recepcaoSolicitacao, sigtapProcedimento } from "@/db/schema";
+import { acesso, auditLog, cidadao, recepcaoFila, recepcaoHistorico, recepcaoSolicitacao, sigtapProcedimento, usuario } from "@/db/schema";
 import type { Ator } from "./cidadao";
+import { competenciaDe, dataBrasilia, registrarProducao } from "./producao";
 import { exigir } from "./rbac";
 
 export const TIPOS_FILA = { CONSULTA: "Consulta(s)", PROCEDIMENTO: "Procedimento(s)", VACINA: "Vacina(s)", GERAL: "Geral" } as const;
@@ -127,7 +128,8 @@ export async function registrarSolicitacao(db: Db, ator: Ator, entrada: z.input<
   });
 }
 
-type Transicao = { de: Situacao[]; para: Situacao; descricao: string; campos?: Partial<typeof recepcaoSolicitacao.$inferInsert>; obs?: string | null };
+type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+type Transicao = { de: Situacao[]; para: Situacao; descricao: string; campos?: Partial<typeof recepcaoSolicitacao.$inferInsert>; obs?: string | null; depois?: (tx: Tx, s: typeof recepcaoSolicitacao.$inferSelect) => Promise<void> };
 
 /** Muda a situação de forma atômica: só acontece se a solicitação ainda estiver numa das situações de origem (dois atendentes não passam por cima um do outro). */
 async function transitar(db: Db, ator: Ator, id: string, t: Transicao) {
@@ -136,6 +138,7 @@ async function transitar(db: Db, ator: Ator, id: string, t: Transicao) {
       .where(and(eq(recepcaoSolicitacao.id, id), eq(recepcaoSolicitacao.estabelecimentoId, ator.estabelecimentoId), isNull(recepcaoSolicitacao.excluidoEm), inArray(recepcaoSolicitacao.situacao, t.de))).returning();
     if (!s) throw new Error(`Não é possível: a solicitação não está ${t.de.map((x) => SITUACOES[x].toLowerCase()).join(" nem ")} ou não existe`);
     await historico(tx, ator, id, t.descricao, t.obs);
+    await t.depois?.(tx, s);
     await tx.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "recepcao_solicitacao", entidadeId: id, acao: "ALTERACAO", depois: { situacao: t.para, evento: t.descricao } });
     return s;
   });
@@ -168,9 +171,34 @@ export async function chamar(db: Db, ator: Ator, id: string, localEntrada: strin
   return transitar(db, ator, id, { de: ["AGUARDANDO"], para: "AGUARDANDO", descricao: "CHAMADO", campos: { chamadaEm: agora(), chamadaLocal: local }, obs: local });
 }
 
-export async function concluir(db: Db, ator: Ator, id: string) {
+/**
+ * Conclui o atendimento. Com procedimento na solicitação, gera a produção ambulatorial (origem RECEPCAO, uma vez só) em nome do profissional
+ * executor: um profissional ativo da unidade (padrão: quem registra).
+ */
+export async function concluir(db: Db, ator: Ator, id: string, executorId?: string) {
   exigir(ator.perfil, "agenda:escrever");
-  return transitar(db, ator, id, { de: ["SOLICITADO", "AGENDADO", "AGUARDANDO"], para: "ATENDIDO", descricao: "REALIZADO", campos: { saidaEm: agora() } });
+  const executor = executorId || ator.usuarioId;
+  if (executorId && !z.uuid().safeParse(executorId).success) throw new Error("Profissional executor inválido");
+  return transitar(db, ator, id, { de: ["SOLICITADO", "AGENDADO", "AGUARDANDO"], para: "ATENDIDO", descricao: "REALIZADO", campos: { saidaEm: agora() },
+    depois: async (tx, s) => {
+      if (!s.procedimento) return;
+      const [prof] = await tx.select({ id: usuario.id, cns: usuario.cns, cbo: usuario.cbo }).from(usuario)
+        .innerJoin(acesso, and(eq(acesso.usuarioId, usuario.id), eq(acesso.estabelecimentoId, ator.estabelecimentoId), isNull(acesso.excluidoEm)))
+        .where(and(eq(usuario.id, executor), eq(usuario.ativo, true), isNull(usuario.excluidoEm))).limit(1);
+      if (!prof) throw new Error("O profissional executor precisa estar ativo e ter acesso à unidade");
+      const agoraBr = agora();
+      await registrarProducao(tx as unknown as Db, [{
+        chave: `RECEPCAO:${s.id}`, estabelecimentoId: s.estabelecimentoId, cidadaoId: s.cidadaoId, profissionalId: prof.id, cnsProfissional: prof.cns, cbo: prof.cbo,
+        data: dataBrasilia(agoraBr), procedimento: s.procedimento, origem: "RECEPCAO", competenciaApresentacao: competenciaDe(agoraBr),
+      }]);
+    } });
+}
+
+/** Profissionais ativos da unidade (para escolher o executor do procedimento). */
+export async function executoresDaUnidade(db: Db, ator: Ator) {
+  exigir(ator.perfil, "agenda:ler");
+  return db.selectDistinct({ id: usuario.id, nome: usuario.nome }).from(acesso).innerJoin(usuario, eq(usuario.id, acesso.usuarioId))
+    .where(and(eq(acesso.estabelecimentoId, ator.estabelecimentoId), isNull(acesso.excluidoEm), isNull(usuario.excluidoEm), eq(usuario.ativo, true))).orderBy(asc(usuario.nome));
 }
 
 export async function registrarEvasao(db: Db, ator: Ator, id: string) {

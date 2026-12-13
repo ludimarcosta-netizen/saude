@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Shell } from "@/components/Shell";
 import { db } from "@/db/client";
 import { comoAtor, exigirSessao } from "@/server/auth";
-import { SITUACOES, TIPOS_FILA, listarFilas, listarSolicitacoes, nomesProcedimentos } from "@/server/recepcao";
+import { SITUACOES, TIPOS_FILA, executoresDaUnidade, listarFilas, listarSolicitacoes, nomesProcedimentos } from "@/server/recepcao";
 import { pode } from "@/server/rbac";
 import { linha } from "./actions";
 import { FormSolicitacao } from "./Formularios";
@@ -25,6 +25,7 @@ export default async function Recepcao({ searchParams }: { searchParams: Promise
   const escreve = pode(s.perfil, "agenda:escrever"), chama = pode(s.perfil, "fila:chamar");
   const [filas, r] = await Promise.all([listarFilas(db, ator), listarSolicitacoes(db, ator, { ...sp, por: sp.por === "agendamento" ? "agendamento" : "solicitacao" }).catch((e: Error) => ({ erro: e.message }))]);
   const nomes = escreve ? await nomesProcedimentos(db, filas.flatMap((f) => f.procedimentos)) : {};
+  const executores = escreve ? await executoresDaUnidade(db, ator) : [];
   const qs = new URLSearchParams(Object.entries({ de: sp.de, ate: sp.ate, por: sp.por, tipo: sp.tipo, filaId: sp.filaId, situacao: sp.situacao }).filter(([, v]) => v) as [string, string][]).toString();
   const volta = `/recepcao${qs ? `?${qs}` : ""}`;
   const erro = sp.erro ?? ("erro" in r ? r.erro : "");
@@ -64,7 +65,7 @@ export default async function Recepcao({ searchParams }: { searchParams: Promise
                         {escreve && aberta && f("agendar", x.situacao === "AGENDADO" ? "Reagendar" : "Agendar", <><input type="date" name="data" min={hoje()} required aria-label="Data" className="border border-[#8aa3bb] px-0.5 text-[11px]" /><input type="time" name="hora" required aria-label="Hora" className="border border-[#8aa3bb] px-0.5 text-[11px]" /></>)}
                         {escreve && aberta && f("chegou", "Chegou")}
                         {chama && x.situacao === "AGUARDANDO" && f("chamar", "Chamar", <input name="local" required maxLength={30} placeholder="Sala" aria-label="Local" className="w-16 border border-[#8aa3bb] px-0.5 text-[11px]" />)}
-                        {escreve && (aberta || x.situacao === "AGUARDANDO") && f("atendido", "Atendido")}
+                        {escreve && (aberta || x.situacao === "AGUARDANDO") && f("atendido", "Atendido", x.procedimento ? <select name="executor" aria-label="Profissional executor" defaultValue="" className="max-w-28 border border-[#8aa3bb] px-0.5 text-[11px]"><option value="">Eu</option>{executores.map((e) => <option key={e.id} value={e.id}>{e.nome}</option>)}</select> : undefined)}
                         {escreve && x.situacao === "AGUARDANDO" && f("cancelar-chegada", "Cancelar chegada")}
                         {escreve && x.situacao === "AGUARDANDO" && f("evadiu", "Evadiu")}
                         {escreve && (aberta || x.situacao === "AGUARDANDO") && f("encerrar", "Encerrar", <input name="motivo" required minLength={3} maxLength={500} placeholder="Motivo" aria-label="Motivo" className="w-24 border border-[#8aa3bb] px-0.5 text-[11px]" />)}

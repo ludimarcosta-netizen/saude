@@ -34,7 +34,7 @@ export async function linha(fd: FormData): Promise<void> {
     else if (qual === "chegou") await registrarChegada(db, ator, id);
     else if (qual === "cancelar-chegada") await cancelarChegada(db, ator, id);
     else if (qual === "chamar") await chamar(db, ator, id, texto(fd, "local"));
-    else if (qual === "atendido") await concluir(db, ator, id);
+    else if (qual === "atendido") await concluir(db, ator, id, texto(fd, "executor") || undefined);
     else if (qual === "evadiu") await registrarEvasao(db, ator, id);
     else if (qual === "encerrar") await encerrar(db, ator, id, texto(fd, "motivo"));
     else if (qual === "excluir") await excluirSolicitacao(db, ator, id);

@@ -590,6 +590,26 @@ export const consumoAlimentar = pgTable("consumo_alimentar", {
 }, (t) => [uniqueIndex("consumo_alimentar_dia").on(t.cidadaoId, t.data).where(sql`${t.excluidoEm} is null`), index("consumo_alimentar_unidade").on(t.estabelecimentoId, t.data)]);
 
 /**
+ * Catálogos da vacinação (SIGSS tb_pni_*): imunobiológicos (código RNDS), doses, estratégias, grupos de atendimento, locais e vias de aplicação, fabricantes (código do Ministério) e lotes.
+ * O vacinador escolhe de listas em vez de digitar códigos; o servidor confere os códigos informados contra estes catálogos.
+ */
+export const pniImunobiologico = pgTable("pni_imunobiologico", { codigo: text("codigo").primaryKey(), nome: text("nome").notNull(), sigla: text("sigla"), aplicavelGestante: boolean("aplicavel_gestante").notNull().default(false) });
+export const pniDose = pgTable("pni_dose", { codigo: text("codigo").primaryKey(), descricao: text("descricao").notNull() });
+export const pniEstrategia = pgTable("pni_estrategia", { codigo: text("codigo").primaryKey(), nome: text("nome").notNull() });
+export const pniGrupoAtendimento = pgTable("pni_grupo_atendimento", { codigo: text("codigo").primaryKey(), nome: text("nome").notNull() });
+export const pniLocalAplicacao = pgTable("pni_local_aplicacao", { codigo: text("codigo").primaryKey(), nome: text("nome").notNull() });
+export const pniViaAdministracao = pgTable("pni_via_administracao", { codigo: text("codigo").primaryKey(), nome: text("nome").notNull() });
+export const pniProdutor = pgTable("pni_produtor", { codigo: text("codigo").primaryKey(), nome: text("nome").notNull() });
+export const pniLote = pgTable("pni_lote", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  imunobiologico: text("imunobiologico").notNull().references(() => pniImunobiologico.codigo),
+  lote: text("lote").notNull(),
+  validade: date("validade"),
+  produtorCodigo: text("produtor_codigo").references(() => pniProdutor.codigo),
+  ativo: boolean("ativo").notNull().default(true),
+}, (t) => [uniqueIndex("pni_lote_unico").on(t.imunobiologico, t.lote, sql`coalesce(${t.validade}, '1900-01-01')`)]);
+
+/**
  * Número do prontuário do paciente em cada unidade (SIGSS tb_isen_info_prontuario: ex. "46397-0"), usado para localizar o paciente na recepção. Um por paciente e unidade;
  * o número não repete dentro da unidade.
  */

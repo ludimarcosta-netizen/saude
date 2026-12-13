@@ -1,7 +1,7 @@
-import { and, eq, isNull } from "drizzle-orm";
+import { and, asc, eq, gte, isNull, or } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
-import { auditLog, cidadao, envioIntegracao, estabelecimento, usuario, vacinacao } from "@/db/schema";
+import { auditLog, cidadao, envioIntegracao, estabelecimento, pniDose, pniEstrategia, pniGrupoAtendimento, pniImunobiologico, pniLocalAplicacao, pniLote, pniProdutor, pniViaAdministracao, usuario, vacinacao } from "@/db/schema";
 import { montarBundleImunizacao, rndsImunizacao } from "@/lib/integracoes/rnds/imunizacao";
 import { enviarRia, montarBundleRia } from "@/lib/integracoes/rnds/ria";
 import { modoAtual } from "@/lib/integracoes/tipos";
@@ -24,6 +24,38 @@ export const vacinaSchema = z.object({
   proximaDose: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Data da próxima dose inválida").optional().or(z.literal("").transform(() => undefined)),
 }).refine((v) => !v.proximaDose || v.proximaDose > v.aplicadaEm, { message: "A próxima dose deve ser depois da data de aplicação", path: ["proximaDose"] });
 
+export type CodigosVacina = Partial<Record<"imunobiologico" | "dose" | "estrategia" | "grupoAtendimento" | "localAplicacao" | "viaAdministracao" | "fabricante", Set<string>>>;
+const ROTULO_CODIGO: Record<keyof CodigosVacina, string> = { imunobiologico: "Imunobiológico", dose: "Dose", estrategia: "Estratégia", grupoAtendimento: "Grupo de atendimento", localAplicacao: "Local de aplicação", viaAdministracao: "Via de administração", fabricante: "Fabricante" };
+
+/** Confere cada código informado contra o catálogo correspondente; catálogo ausente ou vazio não valida (base sem catálogo carregado). */
+export function conferirCodigos(v: Partial<Record<keyof CodigosVacina, string | undefined>>, catalogos: CodigosVacina) {
+  for (const k of Object.keys(ROTULO_CODIGO) as (keyof CodigosVacina)[]) {
+    const cat = catalogos[k], valor = v[k]?.trim();
+    if (valor && cat && cat.size > 0 && !cat.has(valor)) throw new Error(`${ROTULO_CODIGO[k]} "${valor}" não consta no catálogo da vacinação`);
+  }
+}
+
+async function codigosDosCatalogos(db: Db): Promise<CodigosVacina> {
+  const [imuno, dose, estrategia, grupo, local, via, produtor] = await Promise.all([
+    db.select({ c: pniImunobiologico.codigo }).from(pniImunobiologico), db.select({ c: pniDose.codigo }).from(pniDose), db.select({ c: pniEstrategia.codigo }).from(pniEstrategia),
+    db.select({ c: pniGrupoAtendimento.codigo }).from(pniGrupoAtendimento), db.select({ c: pniLocalAplicacao.codigo }).from(pniLocalAplicacao),
+    db.select({ c: pniViaAdministracao.codigo }).from(pniViaAdministracao), db.select({ c: pniProdutor.codigo }).from(pniProdutor)]);
+  const s = (r: { c: string }[]) => new Set(r.map((x) => x.c));
+  return { imunobiologico: s(imuno), dose: s(dose), estrategia: s(estrategia), grupoAtendimento: s(grupo), localAplicacao: s(local), viaAdministracao: s(via), fabricante: s(produtor) };
+}
+
+/** Catálogos para o formulário de vacina: o vacinador escolhe em vez de digitar códigos. Lotes: só os ativos e dentro da validade. */
+export async function catalogosVacina(db: Db, ator: Ator, hoje: string) {
+  exigir(ator.perfil, "vacina:registrar");
+  const [imunobiologicos, doses, estrategias, grupos, locais, vias, fabricantes, lotes] = await Promise.all([
+    db.select().from(pniImunobiologico).orderBy(asc(pniImunobiologico.nome)), db.select().from(pniDose).orderBy(asc(pniDose.descricao)), db.select().from(pniEstrategia).orderBy(asc(pniEstrategia.nome)),
+    db.select().from(pniGrupoAtendimento).orderBy(asc(pniGrupoAtendimento.nome)), db.select().from(pniLocalAplicacao).orderBy(asc(pniLocalAplicacao.nome)),
+    db.select().from(pniViaAdministracao).orderBy(asc(pniViaAdministracao.nome)), db.select().from(pniProdutor).orderBy(asc(pniProdutor.nome)),
+    db.select({ imunobiologico: pniLote.imunobiologico, lote: pniLote.lote, validade: pniLote.validade, fabricante: pniLote.produtorCodigo }).from(pniLote)
+      .where(and(eq(pniLote.ativo, true), or(isNull(pniLote.validade), gte(pniLote.validade, hoje)))).orderBy(asc(pniLote.lote))]);
+  return { imunobiologicos, doses, estrategias, grupos, locais, vias, fabricantes, lotes };
+}
+
 /**
  * Registra a dose e tenta enviá-la à RNDS. O registro clínico nunca se perde se o envio falhar:
  * o envio fica em `envio_integracao` com status ERRO/PENDENTE para reenvio.
@@ -34,6 +66,7 @@ export async function registrarVacina(db: Db, ator: Ator, entrada: z.input<typeo
 
   const [pac] = await db.select().from(cidadao).where(and(eq(cidadao.id, v.cidadaoId), isNull(cidadao.excluidoEm)));
   if (!pac || !pac.ativo) throw new Error("Cidadão inativo ou inexistente: registro bloqueado");
+  conferirCodigos(v, await codigosDosCatalogos(db));
   const [est] = await db.select().from(estabelecimento).where(eq(estabelecimento.id, ator.estabelecimentoId));
   const [prof] = await db.select().from(usuario).where(eq(usuario.id, ator.usuarioId));
 

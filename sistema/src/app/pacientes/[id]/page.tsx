@@ -24,6 +24,7 @@ import { consumoAlimentarDoCidadao } from "@/server/consumo-alimentar";
 import { FAIXAS, faixaPorIdade } from "@/lib/integracoes/esus/consumo-alimentar";
 import { laudosApacDoCidadao } from "@/server/laudo-apac";
 import { numerosDeProntuario } from "@/server/cidadao";
+import { catalogosVacina } from "@/server/vacinacao";
 import { CRITERIOS_BUCAL, riscosBucaisDoCidadao } from "@/server/risco-bucal";
 import { atestadosDoCidadao, ROTULO_ATESTADO } from "@/server/atestado";
 import { imc, triagensDoCidadao } from "@/server/triagem";
@@ -63,6 +64,7 @@ export default async function Paciente({ params }: { params: Promise<{ id: strin
   const atend = pode(s.perfil, "prontuario:ler") ? await historico(db, comoAtor(s), id) : null;
   const protocolos = pode(s.perfil, "prontuario:escrever") ? (await protocolosDeRisco(db, comoAtor(s))).map((x) => ({ codigo: x.codigo, nome: x.nome, cores: { EMERGENCIA: x.vermelho, MUITO_URGENTE: x.laranja, URGENTE: x.amarelo, POUCO_URGENTE: x.verde, NORMAL: x.azul } })) : [];
   const numerosProntuario = await numerosDeProntuario(db, comoAtor(s), p.id);
+  const catalogosVac = pode(s.perfil, "vacina:registrar") ? await catalogosVacina(db, comoAtor(s), hojeBrasilia()) : null;
   const etnias = pode(s.perfil, "cidadao:escrever") ? await db.select({ codigo: etnia.codigo, nome: etnia.nome }).from(etnia).orderBy(etnia.nome) : []; // catálogo (405) para quem edita o cadastro
   const avisos = p.ativo && pode(s.perfil, "prontuario:ler") ? await avisosDoPaciente(db, comoAtor(s), id) : [];
   return (
@@ -257,7 +259,7 @@ export default async function Paciente({ params }: { params: Promise<{ id: strin
       {pode(s.perfil, "prontuario:escrever") && (<Acao titulo="Registrar problema ou condição"><FormProblema cidadaoId={p.id} /></Acao>)}
       {pode(s.perfil, "prontuario:escrever") && (<Acao titulo="Emitir atestado ou declaração"><FormAtestado cidadaoId={p.id} /></Acao>)}
       {pode(s.perfil, "prontuario:escrever") && (<Acao titulo="Nova receita"><FormReceita cidadaoId={p.id} produtos={produtosReceita} /></Acao>)}
-      {pode(s.perfil, "vacina:registrar") && (<Acao titulo="Registrar dose" className=""><FormVacina cidadaoId={p.id} /></Acao>)}
+      {pode(s.perfil, "vacina:registrar") && (<Acao titulo="Registrar dose" className=""><FormVacina cidadaoId={p.id} cat={catalogosVac!} /></Acao>)}
     </Shell>
   );
 }

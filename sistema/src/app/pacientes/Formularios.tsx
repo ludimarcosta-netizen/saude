@@ -48,25 +48,40 @@ export function FormCidadao() {
   );
 }
 
-export function FormVacina({ cidadaoId }: { cidadaoId: string }) {
+type ItemCat = { codigo: string; nome?: string; descricao?: string };
+export type CatalogosVacina = { imunobiologicos: ItemCat[]; doses: ItemCat[]; estrategias: ItemCat[]; grupos: ItemCat[]; locais: ItemCat[]; vias: ItemCat[]; fabricantes: ItemCat[]; lotes: { imunobiologico: string; lote: string; validade: string | null; fabricante: string | null }[] };
+
+/** Registro de dose: imunobiológico, dose, estratégia, grupo, local, via e fabricante vêm dos catálogos da vacinação; o lote sugere os lotes do imunobiológico e preenche validade e fabricante. Catálogo vazio vira campo de texto. */
+export function FormVacina({ cidadaoId, cat }: { cidadaoId: string; cat: CatalogosVacina }) {
   const [e, acao, p] = useActionState<Estado, FormData>(vacinar, {});
+  const [imuno, setImuno] = useState(""), [lote, setLote] = useState(""), [validade, setValidade] = useState(""), [fab, setFab] = useState("");
+  const rot = (c: ItemCat) => c.nome ?? c.descricao ?? c.codigo;
+  const escolha = (nome: string, lista: ItemCat[], obrigatorio = false, valor?: string, aoMudar?: (v: string) => void) => lista.length
+    ? <select name={nome} required={obrigatorio} {...(valor !== undefined ? { value: valor, onChange: (ev: React.ChangeEvent<HTMLSelectElement>) => aoMudar?.(ev.target.value) } : { defaultValue: "" })} className={campo}><option value="">—</option>{lista.map((c) => <option key={c.codigo} value={c.codigo}>{rot(c)}</option>)}</select>
+    : <input name={nome} required={obrigatorio} {...(valor !== undefined ? { value: valor, onChange: (ev: React.ChangeEvent<HTMLInputElement>) => aoMudar?.(ev.target.value) } : {})} className={campo} />;
+  const lotesDoImuno = cat.lotes.filter((l) => l.imunobiologico === imuno);
+  function mudarLote(v: string) {
+    setLote(v);
+    const m = lotesDoImuno.find((l) => l.lote === v);
+    if (m) { if (m.validade) setValidade(m.validade); if (m.fabricante) setFab(m.fabricante); }
+  }
   return (
     <form action={acao} className="grid gap-3 sm:grid-cols-2" aria-label="Registrar vacina">
       <input type="hidden" name="cidadaoId" value={cidadaoId} />
-      <label className={rotulo}>Imunobiológico (código)<input name="imunobiologico" required className={campo} /></label>
-      <label className={rotulo}>Dose<input name="dose" required className={campo} /></label>
-      <label className={rotulo}>Lote<input name="lote" required className={campo} /></label>
+      <label className={rotulo}>Imunobiológico{escolha("imunobiologico", cat.imunobiologicos, true, imuno, setImuno)}</label>
+      <label className={rotulo}>Dose{escolha("dose", cat.doses, true)}</label>
+      <label className={rotulo}>Lote<input name="lote" required value={lote} onChange={(ev) => mudarLote(ev.target.value)} list="lotes-vacina" autoComplete="off" className={campo} /><datalist id="lotes-vacina">{lotesDoImuno.map((l) => <option key={`${l.lote}${l.validade}`} value={l.lote}>{l.validade ? `val. ${l.validade.split("-").reverse().join("/")}` : ""}</option>)}</datalist></label>
       <label className={rotulo}>Data de aplicação<input name="aplicadaEm" type="date" required className={campo} /></label>
       <label className={rotulo}>Próxima dose (aprazamento)<input name="proximaDose" type="date" className={campo} /></label>
       <details className="sm:col-span-2 rounded-xl bg-black/[.04] p-3 text-[14px]">
         <summary className="cursor-pointer text-muted">Dados para envio à RNDS (obrigatórios fora do modo de teste)</summary>
         <div className="mt-3 grid gap-3 sm:grid-cols-2">
-          <label className={rotulo}>Fabricante (código PNI)<input name="fabricante" inputMode="numeric" className={campo} /></label>
-          <label className={rotulo}>Validade do lote<input name="validadeLote" type="date" className={campo} /></label>
-          <label className={rotulo}>Estratégia de vacinação (código)<input name="estrategia" className={campo} /></label>
-          <label className={rotulo}>Grupo de atendimento (código)<input name="grupoAtendimento" className={campo} /></label>
-          <label className={rotulo}>Local de aplicação (código)<input name="localAplicacao" className={campo} /></label>
-          <label className={rotulo}>Via de administração (código)<input name="viaAdministracao" className={campo} /></label>
+          <label className={rotulo}>Fabricante{escolha("fabricante", cat.fabricantes, false, fab, setFab)}</label>
+          <label className={rotulo}>Validade do lote<input name="validadeLote" type="date" value={validade} onChange={(ev) => setValidade(ev.target.value)} className={campo} /></label>
+          <label className={rotulo}>Estratégia de vacinação{escolha("estrategia", cat.estrategias)}</label>
+          <label className={rotulo}>Grupo de atendimento{escolha("grupoAtendimento", cat.grupos)}</label>
+          <label className={rotulo}>Local de aplicação{escolha("localAplicacao", cat.locais)}</label>
+          <label className={rotulo}>Via de administração{escolha("viaAdministracao", cat.vias)}</label>
           <label className={rotulo}>Condição maternal (código)<input name="condicaoMaternal" className={campo} /></label>
         </div>
       </details>

@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useState } from "react";
 
-export type LinhaAgenda = { id: string; cidadaoId: string; hora: string; nome: string; profissional: string; status: string; risco: string | null; preparado: boolean; urgencia: boolean; demandaImediata: boolean; encaixe: boolean; observacao: string | null };
+export type LinhaAgenda = { id: string; cidadaoId: string; hora: string; nome: string; profissional: string; status: string; risco: string | null; preparado: boolean; urgencia: boolean; demandaImediata: boolean; encaixe: boolean; observacao: string | null; nascimento: string; sexo: string };
 const COR: Record<string, string> = { EMERGENCIA: "#d00000", MUITO_URGENTE: "#f59e0b", URGENTE: "#e5c100", POUCO_URGENTE: "#2f9e44", NORMAL: "#3b6fd4" };
 const RISCOS = [["EMERGENCIA", "Emergência"], ["MUITO_URGENTE", "Muito urgente"], ["URGENTE", "Urgente"], ["POUCO_URGENTE", "Pouco urgente"], ["NORMAL", "Normal"]] as const;
 const btn = "flex w-full items-center gap-2 border border-[#9fb6cc] bg-gradient-to-b from-white to-[#dde8f3] px-2 py-1.5 text-left text-[12px] hover:from-[#eef5fb] disabled:opacity-40";

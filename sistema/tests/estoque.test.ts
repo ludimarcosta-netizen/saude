@@ -120,4 +120,36 @@ describe("estoque e farmácia (PostgreSQL real)", () => {
     expect((await m.e.classesDeProduto(m.db, ator)).some((c) => c.codigo === cod && c.medicamento)).toBe(true);
     await expect(m.e.classesDeProduto(m.db, { ...ator, perfil: "RECEPCAO" as const })).rejects.toThrow(/negado/);
   });
+  it("acerto: devolução vale como motivo; estorno de controlado só em controlado, só aumentando o saldo e com justificativa", async () => {
+    const ctrl = (await m.e.criarProduto(m.db, ator, { nome: `Estorno Ctrl ${suf}`, unidade: "CP", controlado: true })).id;
+    const comum = (await m.e.criarProduto(m.db, ator, { nome: `Estorno Comum ${suf}`, unidade: "CP" })).id;
+    const lc = await m.e.registrarEntrada(m.db, ator, { produtoId: ctrl, lote: "E1", validade: dias(200), quantidade: 10 });
+    const lm = await m.e.registrarEntrada(m.db, ator, { produtoId: comum, lote: "E2", validade: dias(200), quantidade: 10 });
+    await expect(m.e.acertarEstoque(m.db, ator, { loteId: lm.id, quantidadeContada: 12, motivo: "ESTORNO_CONTROLADO", observacao: "dispensado por engano" })).rejects.toThrow(/só vale para medicamento controlado/);
+    await expect(m.e.acertarEstoque(m.db, ator, { loteId: lc.id, quantidadeContada: 8, motivo: "ESTORNO_CONTROLADO", observacao: "dispensado por engano" })).rejects.toThrow(/aumenta o saldo/);
+    await expect(m.e.acertarEstoque(m.db, ator, { loteId: lc.id, quantidadeContada: 12, motivo: "ESTORNO_CONTROLADO" })).rejects.toThrow(/exige a justificativa/);
+    await expect(m.e.acertarEstoque(m.db, ator, { loteId: lc.id, quantidadeContada: 12, motivo: "ESTORNO_CONTROLADO", observacao: "abc" })).rejects.toThrow(/exige a justificativa/);
+    expect(await m.e.acertarEstoque(m.db, ator, { loteId: lc.id, quantidadeContada: 12, motivo: "ESTORNO_CONTROLADO", observacao: "dispensado por engano" })).toMatchObject({ anterior: 10, atual: 12 });
+    expect(await m.e.acertarEstoque(m.db, ator, { loteId: lm.id, quantidadeContada: 9, motivo: "DEVOLUCAO" })).toMatchObject({ anterior: 10, atual: 9 });
+    await expect(m.e.acertarEstoque(m.db, ator, { loteId: lm.id, quantidadeContada: 9, motivo: "INVENTARIO" })).rejects.toThrow(/nada a acertar/);
+    const [mv] = await m.db.select().from(m.schema.movimentacaoEstoque).where(eq(m.schema.movimentacaoEstoque.loteId, lc.id));
+    expect(mv).toBeDefined();
+  });
+  it("corrige validade e nome do lote sem mexer na quantidade, recusa mudança nula e colisão, e audita o valor anterior", async () => {
+    const pr = (await m.e.criarProduto(m.db, ator, { nome: `Correção Lote ${suf}`, unidade: "CP" })).id;
+    const a = await m.e.registrarEntrada(m.db, ator, { produtoId: pr, lote: "LA", validade: dias(100), quantidade: 7 });
+    const b = await m.e.registrarEntrada(m.db, ator, { produtoId: pr, lote: "LB", validade: dias(100), quantidade: 3 });
+    await expect(m.e.corrigirLote(m.db, ator, { loteId: a.id, observacao: "x" } as never)).rejects.toThrow(/motivo da correção/);
+    await expect(m.e.corrigirLote(m.db, ator, { loteId: a.id, observacao: "sem mudança" })).rejects.toThrow(/Nada a corrigir/);
+    await expect(m.e.corrigirLote(m.db, ator, { loteId: a.id, novoNome: "LA", novaValidade: dias(100), observacao: "igual ao atual" })).rejects.toThrow(/Nada a corrigir/);
+    await expect(m.e.corrigirLote(m.db, ator, { loteId: a.id, novoNome: "LB", observacao: "colide com o LB" })).rejects.toThrow(/Já existe outro lote/);
+    await expect(m.e.corrigirLote(m.db, ator, { loteId: a.id, novaValidade: "1999-01-01", observacao: "data absurda" })).rejects.toThrow(/Validade inválida/);
+    await expect(m.e.corrigirLote(m.db, ator, { loteId: a.id, novoNome: "x".repeat(31), observacao: "nome longo" })).rejects.toThrow(/até 30/);
+    await expect(m.e.corrigirLote(m.db, { ...ator, perfil: "MEDICO" as const }, { loteId: a.id, novoNome: "LC", observacao: "sem permissão" })).rejects.toThrow(/negado/);
+    const c = await m.e.corrigirLote(m.db, ator, { loteId: a.id, novoNome: "LA-2", novaValidade: dias(150), observacao: "etiqueta errada" });
+    expect(c).toMatchObject({ lote: "LA-2", validade: dias(150), quantidade: 7 });
+    const log = await m.db.select().from(m.schema.auditLog).where(eq(m.schema.auditLog.entidadeId, a.id));
+    expect(log.some((x) => JSON.stringify(x.antes).includes("\"LA\"") && JSON.stringify(x.depois).includes("LA-2"))).toBe(true);
+    expect((await m.e.corrigirLote(m.db, ator, { loteId: b.id, novaValidade: dias(100), novoNome: "LB-novo", observacao: "só o nome" })).validade).toBe(dias(100));
+  });
 });

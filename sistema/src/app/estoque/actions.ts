@@ -3,7 +3,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/db/client";
 import { comoAtor, exigirSessao } from "@/server/auth";
 import { buscarCidadaos } from "@/server/cidadao";
-import { acertarEstoque, criarProduto, dispensar, registrarEntrada } from "@/server/estoque";
+import { acertarEstoque, corrigirLote, criarProduto, dispensar, registrarEntrada } from "@/server/estoque";
 import type { Estado } from "../pacientes/actions";
 
 function msg(e: unknown): string {
@@ -38,5 +38,14 @@ export async function acerto(_: Estado, fd: FormData): Promise<Estado> {
     const r = await acertarEstoque(db, comoAtor(s), dados(fd));
     revalidatePath("/estoque");
     return { ok: `Saldo do lote acertado: ${r.anterior} → ${r.atual}.` };
+  } catch (e) { return { erro: msg(e) }; }
+}
+
+export async function corrigir(_: Estado, fd: FormData): Promise<Estado> {
+  const s = await exigirSessao();
+  try {
+    const l = await corrigirLote(db, comoAtor(s), dados(fd));
+    revalidatePath("/estoque");
+    return { ok: `Lote corrigido: ${l.lote}, validade ${l.validade.split("-").reverse().join("/")}.` };
   } catch (e) { return { erro: msg(e) }; }
 }

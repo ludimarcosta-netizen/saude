@@ -7,7 +7,7 @@ import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import { comoAtor, exigirSessao } from "@/server/auth";
 import { pode } from "@/server/rbac";
 import { classesDeProduto, hoje as hojeBr, lotesDoEstabelecimento, movimentacoes, saldo } from "@/server/estoque";
-import { FormAcerto, FormDispensa, FormEntrada, FormProduto } from "./Formularios";
+import { FormAcerto, FormCorrigirLote, FormDispensa, FormEntrada, FormProduto } from "./Formularios";
 
 export default async function Estoque({ searchParams }: { searchParams: Promise<{ q?: string; de?: string; ate?: string; classe?: string }> }) {
   const s = await exigirSessao();
@@ -52,6 +52,7 @@ export default async function Estoque({ searchParams }: { searchParams: Promise<
         {produtos.length > 0 && <Card className="mb-6"><h2 className="mb-3 text-[17px] font-semibold">Dispensação (primeiro a vencer, primeiro a sair)</h2><FormDispensa prescritores={prescritores} produtos={produtos} /></Card>}
         {produtos.length > 0 && <Card className="mb-6"><h2 className="mb-3 text-[17px] font-semibold">Entrada de lote</h2><FormEntrada produtos={produtos} /></Card>}
         {lotes.length > 0 && <Card className="mb-6"><h2 className="mb-3 text-[17px] font-semibold">Acerto de estoque</h2><FormAcerto lotes={lotes.map((l) => ({ id: l.id, rotulo: `${l.produto} · lote ${l.lote} · val. ${l.validade} · saldo ${l.quantidade}` }))} /></Card>}
+        {lotes.length > 0 && <Card className="mb-6"><h2 className="mb-3 text-[17px] font-semibold">Corrigir validade ou nome do lote</h2><FormCorrigirLote lotes={lotes.map((l) => ({ id: l.id, rotulo: `${l.produto} · lote ${l.lote} · val. ${l.validade} · saldo ${l.quantidade}` }))} /></Card>}
         <Card><h2 className="mb-3 text-[17px] font-semibold">Novo produto</h2><FormProduto classes={classes} /></Card>
       </>)}
     </Shell>

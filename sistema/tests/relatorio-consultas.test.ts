@@ -4,8 +4,8 @@ import { eq } from "drizzle-orm";
 process.loadEnvFile(".env");
 const ator = { usuarioId: "", estabelecimentoId: "", perfil: "ADMIN" as const };
 const suf = String(Date.now()).slice(-6);
-// dia remoto derivado do relógio: isola o relatório do acúmulo do banco de teste
-const dia = new Date(Date.UTC(1900, 0, 1) + ((Math.floor(Date.now() / 1000) + 27375) % 36500) * 86400000).toISOString().slice(0, 10);
+// dia remoto derivado do relógio: isola o relatório do acúmulo do banco de teste. Anos 2100+: sem horário de verão (o fuso de São Paulo teve verão até 2019 e a hora "08:00" mudaria em datas antigas)
+const dia = new Date(Date.UTC(2100, 0, 1) + ((Math.floor(Date.now() / 1000) + 27375) % 36500) * 86400000).toISOString().slice(0, 10);
 
 describe("relatório de consultas por agendamento (PostgreSQL real)", () => {
   let m: { db: typeof import("@/db/client")["db"]; s: typeof import("@/db/schema"); r: typeof import("@/server/relatorio-consultas") };

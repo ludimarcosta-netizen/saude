@@ -1,5 +1,5 @@
 import { TIPOS_ENTRADA, type TipoEntrada } from "@/lib/domain/tipos-entrada";
-import { and, asc, desc, eq, gt, gte, isNull, lt, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, isNull, lt, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
 import { auditLog, cidadao, loteEstoque, movimentacaoEstoque, produto, produtoClasse, usuario } from "@/db/schema";
@@ -108,7 +108,7 @@ export async function saldo(db: Db, ator: Ator, filtro: { classeCodigo?: string 
     .groupBy(produto.id).orderBy(asc(produto.nome));
 }
 
-export const MOTIVOS_ACERTO = ["INVENTARIO", "PERDA", "VENCIMENTO", "AVARIA", "DOACAO", "OUTRO"] as const;
+export const MOTIVOS_ACERTO = ["INVENTARIO", "PERDA", "VENCIMENTO", "AVARIA", "DOACAO", "DEVOLUCAO", "ESTORNO_CONTROLADO", "OUTRO"] as const;
 
 /**
  * Acerto de estoque (SIGSS: Acerto de Estoque): corrige o saldo de um lote para a quantidade contada.
@@ -122,6 +122,12 @@ export async function acertarEstoque(db: Db, ator: Ator, e: { loteId: string; qu
     if (!l) throw new Error("Lote não encontrado neste estabelecimento");
     const dif = d.quantidadeContada - l.quantidade;
     if (dif === 0) throw new Error("A quantidade contada é igual ao saldo: nada a acertar");
+    if (d.motivo === "ESTORNO_CONTROLADO") { // SIGSS: "Acerto de estorno controlado": devolve ao saldo o que saiu por engano de um controlado (Portaria 344): só aumenta e exige justificativa
+      const [pr] = await tx.select({ controlado: produto.controlado }).from(produto).where(eq(produto.id, l.produtoId));
+      if (!pr?.controlado) throw new Error("Estorno só vale para medicamento controlado");
+      if (dif < 0) throw new Error("Estorno aumenta o saldo: a quantidade contada deve ser maior que a atual");
+      if ((d.observacao ?? "").length < 5) throw new Error("Estorno de controlado exige a justificativa (observação com ao menos 5 caracteres)");
+    }
     await tx.update(loteEstoque).set({ quantidade: d.quantidadeContada, atualizadoEm: new Date() }).where(eq(loteEstoque.id, l.id));
     await tx.insert(movimentacaoEstoque).values({ loteId: l.id, tipo: dif > 0 ? "AJUSTE_POSITIVO" : "AJUSTE_NEGATIVO", quantidade: Math.abs(dif), usuarioId: ator.usuarioId, motivo: d.observacao ? `${d.motivo}: ${d.observacao}` : d.motivo });
     await tx.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "lote_estoque", entidadeId: l.id, acao: "ALTERACAO", antes: { quantidade: l.quantidade }, depois: { quantidade: d.quantidadeContada, motivo: d.motivo } });
@@ -156,4 +162,32 @@ export async function movimentacoes(db: Db, ator: Ator, f: { de: string; ate: st
 export async function classesDeProduto(db: Db, ator: Ator) {
   exigir(ator.perfil, "estoque:ler");
   return db.select().from(produtoClasse).orderBy(asc(produtoClasse.nome));
+}
+
+export const correcaoLoteSchema = z.object({
+  loteId: z.uuid(),
+  novaValidade: z.preprocess(vazioUndef, z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Validade inválida").optional()),
+  novoNome: z.preprocess(vazioUndef, z.string().trim().min(1).max(30, "Lote: até 30 caracteres").optional()),
+  observacao: z.string().trim().min(3, "Informe o motivo da correção").max(200),
+});
+
+/**
+ * Corrige a validade e/ou o nome do lote sem mexer na quantidade (SIGSS: acertos "Ajustar validade" e "Alterar nome do lote"). Recusa mudança nula e colisão com outro lote do mesmo
+ * produto (mesmo nome e validade) e fica na auditoria com o valor anterior.
+ */
+export async function corrigirLote(db: Db, ator: Ator, entrada: z.input<typeof correcaoLoteSchema>) {
+  exigir(ator.perfil, "estoque:escrever");
+  const d = correcaoLoteSchema.parse(entrada);
+  if (d.novaValidade && d.novaValidade < "2000-01-01") throw new Error("Validade inválida");
+  return db.transaction(async (tx) => {
+    const [l] = await tx.select().from(loteEstoque).where(and(eq(loteEstoque.id, d.loteId), eq(loteEstoque.estabelecimentoId, ator.estabelecimentoId))).for("update");
+    if (!l) throw new Error("Lote não encontrado neste estabelecimento");
+    const validade = d.novaValidade ?? l.validade, nome = d.novoNome ?? l.lote;
+    if (validade === l.validade && nome === l.lote) throw new Error("Nada a corrigir: a validade e o nome informados são os atuais");
+    const [colide] = await tx.select({ id: loteEstoque.id }).from(loteEstoque).where(and(eq(loteEstoque.estabelecimentoId, l.estabelecimentoId), eq(loteEstoque.produtoId, l.produtoId), eq(loteEstoque.lote, nome), eq(loteEstoque.validade, validade), ne(loteEstoque.id, l.id)));
+    if (colide) throw new Error("Já existe outro lote deste produto com este nome e validade");
+    const [novo] = await tx.update(loteEstoque).set({ validade, lote: nome, atualizadoEm: new Date() }).where(eq(loteEstoque.id, l.id)).returning();
+    await tx.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "lote_estoque", entidadeId: l.id, acao: "ALTERACAO", antes: { lote: l.lote, validade: l.validade }, depois: { lote: nome, validade, motivo: d.observacao } });
+    return novo;
+  });
 }

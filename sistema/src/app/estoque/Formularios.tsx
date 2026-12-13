@@ -2,7 +2,7 @@
 import { useActionState } from "react";
 import { TIPOS_ENTRADA } from "@/lib/domain/tipos-entrada";
 import type { Estado } from "../pacientes/actions";
-import { acerto, dispensa, entrada, novoProduto } from "./actions";
+import { acerto, corrigir, dispensa, entrada, novoProduto } from "./actions";
 
 const campo = "mt-1 w-full rounded-xl bg-black/[.06] px-3 py-2 text-[15px] text-ink outline-none";
 const rot = "block text-[13px] text-muted";
@@ -72,9 +72,24 @@ export function FormAcerto({ lotes }: { lotes: OpLote[] }) {
     <form action={a} className="grid gap-3 sm:grid-cols-4" aria-label="Acerto de estoque">
       <label className={`${rot} sm:col-span-2`}>Lote<select name="loteId" required className={campo}>{lotes.map((l) => <option key={l.id} value={l.id}>{l.rotulo}</option>)}</select></label>
       <label className={rot}>Quantidade contada<input name="quantidadeContada" required inputMode="numeric" className={campo} /></label>
-      <label className={rot}>Motivo<select name="motivo" className={campo} defaultValue="INVENTARIO"><option value="INVENTARIO">Inventário</option><option value="PERDA">Perda</option><option value="VENCIMENTO">Vencimento</option><option value="AVARIA">Avaria</option><option value="DOACAO">Doação</option><option value="OUTRO">Outro</option></select></label>
+      <label className={rot}>Motivo<select name="motivo" className={campo} defaultValue="INVENTARIO"><option value="INVENTARIO">Inventário</option><option value="PERDA">Perda</option><option value="VENCIMENTO">Vencimento</option><option value="AVARIA">Avaria</option><option value="DOACAO">Doação</option><option value="DEVOLUCAO">Devolução</option><option value="ESTORNO_CONTROLADO">Estorno de controlado (exige observação)</option><option value="OUTRO">Outro</option></select></label>
       <label className={`${rot} sm:col-span-3`}>Observação<input name="observacao" className={campo} /></label>
       <div className="flex items-end"><button disabled={p} className={btn}>Acertar saldo</button></div>
+      <div className="sm:col-span-4"><Msg e={e} /></div>
+    </form>
+  );
+}
+
+/** Corrige validade e/ou nome do lote sem mexer na quantidade. */
+export function FormCorrigirLote({ lotes }: { lotes: OpLote[] }) {
+  const [e, a, p] = useActionState<Estado, FormData>(corrigir, {});
+  return (
+    <form action={a} className="grid gap-3 sm:grid-cols-4" aria-label="Corrigir lote">
+      <label className={`${rot} sm:col-span-2`}>Lote<select name="loteId" required className={campo}>{lotes.map((l) => <option key={l.id} value={l.id}>{l.rotulo}</option>)}</select></label>
+      <label className={rot}>Nova validade<input name="novaValidade" type="date" className={campo} /></label>
+      <label className={rot}>Novo nome do lote<input name="novoNome" maxLength={30} className={campo} /></label>
+      <label className={`${rot} sm:col-span-3`}>Motivo da correção *<input name="observacao" required minLength={3} maxLength={200} className={campo} /></label>
+      <div className="flex items-end"><button disabled={p} className={btn}>Corrigir lote</button></div>
       <div className="sm:col-span-4"><Msg e={e} /></div>
     </form>
   );

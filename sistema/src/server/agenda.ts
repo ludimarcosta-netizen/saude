@@ -41,7 +41,7 @@ export async function listarDia(db: Db, ator: Ator, dia: string, profissionalId?
     .orderBy(asc(agendaHorario.inicio));
   const ids = horarios.map((x) => x.h.id);
   const ags = ids.length
-    ? await db.select({ a: agendamento, nome: cidadao.nome }).from(agendamento).innerJoin(cidadao, eq(cidadao.id, agendamento.cidadaoId))
+    ? await db.select({ a: agendamento, nome: cidadao.nome, nascimento: cidadao.nascimento, sexo: cidadao.sexo }).from(agendamento).innerJoin(cidadao, eq(cidadao.id, agendamento.cidadaoId))
         .where(and(inArray(agendamento.horarioId, ids), inArray(agendamento.status, ["AGENDADO", "CHEGOU", "CONSULTADO", "FALTOU"])))
     : [];
   // "Preparado" no SIGSS = o paciente já passou pela triagem/preparo de enfermagem no dia

@@ -8,6 +8,7 @@ import { listarDia, MODELOS_MDC } from "@/server/agenda";
 import { pode } from "@/server/rbac";
 import { situacao, transferir } from "./actions";
 import { FormGerar, FormMarcar } from "./Formularios";
+import { filtrarEOrdenar, ORDENS } from "@/lib/domain/agenda-filtros";
 import { GradeAgenda, type LinhaAgenda } from "./GradeAgenda";
 
 const hora = (d: Date) => d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
@@ -18,7 +19,7 @@ const entrada = "border border-[#8aa3bb] bg-white px-1 py-0.5 text-[12px]";
 const RISCOS: [string, string, string][] = [["EMERGENCIA", "EMERGÊNCIA", "#d00000"], ["MUITO_URGENTE", "MUITO URGENTE", "#f59e0b"], ["URGENTE", "URGENTE", "#c9a800"], ["POUCO_URGENTE", "POUCO URGENTE", "#2f9e44"], ["NORMAL", "NORMAL", "#3b6fd4"]];
 
 /** Agenda de Atendimento de Consulta, na disposição do SIGSS: filtros, contadores de risco, grade e botões à direita. */
-export default async function Agenda({ searchParams }: { searchParams: Promise<{ dia?: string; prof?: string; de?: string; ate?: string; listar?: string }> }) {
+export default async function Agenda({ searchParams }: { searchParams: Promise<{ dia?: string; prof?: string; de?: string; ate?: string; listar?: string; idadeMin?: string; idadeMax?: string; sexo?: string; ordem?: string }> }) {
   const s = await exigirSessao();
   const sp = await searchParams;
   const dia = sp.dia && /^\d{4}-\d{2}-\d{2}$/.test(sp.dia) ? sp.dia : hoje();
@@ -32,7 +33,8 @@ export default async function Agenda({ searchParams }: { searchParams: Promise<{
   const marcados = todosAg.filter(({ a }) => listar === "TODOS" || a.a.status === listar).map(({ x, a }) => ({ ...x, agendamento: a }));
   const livres = noFiltro.filter((x) => !x.agendamento);
   const contagem = (r: string) => todosAg.filter(({ a }) => a.a.risco === r && a.a.status === "CHEGOU").length;
-  const linhas: LinhaAgenda[] = marcados.map((x) => ({ id: x.agendamento!.a.id, cidadaoId: x.agendamento!.a.cidadaoId, hora: hora(x.h.inicio), nome: x.agendamento!.nome, profissional: x.profissional, status: x.agendamento!.a.status, risco: x.agendamento!.a.risco, preparado: x.agendamento!.preparado, urgencia: x.agendamento!.a.urgencia, demandaImediata: x.agendamento!.a.demandaImediata, encaixe: x.agendamento!.a.encaixe, observacao: x.agendamento!.a.observacao }));
+  const linhasTodas: LinhaAgenda[] = marcados.map((x) => ({ id: x.agendamento!.a.id, cidadaoId: x.agendamento!.a.cidadaoId, hora: hora(x.h.inicio), nome: x.agendamento!.nome, profissional: x.profissional, status: x.agendamento!.a.status, risco: x.agendamento!.a.risco, preparado: x.agendamento!.preparado, urgencia: x.agendamento!.a.urgencia, demandaImediata: x.agendamento!.a.demandaImediata, encaixe: x.agendamento!.a.encaixe, observacao: x.agendamento!.a.observacao, nascimento: x.agendamento!.nascimento, sexo: x.agendamento!.sexo }));
+  const linhas = filtrarEOrdenar(linhasTodas, dia, sp);
   const escreve = pode(s.perfil, "agenda:escrever");
   return (
     <Shell titulo="Agenda De Atendimento De Consulta">
@@ -46,6 +48,9 @@ export default async function Agenda({ searchParams }: { searchParams: Promise<{
           <label>Data *<input type="date" name="dia" defaultValue={dia} className={`${entrada} mt-0.5 block`} /></label>
           <label>Período<span className="mt-0.5 flex items-center gap-1"><input type="time" name="de" defaultValue={de} className={entrada} /><input type="time" name="ate" defaultValue={ate} className={entrada} /></span></label>
           <label>Listar<select name="listar" defaultValue={listar} className={`${entrada} mt-0.5 block w-full`}>{Object.entries(LISTAR).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+          <label>Idade (anos)<span className="mt-0.5 flex items-center gap-1"><input name="idadeMin" type="number" min={0} max={130} defaultValue={sp.idadeMin ?? ""} aria-label="Idade mínima" className={`${entrada} w-16`} />a<input name="idadeMax" type="number" min={0} max={130} defaultValue={sp.idadeMax ?? ""} aria-label="Idade máxima" className={`${entrada} w-16`} /></span></label>
+          <label>Sexo<select name="sexo" defaultValue={sp.sexo ?? ""} className={`${entrada} mt-0.5 block w-full`}><option value="">Ambos</option><option value="M">Masculino</option><option value="F">Feminino</option></select></label>
+          <label>Ordenar por<select name="ordem" defaultValue={sp.ordem ?? "HORA"} className={`${entrada} mt-0.5 block w-full`}>{Object.entries(ORDENS).map(([k2, v]) => <option key={k2} value={k2}>{v}</option>)}</select></label>
           <span />
           <label className="sm:col-span-2">Profissional *<select name="prof" defaultValue={prof} className={`${entrada} mt-0.5 block w-full`}><option value="">...</option>{profissionais.map(([id, nome]) => <option key={id} value={id}>{nome}</option>)}</select></label>
           <span className="sm:col-span-2" />

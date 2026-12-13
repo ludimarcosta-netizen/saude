@@ -95,4 +95,20 @@ describe("internação hospitalar (PostgreSQL real)", () => {
     await expect(m.i.internar(m.db, { ...ator, perfil: "RECEPCAO" }, adm(ids.p1, ids.l1))).rejects.toThrow(/Acesso negado/);
     await expect(m.i.mapaDeLeitos(m.db, { ...ator, perfil: "RECEPCAO" })).rejects.toThrow(/Acesso negado/);
   });
+  it("guarda os campos do laudo de AIH e o responsável; recusa responsável inativo ou inexistente; o laudo impresso traz tudo", async () => {
+    const sc = await import("@/db/schema");
+    const resp = (await m.cid.criarCidadao(m.db, ator, { nome: `Responsável ${suf}`, nascimento: "1960-01-01", sexo: "F" } as never)).id;
+    const [inat] = await m.db.insert(sc.cidadao).values({ nome: `Resp Inativo ${suf}`, chaveFonetica: "RI", nascimento: "1961-01-01", sexo: "M", ativo: false }).returning();
+    const leito = (await m.i.criarLeito(m.db, ator, { codigo: `T3-${suf}`, setor: "Clínica Médica" })).id;
+    const paciente = (await m.cid.criarCidadao(m.db, ator, { nome: `Interna Tres ${suf}`, nascimento: "1982-02-02", sexo: "M" } as never)).id;
+    await expect(m.i.internar(m.db, ator, { ...adm(paciente, leito), responsavelId: inat.id })).rejects.toThrow(/Responsável inativo/);
+    await expect(m.i.internar(m.db, ator, { ...adm(paciente, leito), responsavelId: "x" } as never)).rejects.toThrow(/Responsável inválido/);
+    await expect(m.i.internar(m.db, ator, { ...adm(paciente, leito), sintomas: "x".repeat(1001) } as never)).rejects.toThrow();
+    const i = await m.i.internar(m.db, ator, { ...adm(paciente, leito), responsavelId: resp, sintomas: " febre e tosse ", justificativaInternacao: "pneumonia grave", resultadosProvas: "RX com consolidação", diagnosticoInicial: "Pneumonia" } as never);
+    expect(i).toMatchObject({ responsavelId: resp, sintomas: "febre e tosse", justificativaInternacao: "pneumonia grave", resultadosProvas: "RX com consolidação", diagnosticoInicial: "Pneumonia" });
+    const l = await m.i.laudoAihParaImpressao(m.db, ator, i.id);
+    expect(l.responsavel?.nome).toBe(`Responsável ${suf}`);
+    expect(l.i.sintomas).toBe("febre e tosse");
+    await m.i.darAlta(m.db, ator, i.id, "CURADO");
+  });
 });

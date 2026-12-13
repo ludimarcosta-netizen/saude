@@ -38,6 +38,11 @@ export function FormAdmissao({ livres }: { livres: OpLeito[] }) {
       <label className={rot}>CID-10 causas associadas (opcional)<input name="cidCausasAssociadas" className={campo} /></label>
       <label className={rot}>Clínica<select name="clinica" defaultValue="03" className={campo}><option value="01">01 · Cirúrgica</option><option value="02">02 · Obstétrica</option><option value="03">03 · Clínica médica</option><option value="04">04 · Crônicos</option><option value="05">05 · Psiquiatria</option><option value="07">07 · Pediátrica</option></select></label>
       <label className={rot}>Causa externa (opcional)<select name="tipoAcidente" defaultValue="" className={campo}><option value="">Não se aplica</option><option value="TRANSITO">Acidente de trânsito</option><option value="TRABALHO_TIPICO">Acidente de trabalho típico</option><option value="TRABALHO_TRAJETO">Acidente de trabalho de trajeto</option></select></label>
+      <label className={`${rot} sm:col-span-2`}>Responsável (nome, CNS ou CPF; opcional)<input name="responsavel" className={campo} /></label>
+      <label className={rot}>Diagnóstico inicial<input name="diagnosticoInicial" maxLength={200} className={campo} /></label>
+      <label className={`${rot} sm:col-span-2`}>Sinais e sintomas clínicos<textarea name="sintomas" maxLength={1000} rows={2} className={campo} /></label>
+      <label className={`${rot} sm:col-span-2`}>Condições que justificam a internação<textarea name="justificativaInternacao" maxLength={1000} rows={2} className={campo} /></label>
+      <label className={`${rot} sm:col-span-2`}>Principais resultados de provas diagnósticas<textarea name="resultadosProvas" maxLength={1000} rows={2} className={campo} /></label>
       <label className={rot}>Observações<input name="observacao" className={campo} /></label>
       <label className={rot}>Procedimento SIGTAP (opcional)<input name="procedimentoSolicitado" inputMode="numeric" maxLength={10} className={campo} /></label>
       <div className="sm:col-span-4 space-y-2"><Msg e={e} /><button disabled={p || livres.length === 0} className={btn}>Internar</button></div>

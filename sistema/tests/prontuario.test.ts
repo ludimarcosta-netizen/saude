@@ -56,7 +56,7 @@ describe("prontuário SOAP (PostgreSQL real)", () => {
   });
   it("finalizar marca agendamento como CONSULTADO", async () => {
     const ag = await import("@/server/agenda");
-    const dia = new Date(Date.now() + (30000 + Math.floor(Math.random() * 20000)) * 86400000).toISOString().slice(0, 10);
+    const dia = new Date(Date.now() + (30000 + (Math.floor(Date.now() / 1000) % 20000)) * 86400000).toISOString().slice(0, 10); // 1 dia a cada segundo: não repete entre execuções
     await ag.gerarHorarios(m.db, ator, { profissionalId: ator.usuarioId, dia, horaInicio: "08:00", horaFim: "08:20", duracaoMin: 20 });
     const h = (await ag.listarDia(m.db, ator, dia)).find((x) => x.h.profissionalId === ator.usuarioId)!;
     const a = await ag.agendar(m.db, ator, { horarioId: h.h.id, cidadaoId: pac });

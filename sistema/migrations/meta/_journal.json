@@ -484,6 +484,13 @@
       "when": 1797130312409,
       "tag": "0068_lab_modelo_laudo",
       "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1797130887023,
+      "tag": "0069_internacao_laudo_responsavel",
+      "breakpoints": true
     }
   ]
 }

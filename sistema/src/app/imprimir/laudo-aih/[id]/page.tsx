@@ -24,7 +24,14 @@ export default async function ImprimirLaudoAih({ params }: { params: Promise<{ i
         <p>CID-10 principal: <b>{i.cidPrincipal}</b>{i.cidSecundario ? ` · secundário: ${i.cidSecundario}` : ""}{i.cidCausasAssociadas ? ` · causas associadas: ${i.cidCausasAssociadas}` : ""}</p>
         {i.tipoAcidente && <p>Causa externa: {i.tipoAcidente.replace("_", " ").toLowerCase()}</p>}
       </section>
-      <section className="text-[14px]"><p className="font-semibold">Justificativa clínica / observações</p><p className="whitespace-pre-wrap">{i.observacao ?? "—"}</p></section>
+      <section className="space-y-2 text-[14px]">
+        {i.diagnosticoInicial && <p>Diagnóstico inicial: <b>{i.diagnosticoInicial}</b></p>}
+        {x.responsavel && <p>Responsável: <b>{x.responsavel.nome}</b>{x.responsavel.cns ? ` · CNS ${x.responsavel.cns}` : ""}{x.responsavel.cpf ? ` · CPF ${x.responsavel.cpf}` : ""}</p>}
+        <div><p className="font-semibold">Principais sinais e sintomas clínicos</p><p className="whitespace-pre-wrap">{i.sintomas ?? "—"}</p></div>
+        <div><p className="font-semibold">Condições que justificam a internação</p><p className="whitespace-pre-wrap">{i.justificativaInternacao ?? "—"}</p></div>
+        <div><p className="font-semibold">Principais resultados de provas diagnósticas</p><p className="whitespace-pre-wrap">{i.resultadosProvas ?? "—"}</p></div>
+        <div><p className="font-semibold">Justificativa clínica / observações</p><p className="whitespace-pre-wrap">{i.observacao ?? "—"}</p></div>
+      </section>
       <Assinatura nome={x.medico} cns={x.cnsMedico} cbo={x.cbo} data={br(dia)} />
     </Folha>
   );

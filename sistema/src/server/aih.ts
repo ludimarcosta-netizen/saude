@@ -67,6 +67,9 @@ export type ItemAih = { numeroAih: string; internacaoId: string; registro: strin
 export type PendenciaAih = { internacaoId: string; motivo: string };
 
 /** Lote SISAIH01 da competência de apresentação (AAAAMM): inclui as altas do mês anterior (a consistência oficial recusa data de saída igual ou posterior à apresentação). Quem não tem dados completos vira pendência, nunca é enviado pela metade. */
+/** Máximo de AIH por lote: o contador do layout (QT_LOTE, SEQ_LOTE) tem 3 dígitos. */
+export const MAX_AIH_LOTE = 999;
+
 export async function gerarLoteAih(db: Db, ator: Ator, competencia: string, numeroLote: number) {
   exigir(ator.perfil, "faturamento:gerar");
   if (!/^\d{6}$/.test(competencia)) throw new Error("Competência no formato AAAAMM");
@@ -76,10 +79,13 @@ export async function gerarLoteAih(db: Db, ator: Ator, competencia: string, nume
   const [est] = await db.select().from(estabelecimento).where(eq(estabelecimento.id, ator.estabelecimentoId));
   const sec = new Map<string, { procedimento: string; quantidade: number }[]>();
   for (const x of await db.select().from(aihProcedimento).orderBy(aihProcedimento.criadoEm)) sec.set(x.aihId, [...(sec.get(x.aihId) ?? []), x]);
-  const rows = await db.select({ i: internacao, c: cidadao, a: aih }).from(internacao)
+  // O layout do lote tem contador de 3 dígitos (QT_LOTE/SEQ_LOTE): cada lote leva até 999 AIH, em ordem de alta; o excedente sai com o lote seguinte (número do lote 2, 3...).
+  const todos = await db.select({ i: internacao, c: cidadao, a: aih }).from(internacao)
     .innerJoin(cidadao, eq(cidadao.id, internacao.cidadaoId))
     .leftJoin(aih, eq(aih.internacaoId, internacao.id))
-    .where(and(eq(internacao.estabelecimentoId, ator.estabelecimentoId), eq(internacao.status, "ALTA"), isNull(internacao.excluidoEm), gte(internacao.altaEm, ini), lt(internacao.altaEm, fim)));
+    .where(and(eq(internacao.estabelecimentoId, ator.estabelecimentoId), eq(internacao.status, "ALTA"), isNull(internacao.excluidoEm), gte(internacao.altaEm, ini), lt(internacao.altaEm, fim)))
+    .orderBy(internacao.altaEm, internacao.id);
+  const rows = todos.slice((Math.max(1, numeroLote) - 1) * MAX_AIH_LOTE, Math.max(1, numeroLote) * MAX_AIH_LOTE);
   const itens: ItemAih[] = []; const pendencias: PendenciaAih[] = [];
   const total = rows.length;
   rows.forEach(({ i, c, a }, idx) => {
@@ -115,7 +121,7 @@ export async function gerarLoteAih(db: Db, ator: Ator, competencia: string, nume
     } catch (e) { pend((e as Error).message); }
   });
   await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "aih", entidadeId: ator.estabelecimentoId, acao: "LEITURA", depois: { competencia, geradas: itens.length, pendencias: pendencias.length } });
-  return { arquivo: gerarArquivoAih(itens.map((x) => x.registro)), itens, pendencias };
+  return { arquivo: gerarArquivoAih(itens.map((x) => x.registro)), itens, pendencias, totalNoPeriodo: todos.length, lotes: Math.max(1, Math.ceil(todos.length / MAX_AIH_LOTE)) };
 }
 
 /** Dígito verificador da AIH: módulo 11 dos 12 primeiros dígitos (10 vira 0). */

@@ -20,6 +20,11 @@ export const admissaoSchema = z.object({
   tipoAcidente: opcional(z.enum(["TRANSITO", "TRABALHO_TIPICO", "TRABALHO_TRAJETO"])),
   clinica: opcional(z.string().trim().regex(/^\d{2}$/, "Clínica com 2 dígitos")),
   observacao: opcional(z.string().trim().max(1000)),
+  sintomas: opcional(z.string().trim().max(1000)),
+  justificativaInternacao: opcional(z.string().trim().max(1000)),
+  resultadosProvas: opcional(z.string().trim().max(1000)),
+  diagnosticoInicial: opcional(z.string().trim().max(200)),
+  responsavelId: opcional(z.uuid("Responsável inválido")),
 });
 export const MOTIVOS_ALTA = ["MELHORADO", "CURADO", "TRANSFERENCIA", "EVASAO", "OBITO", "OUTROS"] as const;
 
@@ -52,6 +57,10 @@ export async function internar(db: Db, ator: Ator, entrada: z.input<typeof admis
     if (!c || !c.ativo) throw new Error("Cidadão inativo ou inexistente");
     const [l] = await tx.select().from(leito).where(and(eq(leito.id, d.leitoId), eq(leito.estabelecimentoId, ator.estabelecimentoId), eq(leito.ativo, true), isNull(leito.excluidoEm)));
     if (!l) throw new Error("Leito inexistente ou inativo neste estabelecimento");
+    if (d.responsavelId) {
+      const [r] = await tx.select({ ativo: cidadao.ativo }).from(cidadao).where(and(eq(cidadao.id, d.responsavelId), isNull(cidadao.excluidoEm)));
+      if (!r || !r.ativo) throw new Error("Responsável inativo ou inexistente");
+    }
     try {
       const [i] = await tx.insert(internacao).values({ ...d, estabelecimentoId: ator.estabelecimentoId, medicoId: ator.usuarioId }).returning();
       await tx.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "internacao", entidadeId: i.id, acao: "INCLUSAO", depois: { id: i.id, cidadaoId: d.cidadaoId, leitoId: d.leitoId } });
@@ -168,6 +177,7 @@ export async function laudoAihParaImpressao(db: Db, ator: Ator, internacaoId: st
     .where(and(eq(internacao.id, internacaoId), eq(internacao.estabelecimentoId, ator.estabelecimentoId), isNull(internacao.excluidoEm)));
   if (!x) throw new Error("Internação não encontrada");
   const proc = x.i.procedimentoSolicitado ? await buscarProcedimento(db, x.i.procedimentoSolicitado) : null;
+  const [resp] = x.i.responsavelId ? await db.select({ nome: cidadao.nome, cns: cidadao.cns, cpf: cidadao.cpf }).from(cidadao).where(eq(cidadao.id, x.i.responsavelId)) : [];
   await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "internacao", entidadeId: internacaoId, acao: "LEITURA", depois: { impresso: "laudo_aih" } });
-  return { ...x, procedimentoNome: proc?.nome ?? null };
+  return { ...x, procedimentoNome: proc?.nome ?? null, responsavel: resp ?? null };
 }

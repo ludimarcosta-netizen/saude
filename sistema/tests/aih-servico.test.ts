@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 
 process.loadEnvFile(".env");
 function cns(b13: string) {
@@ -8,6 +8,11 @@ function cns(b13: string) {
   throw new Error("x");
 }
 const suf = String(Date.now()).slice(-6);
+// mês remoto derivado do relógio (1 mês a cada segundo, ciclo de ~1000 anos): isola o lote do acúmulo de altas do banco de teste
+const k = Math.floor(Date.now() / 1000) % 12000;
+const mesAlta = new Date(Date.UTC(1900 + Math.floor(k / 12), k % 12, 10, 12));
+const seguinte = new Date(Date.UTC(1900 + Math.floor((k + 1) / 12), (k + 1) % 12, 1));
+const comp = `${seguinte.getUTCFullYear()}${String(seguinte.getUTCMonth() + 1).padStart(2, "0")}`; // competência de apresentação: o mês seguinte ao da alta
 const ator = { usuarioId: "", estabelecimentoId: "", perfil: "ADMIN" as const };
 const CNS1 = cns("89804" + "44" + suf);
 const aihNum = (b: string) => { const b12 = ("5226" + b).slice(0, 4) + "1" + b.padStart(7, "0").slice(-7); const r = Number(b12) % 11; return b12 + String(r === 10 ? 0 : r); };
@@ -35,6 +40,7 @@ describe("AIH a partir da internação (PostgreSQL real)", () => {
     ids.i2 = (await m.i.internar(db, ator, { cidadaoId: ids.q, leitoId: ids.l2, carater: "ELETIVO", cidPrincipal: "I10" })).id;
     await m.i.darAlta(db, ator, ids.i1, "MELHORADO");
     await m.i.darAlta(db, ator, ids.i2, "CURADO");
+    await db.update((await import("@/db/schema")).internacao).set({ altaEm: mesAlta }).where(inArray((await import("@/db/schema")).internacao.id, [ids.i1, ids.i2]));
   });
   afterAll(async () => { (await import("@/db/client")).pool.end(); });
 
@@ -47,7 +53,6 @@ describe("AIH a partir da internação (PostgreSQL real)", () => {
 
   it("gera o lote: internação completa vira registro de 1800 colunas; incompleta vira pendência", async () => {
     await m.a.salvarDadosAih(m.db, ator, ids.i1, dados(aihNum(suf)));
-    const agora = new Date(); const seg = new Date(Date.UTC(agora.getUTCFullYear(), agora.getUTCMonth() + 1, 1)); const comp = `${seg.getUTCFullYear()}${String(seg.getUTCMonth() + 1).padStart(2, "0")}`; // apresentação = mês seguinte às altas
     const r = await m.a.gerarLoteAih(m.db, ator, comp, 1);
     const meu = r.itens.find((x) => x.internacaoId === ids.i1)!;
     expect(meu.registro).toHaveLength(1800);
@@ -67,7 +72,6 @@ describe("AIH a partir da internação (PostgreSQL real)", () => {
     await expect(m.a.definirProcedimentosSecundarios(m.db, ator, ids.i1, [{ procedimento: "0303010010", quantidade: 1 }])).rejects.toThrow(/repetido/);
     await expect(m.a.definirProcedimentosSecundarios(m.db, ator, ids.i1, [{ procedimento: "9999999999", quantidade: 1 }])).rejects.toThrow(/SIGTAP/);
     expect(await m.a.definirProcedimentosSecundarios(m.db, ator, ids.i1, [{ procedimento: "0301060061", quantidade: 2 }])).toBe(1);
-    const agora = new Date(); const seg = new Date(Date.UTC(agora.getUTCFullYear(), agora.getUTCMonth() + 1, 1)); const comp = `${seg.getUTCFullYear()}${String(seg.getUTCMonth() + 1).padStart(2, "0")}`;
     const r = await m.a.gerarLoteAih(m.db, ator, comp, 1);
     const reg = r.itens.find((x) => x.internacaoId === ids.i1)!.registro;
     expect(reg).toHaveLength(1800);
@@ -87,5 +91,14 @@ describe("AIH a partir da internação (PostgreSQL real)", () => {
     const r = await m.a.salvarDadosAih(m.db, ator, ids.i1, { ...dados(n), bairro: "Setor Sul" });
     expect(r.bairro).toBe("Setor Sul");
     await expect(m.a.gerarLoteAih(m.db, ator, "202613", 1)).rejects.toThrow(/inválida/);
+  });
+  it("o lote leva no máximo 999 AIH (contador de 3 dígitos): o excedente sai no lote seguinte, sem repetição", async () => {
+    const lote1 = await m.a.gerarLoteAih(m.db, ator, comp, 1);
+    expect(lote1.totalNoPeriodo).toBe(2);
+    expect(lote1.lotes).toBe(1);
+    const lote2 = await m.a.gerarLoteAih(m.db, ator, comp, 2); // não há excedente: lote 2 vazio
+    expect(lote2.itens).toHaveLength(0);
+    expect(lote2.pendencias).toHaveLength(0);
+    expect(m.a.MAX_AIH_LOTE).toBe(999);
   });
 });

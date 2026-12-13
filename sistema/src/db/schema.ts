@@ -293,6 +293,12 @@ export const internacao = pgTable(
     tipoAcidente: text("tipo_acidente"), // causa externa: TRANSITO, TRABALHO_TIPICO, TRABALHO_TRAJETO
     clinica: text("clinica"), // código da clínica (SIGSS/AIH): 01 cirúrgica, 02 obstétrica, 03 clínica médica, 04 crônicos, 05 psiquiatria, 07 pediátrica...
     observacao: text("observacao"),
+    // campos do laudo de AIH (SIGSS hoin_sint_clinicos, hoin_just_internacao, hoin_res_diagnostico, hoin_diag_inicial) e responsável pelo paciente (isen_resp)
+    sintomas: text("sintomas"),
+    justificativaInternacao: text("justificativa_internacao"),
+    resultadosProvas: text("resultados_provas"),
+    diagnosticoInicial: text("diagnostico_inicial"),
+    responsavelId: uuid("responsavel_id").references(() => cidadao.id),
     admitidoEm: timestamp("admitido_em", { withTimezone: true }).defaultNow().notNull(),
     altaEm: timestamp("alta_em", { withTimezone: true }),
     motivoAlta: text("motivo_alta"), // MELHORADO, CURADO, TRANSFERENCIA, EVASAO, OBITO, OUTROS

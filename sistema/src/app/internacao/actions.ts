@@ -24,7 +24,14 @@ export async function admitir(_: Estado, fd: FormData): Promise<Estado> {
   try {
     const achados = await buscarCidadaos(db, comoAtor(s), txt(fd, "busca"));
     if (achados.length !== 1) return { erro: achados.length === 0 ? "Paciente não encontrado." : "Mais de um paciente: informe CNS ou CPF." };
-    await internar(db, comoAtor(s), { cidadaoId: achados[0].id, leitoId: txt(fd, "leitoId"), carater: txt(fd, "carater") as never, cidPrincipal: txt(fd, "cidPrincipal"), procedimentoSolicitado: txt(fd, "procedimentoSolicitado"), cidSecundario: txt(fd, "cidSecundario"), cidCausasAssociadas: txt(fd, "cidCausasAssociadas"), tipoAcidente: txt(fd, "tipoAcidente") as never, clinica: txt(fd, "clinica"), observacao: txt(fd, "observacao") });
+    const respBusca = txt(fd, "responsavel");
+    let responsavelId: string | undefined;
+    if (respBusca) {
+      const r = await buscarCidadaos(db, comoAtor(s), respBusca);
+      if (r.length !== 1) return { erro: r.length === 0 ? "Responsável não encontrado." : "Mais de um responsável: informe CNS ou CPF." };
+      responsavelId = r[0].id;
+    }
+    await internar(db, comoAtor(s), { responsavelId, sintomas: txt(fd, "sintomas"), justificativaInternacao: txt(fd, "justificativaInternacao"), resultadosProvas: txt(fd, "resultadosProvas"), diagnosticoInicial: txt(fd, "diagnosticoInicial"), cidadaoId: achados[0].id, leitoId: txt(fd, "leitoId"), carater: txt(fd, "carater") as never, cidPrincipal: txt(fd, "cidPrincipal"), procedimentoSolicitado: txt(fd, "procedimentoSolicitado"), cidSecundario: txt(fd, "cidSecundario"), cidCausasAssociadas: txt(fd, "cidCausasAssociadas"), tipoAcidente: txt(fd, "tipoAcidente") as never, clinica: txt(fd, "clinica"), observacao: txt(fd, "observacao") });
     revalidatePath("/internacao");
     return { ok: `${achados[0].nome} internado(a).` };
   } catch (e) { return { erro: msg(e) }; }

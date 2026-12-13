@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Shell } from "@/components/Shell";
 import { db } from "@/db/client";
 import { estabelecimento } from "@/db/schema";
@@ -35,11 +36,11 @@ export default async function AgendaIntegrada({ searchParams }: { searchParams: 
         {erro && <p role="alert" className="px-3 pb-2 text-[13px] text-bad">{erro}</p>}
         <div className="px-3 pb-3">
           <table className="w-full border-collapse text-[12px]">
-            <thead><tr className="bg-gradient-to-b from-[#f4f8fc] to-[#d5e2ef] text-left"><th className="border border-[#b9cadb] px-1">Data</th><th className="border border-[#b9cadb] px-1">Unidade</th><th className="border border-[#b9cadb] px-1">Profissional</th><th className="border border-[#b9cadb] px-1">CBO</th><th className="border border-[#b9cadb] px-1 text-right">Horários</th><th className="border border-[#b9cadb] px-1 text-right">Ocupados</th><th className="border border-[#b9cadb] px-1 text-right">Vagas livres</th></tr></thead>
+            <thead><tr className="bg-gradient-to-b from-[#f4f8fc] to-[#d5e2ef] text-left"><th className="border border-[#b9cadb] px-1">Data</th><th className="border border-[#b9cadb] px-1">Unidade</th><th className="border border-[#b9cadb] px-1">Profissional</th><th className="border border-[#b9cadb] px-1">CBO</th><th className="border border-[#b9cadb] px-1 text-right">Horários</th><th className="border border-[#b9cadb] px-1 text-right">Ocupados</th><th className="border border-[#b9cadb] px-1 text-right">Vagas livres</th><th className="border border-[#b9cadb] px-1" /></tr></thead>
             <tbody>
-              {linhas.length === 0 && <tr><td colSpan={7} className="px-3 py-8 text-center text-muted">Nenhum registro</td></tr>}
+              {linhas.length === 0 && <tr><td colSpan={8} className="px-3 py-8 text-center text-muted">Nenhum registro</td></tr>}
               {linhas.map((l) => (
-                <tr key={`${l.dia}${l.profissionalId}${l.estabelecimentoId}`} className="border-b border-[#dfe8f1]"><td className="px-1 tabular-nums">{br(l.dia)}</td><td className="px-1">{l.unidade}</td><td className="px-1">{l.profissional}</td><td className="px-1">{l.cbo ?? "—"}</td><td className="px-1 text-right tabular-nums">{l.total}</td><td className="px-1 text-right tabular-nums">{l.ocupadas}</td><td className={`px-1 text-right font-semibold tabular-nums ${l.livres > 0 ? "text-ok" : "text-muted"}`}>{l.livres}</td></tr>))}
+                <tr key={`${l.dia}${l.profissionalId}${l.estabelecimentoId}`} className="border-b border-[#dfe8f1]"><td className="px-1 tabular-nums">{br(l.dia)}</td><td className="px-1">{l.unidade}</td><td className="px-1">{l.profissional}</td><td className="px-1">{l.cbo ?? "—"}</td><td className="px-1 text-right tabular-nums">{l.total}</td><td className="px-1 text-right tabular-nums">{l.ocupadas}</td><td className={`px-1 text-right font-semibold tabular-nums ${l.livres > 0 ? "text-ok" : "text-muted"}`}>{l.livres}</td><td className="px-1">{l.livres > 0 && <Link className="text-accent" href={`/agenda/vagas/agendar?unidade=${l.estabelecimentoId}&prof=${l.profissionalId}&dia=${l.dia}`}>Agendar</Link>}</td></tr>))}
             </tbody>
           </table>
           {linhas.length === 1000 && <p className="mt-2 text-[12px] text-muted">Mostrando as 1.000 primeiras linhas: refine os filtros.</p>}

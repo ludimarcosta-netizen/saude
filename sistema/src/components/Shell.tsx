@@ -15,7 +15,7 @@ type Grupo = { rotulo: string; secoes: { titulo?: string; itens: Item[] }[] };
 const menu: Grupo[] = [
   { rotulo: "Atendimento", secoes: [
     { titulo: "Recepção", itens: [{ href: "/recepcao", rotulo: "Recepção" }, { href: "/recepcao/filas", rotulo: "Cadastro de Fila", so: "usuario:gerir" }, { href: "/painel-recepcao", rotulo: "Painel de Chamado Fila" }] },
-    { titulo: "Agendamentos", itens: [{ href: "/agenda", rotulo: "Atendimento Consulta" }, { href: "/agenda/vagas", rotulo: "Agenda Integrada" }, { href: "/triagem", rotulo: "Acolhimento/Triagem" }, { href: "/lista-espera", rotulo: "Lista de Espera" }, { href: "/integrada", rotulo: "Consulta Integrada" }, { href: "/fila", rotulo: "Fila" }] },
+    { titulo: "Agendamentos", itens: [{ href: "/agenda", rotulo: "Atendimento Consulta" }, { href: "/agenda/vagas", rotulo: "Agenda Integrada" }, { href: "/agenda/cotas", rotulo: "Cotas de agenda" }, { href: "/triagem", rotulo: "Acolhimento/Triagem" }, { href: "/lista-espera", rotulo: "Lista de Espera" }, { href: "/integrada", rotulo: "Consulta Integrada" }, { href: "/fila", rotulo: "Fila" }] },
     { titulo: "Hospitalar", itens: [{ href: "/fila-internacao", rotulo: "Fila de Internação" }, { href: "/internacao", rotulo: "Internação" }, { href: "/cirurgia", rotulo: "Cirurgia eletiva" }, { href: "/uti", rotulo: "UTI" }] },
     { titulo: "Laboratório", itens: [{ href: "/laboratorio", rotulo: "Resultado de Exames" }] },
     { titulo: "Movimentação Estoque", itens: [{ href: "/estoque", rotulo: "Estoque e farmácia" }, { href: "/estoque/balanco", rotulo: "Balanço de estoque" }] },

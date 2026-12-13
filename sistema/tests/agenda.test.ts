@@ -88,6 +88,48 @@ describe("agenda (PostgreSQL real)", () => {
     await m.ag.liberarHorarios(m.db, ator, { dia });
     await m.ag.cancelarAgendamento(m.db, ator, ocupante.id, "limpeza"); await m.ag.cancelarAgendamento(m.db, ator, a2.id, "limpeza");
   });
+  it("agendamento entre unidades registra a origem; só consulta; cotas de origem e destino avisam ou bloqueiam e mostram consumo e saldo", async () => {
+    const sc = await import("@/db/schema");
+    const [orig] = await m.db.insert(sc.estabelecimento).values({ cnes: `8${suf}`.slice(0, 7), nome: `Origem Cota ${suf}`, tipo: "UBS" }).returning();
+    const deOrigem = { ...ator, estabelecimentoId: orig.id };
+    const dia = new Date(Date.parse(`${longe}T12:00:00Z`) + 86400000 * 9).toISOString().slice(0, 10);
+    await m.ag.gerarHorarios(m.db, ator, { profissionalId: profId, dia, horaInicio: "08:00", horaFim: "09:00", duracaoMin: 20 });
+    await m.ag.gerarHorarios(m.db, ator, { profissionalId: profId, dia, horaInicio: "10:00", horaFim: "10:20", duracaoMin: 20, atividade: "PROCEDIMENTO" });
+    const lista = (await m.ag.listarDia(m.db, ator, dia)).filter((x) => x.h.profissionalId === profId);
+    const livres = await m.ag.horariosLivres(m.db, deOrigem, { estabelecimentoId: ator.estabelecimentoId, profissionalId: profId, dia });
+    expect(livres).toHaveLength(3); // só consulta, livre (o de procedimento fica de fora)
+    const [h1, h2, h3] = livres.map((x) => x.id), proc = lista.find((x) => x.h.atividade === "PROCEDIMENTO")!.h.id;
+
+    await expect(m.ag.agendar(m.db, deOrigem, { horarioId: proc, cidadaoId: c1 })).rejects.toThrow(/Entre unidades só se marca consulta/);
+    const a1 = await m.ag.agendar(m.db, deOrigem, { horarioId: h1, cidadaoId: c1 });
+    expect(a1.origemEstabelecimentoId).toBe(orig.id);
+    expect(a1.avisos).toEqual([]); // sem cota: livre
+    const propria = await m.ag.agendar(m.db, ator, { horarioId: h2, cidadaoId: c2 });
+    expect(propria.origemEstabelecimentoId).toBe(ator.estabelecimentoId); // na própria unidade a origem é ela mesma
+
+    // cota: 1 consulta da origem no destino/profissional/período (sem bloquear): o consumo já conta o a1
+    await expect(m.ag.criarCota(m.db, ator, { destinoId: ator.estabelecimentoId, inicio: dia, fim: dia, quantidade: 0 } as never)).rejects.toThrow(/ao menos 1/);
+    await expect(m.ag.criarCota(m.db, ator, { destinoId: ator.estabelecimentoId, inicio: dia, fim: "2000-01-01", quantidade: 5 } as never)).rejects.toThrow(/anterior ao início/);
+    await expect(m.ag.criarCota(m.db, ator, { destinoId: "00000000-0000-4000-8000-000000000000", inicio: dia, fim: dia, quantidade: 5 } as never)).rejects.toThrow(/destino inexistente/);
+    await expect(m.ag.criarCota(m.db, { ...ator, perfil: "FARMACEUTICO" as const }, { destinoId: ator.estabelecimentoId, inicio: dia, fim: dia, quantidade: 5 } as never)).rejects.toThrow(/negado/);
+    const cota = await m.ag.criarCota(m.db, ator, { destinoId: ator.estabelecimentoId, origemId: orig.id, profissionalId: profId, inicio: dia, fim: dia, quantidade: 1 } as never);
+    const l = (await m.ag.listarCotas(m.db, ator)).find((x) => x.id === cota.id)!;
+    expect([l.usado, l.saldo, l.origem, l.destino.length > 0, l.bloqueia]).toEqual([1, 0, `Origem Cota ${suf}`, true, false]); // a1 consumiu; a própria unidade (propria) não é desta origem
+    const a2 = await m.ag.agendar(m.db, deOrigem, { horarioId: h3, cidadaoId: c2 });
+    expect(a2.avisos[0]).toMatch(/Cota esgotada \(1 de 1\), mas sem bloqueio/); // avisa e agenda
+
+    // bloqueando, o próximo é recusado; desativada, volta a agendar
+    await m.ag.alterarCota(m.db, ator, cota.id, { bloqueia: true });
+    await m.ag.cancelarAgendamento(m.db, ator, a2.id, "teste de cota");
+    const livres2 = await m.ag.horariosLivres(m.db, deOrigem, { estabelecimentoId: ator.estabelecimentoId, profissionalId: profId, dia });
+    await expect(m.ag.agendar(m.db, deOrigem, { horarioId: livres2[0].id, cidadaoId: c2 })).rejects.toThrow(/Cota esgotada: 1 de 1/); // cancelado não conta; a1 sim
+    await m.ag.alterarCota(m.db, ator, cota.id, { ativa: false });
+    const a3 = await m.ag.agendar(m.db, deOrigem, { horarioId: livres2[0].id, cidadaoId: c2 });
+    expect(a3.avisos).toEqual([]);
+    await expect(m.ag.alterarCota(m.db, ator, cota.id, {})).rejects.toThrow(/Nada a alterar/);
+    expect((await m.ag.listarCotas(m.db, ator)).find((x) => x.id === cota.id)!.ativa).toBe(false);
+    for (const x of [a1, propria, a3]) await m.ag.cancelarAgendamento(m.db, ator, x.id, "limpeza");
+  });
   it("agenda, impede duplo agendamento e libera após cancelar", async () => {
     const dia = (await m.ag.listarDia(m.db, ator, longe)).filter((x) => x.h.profissionalId === profId);
     const h = dia[0].h.id;

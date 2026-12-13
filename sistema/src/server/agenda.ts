@@ -1,7 +1,7 @@
-import { and, asc, eq, gte, inArray, isNull, lt, lte, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
-import { agendaHorario, agendamento, auditLog, cidadao, estabelecimento, triagem, usuario } from "@/db/schema";
+import { agendaHorario, agendamento, auditLog, cidadao, cotaAgenda, estabelecimento, triagem, usuario } from "@/db/schema";
 import type { Ator } from "./cidadao";
 import { exigir } from "./rbac";
 
@@ -64,10 +64,16 @@ export async function agendar(db: Db, ator: Ator, entrada: z.input<typeof agenda
   exigir(ator.perfil, "agenda:escrever");
   const { horarioId, cidadaoId, urgencia, demandaImediata, encaixe, observacao } = agendarSchema.parse(entrada);
   return db.transaction(async (tx) => {
-    const [h] = await tx.select().from(agendaHorario).where(and(eq(agendaHorario.id, horarioId), eq(agendaHorario.estabelecimentoId, ator.estabelecimentoId), isNull(agendaHorario.excluidoEm)));
+    // a unidade pode marcar na agenda de OUTRA unidade (SIGSS unsa_origem: 1,1% dos agendamentos); a origem fica registrada e as cotas de origem e destino valem
+    const [h] = await tx.select().from(agendaHorario).where(and(eq(agendaHorario.id, horarioId), isNull(agendaHorario.excluidoEm)));
     if (!h) throw new Error("Horário inexistente");
+    if (h.estabelecimentoId !== ator.estabelecimentoId && h.atividade !== "CONSULTA") throw new Error("Entre unidades só se marca consulta");
     if (h.bloqueado) throw new Error(`Horário bloqueado: ${h.motivoBloqueio ?? "sem atendimento"}`);
     if (h.inicio.getTime() < Date.now()) throw new Error("Horário no passado");
+    const cotas = await cotasAplicaveis(tx as unknown as Db, { destinoId: h.estabelecimentoId, origemId: ator.estabelecimentoId, profissionalId: h.profissionalId, inicio: h.inicio });
+    const esgotadas = cotas.filter((c) => c.usado >= c.cota.quantidade);
+    const bloqueada = esgotadas.find((c) => c.cota.bloqueia);
+    if (bloqueada) throw new Error(`Cota esgotada: ${bloqueada.usado} de ${bloqueada.cota.quantidade} no período ${bloqueada.cota.inicio.split("-").reverse().join("/")} a ${bloqueada.cota.fim.split("-").reverse().join("/")}`);
     const [c] = await tx.select().from(cidadao).where(and(eq(cidadao.id, cidadaoId), isNull(cidadao.excluidoEm)));
     if (!c || !c.ativo) throw new Error("Cidadão inativo ou inexistente: agendamento bloqueado"); // TR: nada para inativos
     const [ocupante] = await tx.select({ id: agendamento.id }).from(agendamento).where(and(eq(agendamento.horarioId, horarioId), eq(agendamento.encaixe, false), inArray(agendamento.status, ["AGENDADO", "CHEGOU", "CONSULTADO", "FALTOU"])));
@@ -80,12 +86,12 @@ export async function agendar(db: Db, ator: Ator, entrada: z.input<typeof agenda
       const inicioDia = new Date(`${new Date(h.inicio.getTime() - 3 * 3600000).toISOString().slice(0, 10)}T00:00:00-03:00`);
       const [{ n }] = await tx.select({ n: sql<number>`count(*)::int` }).from(agendamento).innerJoin(agendaHorario, eq(agendaHorario.id, agendamento.horarioId))
         .where(and(eq(agendaHorario.profissionalId, h.profissionalId), gte(agendaHorario.inicio, inicioDia), lt(agendaHorario.inicio, new Date(inicioDia.getTime() + 86400000)), ne(agendamento.status, "CANCELADO")));
-      [novo] = await tx.insert(agendamento).values({ horarioId, cidadaoId, urgencia, demandaImediata, encaixe, observacao: observacao ?? null, ficha: n + 1 }).returning();
+      [novo] = await tx.insert(agendamento).values({ horarioId, cidadaoId, urgencia, demandaImediata, encaixe, observacao: observacao ?? null, ficha: n + 1, origemEstabelecimentoId: ator.estabelecimentoId }).returning();
     } catch {
       throw new Error("Horário já ocupado");
     }
     await tx.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "agendamento", entidadeId: novo.id, acao: "INCLUSAO", depois: novo });
-    return novo;
+    return { ...novo, avisos: esgotadas.map((c) => `Cota esgotada (${c.usado} de ${c.cota.quantidade}), mas sem bloqueio`) };
   });
 }
 
@@ -231,7 +237,6 @@ export async function diaDoAgendamentoPorNumero(db: Db, ator: Ator, numero: numb
   return r ? new Date(r.inicio.getTime() - 3 * 3600000).toISOString().slice(0, 10) : null;
 }
 
-const OCUPADO = ["AGENDADO", "CHEGOU", "CONSULTADO", "FALTOU"];
 const hh = z.preprocess((v) => (v === "" ? undefined : v), z.string().regex(/^\d{2}:\d{2}$/).optional());
 export const bloqueioSchema = z.object({
   dia: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
@@ -270,4 +275,83 @@ export async function liberarHorarios(db: Db, ator: Ator, entrada: Omit<z.input<
     .where(and(eq(agendaHorario.estabelecimentoId, ator.estabelecimentoId), isNull(agendaHorario.excluidoEm), eq(agendaHorario.bloqueado, true), gte(agendaHorario.inicio, ini), lt(agendaHorario.inicio, fim), d.profissionalId ? eq(agendaHorario.profissionalId, d.profissionalId) : undefined)).returning({ id: agendaHorario.id });
   await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "agenda_horario", entidadeId: ator.estabelecimentoId, acao: "ALTERACAO", depois: { desbloqueio: true, dia: d.dia, horarios: r.length } });
   return { liberados: r.length };
+}
+
+// ---- Cotas de agenda (SIGSS tb_cotas_convenios) ----
+const diaBr = (d: Date) => new Date(d.getTime() - 3 * 3600000).toISOString().slice(0, 10);
+type CotaLinha = typeof cotaAgenda.$inferSelect;
+
+async function usoDaCota(db: Db, c: CotaLinha): Promise<number> {
+  const ini = new Date(`${c.inicio}T00:00:00-03:00`), fim = new Date(new Date(`${c.fim}T00:00:00-03:00`).getTime() + 86400000);
+  const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(agendamento).innerJoin(agendaHorario, eq(agendaHorario.id, agendamento.horarioId))
+    .where(and(eq(agendaHorario.estabelecimentoId, c.destinoId), gte(agendaHorario.inicio, ini), lt(agendaHorario.inicio, fim), ne(agendamento.status, "CANCELADO"), isNull(agendamento.excluidoEm),
+      c.profissionalId ? eq(agendaHorario.profissionalId, c.profissionalId) : undefined, c.origemId ? eq(agendamento.origemEstabelecimentoId, c.origemId) : undefined));
+  return n;
+}
+
+/** Cotas ativas que valem para a marcação (destino, dia do horário, origem e profissional), com o consumo atual. */
+async function cotasAplicaveis(db: Db, q: { destinoId: string; origemId: string; profissionalId: string; inicio: Date }) {
+  const dia = diaBr(q.inicio);
+  const cs = await db.select().from(cotaAgenda).where(and(eq(cotaAgenda.destinoId, q.destinoId), eq(cotaAgenda.ativa, true), isNull(cotaAgenda.excluidoEm), lte(cotaAgenda.inicio, dia), gte(cotaAgenda.fim, dia),
+    or(isNull(cotaAgenda.origemId), eq(cotaAgenda.origemId, q.origemId)), or(isNull(cotaAgenda.profissionalId), eq(cotaAgenda.profissionalId, q.profissionalId))));
+  return Promise.all(cs.map(async (cota) => ({ cota, usado: await usoDaCota(db, cota) })));
+}
+
+export const cotaSchema = z.object({
+  destinoId: z.uuid(),
+  origemId: z.preprocess((v) => (v === "" ? undefined : v), z.uuid().optional()),
+  profissionalId: z.preprocess((v) => (v === "" ? undefined : v), z.uuid().optional()),
+  inicio: z.iso.date(), fim: z.iso.date(),
+  quantidade: z.coerce.number().int().min(1, "Quantidade deve ser ao menos 1").max(1_000_000),
+  bloqueia: z.preprocess((v) => v === "on" || v === "true" || v === true, z.boolean()).default(false),
+  observacao: z.preprocess((v) => (v === "" ? undefined : v), z.string().trim().max(200).optional()),
+});
+
+/** Cria uma cota de consultas: a origem (em branco = qualquer unidade) marca no destino, no período, até a quantidade. */
+export async function criarCota(db: Db, ator: Ator, entrada: z.input<typeof cotaSchema>) {
+  exigir(ator.perfil, "agenda:escrever");
+  const d = cotaSchema.parse(entrada);
+  if (d.fim < d.inicio) throw new Error("O fim do período é anterior ao início");
+  const [dest] = await db.select({ id: estabelecimento.id }).from(estabelecimento).where(eq(estabelecimento.id, d.destinoId));
+  if (!dest) throw new Error("Unidade de destino inexistente");
+  if (d.origemId) { const [o] = await db.select({ id: estabelecimento.id }).from(estabelecimento).where(eq(estabelecimento.id, d.origemId)); if (!o) throw new Error("Unidade de origem inexistente"); }
+  if (d.profissionalId) { const [p] = await db.select({ id: usuario.id }).from(usuario).where(eq(usuario.id, d.profissionalId)); if (!p) throw new Error("Profissional inexistente"); }
+  const [c] = await db.insert(cotaAgenda).values({ ...d, origemId: d.origemId ?? null, profissionalId: d.profissionalId ?? null, observacao: d.observacao ?? null }).returning();
+  await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "cota_agenda", entidadeId: c.id, acao: "INCLUSAO", depois: c });
+  return c;
+}
+
+/** Ativa/desativa a cota, liga/desliga o bloqueio ou muda a quantidade. */
+export async function alterarCota(db: Db, ator: Ator, id: string, mudanca: { ativa?: boolean; bloqueia?: boolean; quantidade?: number }) {
+  exigir(ator.perfil, "agenda:escrever");
+  z.uuid().parse(id);
+  const m = z.object({ ativa: z.boolean().optional(), bloqueia: z.boolean().optional(), quantidade: z.coerce.number().int().min(1).max(1_000_000).optional() }).parse(mudanca);
+  if (m.ativa === undefined && m.bloqueia === undefined && m.quantidade === undefined) throw new Error("Nada a alterar");
+  const [antes] = await db.select().from(cotaAgenda).where(and(eq(cotaAgenda.id, id), isNull(cotaAgenda.excluidoEm)));
+  if (!antes) throw new Error("Cota não encontrada");
+  const [c] = await db.update(cotaAgenda).set({ ...m, atualizadoEm: new Date() }).where(eq(cotaAgenda.id, id)).returning();
+  await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "cota_agenda", entidadeId: id, acao: "ALTERACAO", antes, depois: c });
+  return c;
+}
+
+/** Cotas com o consumo (agendamentos não cancelados no período) e o saldo; por padrão só as que ainda não terminaram. */
+export async function listarCotas(db: Db, ator: Ator, opcoes: { todas?: boolean } = {}) {
+  exigir(ator.perfil, "agenda:ler");
+  const hoje = diaBr(new Date());
+  const cs = await db.select({ c: cotaAgenda, destino: estabelecimento.nome }).from(cotaAgenda).innerJoin(estabelecimento, eq(estabelecimento.id, cotaAgenda.destinoId))
+    .where(and(isNull(cotaAgenda.excluidoEm), opcoes.todas ? undefined : gte(cotaAgenda.fim, hoje))).orderBy(desc(cotaAgenda.inicio), asc(estabelecimento.nome)).limit(500);
+  const nomes = new Map((await db.select({ id: estabelecimento.id, nome: estabelecimento.nome }).from(estabelecimento)).map((e) => [e.id, e.nome]));
+  const profs = new Map((await db.select({ id: usuario.id, nome: usuario.nome }).from(usuario)).map((u) => [u.id, u.nome]));
+  return Promise.all(cs.map(async ({ c, destino }) => { const usado = await usoDaCota(db, c); return { ...c, destino, origem: c.origemId ? nomes.get(c.origemId) ?? "—" : null, profissional: c.profissionalId ? profs.get(c.profissionalId) ?? "—" : null, usado, saldo: c.quantidade - usado }; }));
+}
+
+/** Horários livres de consulta de um profissional num dia, em qualquer unidade (para marcar entre unidades). */
+export async function horariosLivres(db: Db, ator: Ator, f: { estabelecimentoId: string; profissionalId: string; dia: string }) {
+  exigir(ator.perfil, "agenda:ler");
+  const d = z.object({ estabelecimentoId: z.uuid(), profissionalId: z.uuid(), dia: z.iso.date() }).parse(f);
+  const ini = new Date(`${d.dia}T00:00:00-03:00`);
+  return db.select({ id: agendaHorario.id, inicio: agendaHorario.inicio, duracaoMin: agendaHorario.duracaoMin }).from(agendaHorario)
+    .where(and(eq(agendaHorario.estabelecimentoId, d.estabelecimentoId), eq(agendaHorario.profissionalId, d.profissionalId), eq(agendaHorario.atividade, "CONSULTA"), eq(agendaHorario.bloqueado, false), isNull(agendaHorario.excluidoEm),
+      gte(agendaHorario.inicio, new Date(Math.max(ini.getTime(), Date.now()))), lt(agendaHorario.inicio, new Date(ini.getTime() + 86400000)),
+      sql`not exists (select 1 from agendamento a where a.horario_id = ${agendaHorario.id} and a.excluido_em is null and not a.encaixe and a.status in ('AGENDADO','CHEGOU','CONSULTADO','FALTOU'))`)).orderBy(asc(agendaHorario.inicio));
 }

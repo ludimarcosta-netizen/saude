@@ -154,6 +154,7 @@ export const agendamento = pgTable(
     observacao: text("observacao"),
     motivoCancelamento: text("motivo_cancelamento"),
     numero: bigint("numero", { mode: "number" }).generatedAlwaysAsIdentity(), // SIGSS agco_numero: "número da consulta", sequencial único
+    origemEstabelecimentoId: uuid("origem_estabelecimento_id").references(() => estabelecimento.id), // SIGSS unsa_origem: unidade que marcou (outra unidade = agendamento entre unidades); nulo nos anteriores
     ficha: integer("ficha"), // SIGSS agco_num_ficha: ordem do agendamento na agenda do profissional no dia (1, 2, 3...); nulo nos agendamentos anteriores
     ...auditoria,
   },
@@ -164,6 +165,24 @@ export const agendamento = pgTable(
     uniqueIndex("agendamento_numero").on(t.numero),
   ],
 );
+
+/**
+ * Cota de agenda (SIGSS tb_cotas_convenios): quantidade de consultas que a unidade de origem (ou qualquer uma, se nula) pode marcar na agenda da unidade de destino, opcionalmente de um
+ * profissional, no período. O consumo é contado dos agendamentos (não cancelados) do período. `bloqueia`: com a cota esgotada o agendamento é recusado; sem ele, apenas avisa.
+ */
+export const cotaAgenda = pgTable("cota_agenda", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  destinoId: uuid("destino_id").notNull().references(() => estabelecimento.id),
+  origemId: uuid("origem_id").references(() => estabelecimento.id),
+  profissionalId: uuid("profissional_id").references(() => usuario.id),
+  inicio: date("inicio").notNull(),
+  fim: date("fim").notNull(),
+  quantidade: integer("quantidade").notNull(),
+  bloqueia: boolean("bloqueia").notNull().default(false),
+  ativa: boolean("ativa").notNull().default(true),
+  observacao: text("observacao"),
+  ...auditoria,
+}, (t) => [index("cota_agenda_destino").on(t.destinoId, t.inicio, t.fim)]);
 
 /** Atendimento clínico (SOAP). Após finalizado fica imutável; correções viram novo registro. */
 export const atendimento = pgTable(

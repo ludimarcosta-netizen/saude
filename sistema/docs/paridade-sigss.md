@@ -767,3 +767,5 @@ Leiaute conferido no IDL público (`ficha_atividade_coletiva.thrift`, repositór
 - Atividades coletivas antigas importadas não têm produção gerada (a importação é outra fase).
 
 - Recepção, campo "Interação": no SIGSS é uma anotação com data e hora no histórico da solicitação (`atbaRecepcao.js`, `openDialogInteracao`, tabela `abhi`). Equivale à anotação do histórico (`anotar`) que já existe; não é função faltante.
+
+- Recepção, botões APAC e CMCE: no `atbaRecepcao.js` só aparecem quando `def_cliente.is_utl_integracao_apac` (APAC) ou `is_utl_integracao_cmce` com `exibeBotaoRecepcaoCMCE` (CMCE) estão ligados. Em produção (12/12/2026, somente leitura) os dois estão `f`, e `is_utl_integracao_cmce` e `integ_encam_sigss_cmce` nunca foram `t` na auditoria. Os botões ficam ocultos para os usuários: **não são função em uso, não portados**. Se a prefeitura ligar a integração, o servidor do SIGSS que a executa não está no backup.

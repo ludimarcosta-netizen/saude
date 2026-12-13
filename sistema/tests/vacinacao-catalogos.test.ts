@@ -59,4 +59,41 @@ describe("catálogos da vacinação e conferência de códigos (PostgreSQL real)
     } catch (e) { if (!(e instanceof Desfazer)) throw e; }
     expect((await m.db.select().from(m.s.pniImunobiologico).where(eq(m.s.pniImunobiologico.codigo, `T${suf}`.slice(0, 12)))).length).toBe(0);
   });
+
+  it("regras vacinais no registro: aprazamento automático, respeita o aprazamento informado e só AVISA (dose não prevista, intervalo mínimo, incompatibilidade), sem bloquear", async () => {
+    const im1 = `R1${suf}`.slice(0, 12), im2 = `R2${suf}`.slice(0, 12), d1 = `A${suf}`.slice(0, 8), d2 = `B${suf}`.slice(0, 8), d9 = `C${suf}`.slice(0, 8);
+    try {
+      await m.db.transaction(async (tx) => {
+        const db = tx as unknown as typeof m.db;
+        await db.insert(m.s.pniImunobiologico).values([{ codigo: im1, nome: `Vacina R1 ${suf}` }, { codigo: im2, nome: `Vacina R2 ${suf}` }]);
+        await db.insert(m.s.pniDose).values([{ codigo: d1, descricao: "1ª" }, { codigo: d2, descricao: "2ª" }, { codigo: d9, descricao: "9ª" }]);
+        await db.insert(m.s.pniFaixaEtaria).values({ id: 9000000 + (Number(suf) % 1000), descricao: "todas", iniAnos: 0, iniMeses: 0, iniDias: 0, fimAnos: 999, fimMeses: 12, fimDias: 30 });
+        const faixaId = 9000000 + (Number(suf) % 1000);
+        await db.insert(m.s.pniRegra).values([
+          { imunobiologico: im1, dose: d1, faixaId, tipo: "E", diasAprazamento: 30, doseAprazamento: d2 },
+          { imunobiologico: im1, dose: d2, faixaId, tipo: "E", minDiasDoseAnterior: 20 },
+        ]);
+        await db.insert(m.s.pniIncompatibilidade).values({ imunobiologico: im1, incompativel: im2, minDias: 30 });
+        const pac = await m.c.criarCidadao(db, ator, { nome: `Vacina Regras ${suf}`, nascimento: "1980-01-01", sexo: "F" });
+        const dose = (o: Record<string, unknown>) => m.v.registrarVacina(db, ator, { cidadaoId: pac.id, imunobiologico: im1, dose: d1, lote: "L1", aplicadaEm: "2026-03-01", ...o } as never);
+
+        const a = await dose({});
+        expect(a.aprazamentoAutomatico).toEqual({ data: "2026-03-31", dose: d2 });
+        expect(a.dose.proximaDose).toBe("2026-03-31");
+        expect(a.avisos).toEqual([]);
+        const b = await dose({ aplicadaEm: "2026-03-02", proximaDose: "2026-06-01" }); // aprazamento informado vale
+        expect(b.aprazamentoAutomatico).toBeNull(); expect(b.dose.proximaDose).toBe("2026-06-01");
+        const c = await dose({ dose: d2, aplicadaEm: "2026-03-10" }); // 9 dias depois da D1 de 01/03... e 8 da de 02/03
+        expect(c.avisos.join(" ")).toMatch(/Intervalo de 8 dia\(s\).*mínimo é 20/);
+        expect(c.dose.id).toBeTruthy(); // registrou mesmo com aviso
+        const d = await dose({ dose: d9, aplicadaEm: "2026-03-11" });
+        expect(d.avisos.join(" ")).toMatch(new RegExp(`dose ${d9} não está prevista`));
+        const e = await m.v.registrarVacina(db, ator, { cidadaoId: pac.id, imunobiologico: im2, dose: d1, lote: "L2", aplicadaEm: "2026-03-20" } as never);
+        expect(e.avisos).toEqual([]); // im2 não tem regra própria nem incompatibilidade cadastrada no sentido im2 → im1
+        const f = await m.v.registrarVacina(db, ator, { cidadaoId: pac.id, imunobiologico: im1, dose: d2, lote: "L3", aplicadaEm: "2026-03-25" } as never);
+        expect(f.avisos.join(" ")).toMatch(/Incompatível com Vacina R2.*há 5 dia/);
+        throw new Desfazer();
+      });
+    } catch (e) { if (!(e instanceof Desfazer)) throw e; }
+  });
 });

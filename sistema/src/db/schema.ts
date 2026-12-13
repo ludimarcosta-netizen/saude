@@ -609,6 +609,36 @@ export const pniLote = pgTable("pni_lote", {
   ativo: boolean("ativo").notNull().default(true),
 }, (t) => [uniqueIndex("pni_lote_unico").on(t.imunobiologico, t.lote, sql`coalesce(${t.validade}, '1900-01-01')`)]);
 
+/** Faixa etária das regras vacinais (SIGSS tb_pni_faixa_etaria): início e fim em anos, meses e dias completos, ambos inclusivos (fim 999 anos = sem limite). */
+export const pniFaixaEtaria = pgTable("pni_faixa_etaria", {
+  id: integer("id").primaryKey(), // id do SIGSS
+  descricao: text("descricao").notNull(),
+  iniAnos: integer("ini_anos").notNull(), iniMeses: integer("ini_meses").notNull(), iniDias: integer("ini_dias").notNull(),
+  fimAnos: integer("fim_anos").notNull(), fimMeses: integer("fim_meses").notNull(), fimDias: integer("fim_dias").notNull(),
+});
+/**
+ * Regra vacinal (SIGSS tb_pni_regra_vacinal): a dose do imunobiológico é prevista para a faixa etária (e estratégia, quando houver); `minDiasDoseAnterior` é o intervalo mínimo desde a dose
+ * anterior do mesmo imunobiológico; `diasAprazamento` e `doseAprazamento` dão a data e a dose seguintes. Tipo do SIGSS: E (elegibilidade), A (adicional) ou S.
+ */
+export const pniRegra = pgTable("pni_regra", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  imunobiologico: text("imunobiologico").notNull().references(() => pniImunobiologico.codigo),
+  dose: text("dose").notNull().references(() => pniDose.codigo),
+  faixaId: integer("faixa_id").references(() => pniFaixaEtaria.id),
+  estrategia: text("estrategia").references(() => pniEstrategia.codigo),
+  tipo: text("tipo").notNull(),
+  diasAprazamento: integer("dias_aprazamento"),
+  doseAprazamento: text("dose_aprazamento").references(() => pniDose.codigo),
+  minDiasDoseAnterior: integer("min_dias_dose_anterior"),
+}, (t) => [index("pni_regra_imunobiologico").on(t.imunobiologico, t.dose)]);
+/** Incompatibilidade entre imunobiológicos (SIGSS tb_pni_incompatibilidade): intervalo mínimo em dias entre as duas aplicações. */
+export const pniIncompatibilidade = pgTable("pni_incompatibilidade", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  imunobiologico: text("imunobiologico").notNull().references(() => pniImunobiologico.codigo),
+  incompativel: text("incompativel").notNull().references(() => pniImunobiologico.codigo),
+  minDias: integer("min_dias").notNull(),
+}, (t) => [uniqueIndex("pni_incompatibilidade_par").on(t.imunobiologico, t.incompativel)]);
+
 /**
  * Número do prontuário do paciente em cada unidade (SIGSS tb_isen_info_prontuario: ex. "46397-0"), usado para localizar o paciente na recepção. Um por paciente e unidade;
  * o número não repete dentro da unidade.

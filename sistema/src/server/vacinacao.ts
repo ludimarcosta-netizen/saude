@@ -1,11 +1,12 @@
-import { and, asc, eq, gte, isNull, or } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNull, or } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
-import { auditLog, cidadao, envioIntegracao, estabelecimento, pniDose, pniEstrategia, pniGrupoAtendimento, pniImunobiologico, pniLocalAplicacao, pniLote, pniProdutor, pniViaAdministracao, usuario, vacinacao } from "@/db/schema";
+import { auditLog, cidadao, envioIntegracao, estabelecimento, pniDose, pniEstrategia, pniFaixaEtaria, pniGrupoAtendimento, pniImunobiologico, pniIncompatibilidade, pniLocalAplicacao, pniLote, pniProdutor, pniRegra, pniViaAdministracao, usuario, vacinacao } from "@/db/schema";
 import { montarBundleImunizacao, rndsImunizacao } from "@/lib/integracoes/rnds/imunizacao";
 import { enviarRia, montarBundleRia } from "@/lib/integracoes/rnds/ria";
 import { modoAtual } from "@/lib/integracoes/tipos";
 import type { Ator } from "./cidadao";
+import { avaliarRegras } from "@/lib/domain/regras-vacinais";
 import { exigir } from "./rbac";
 
 export const vacinaSchema = z.object({
@@ -61,6 +62,35 @@ export async function catalogosVacina(db: Db, ator: Ator, hoje: string) {
  * o envio fica em `envio_integracao` com status ERRO/PENDENTE para reenvio.
  */
 export async function registrarVacina(db: Db, ator: Ator, entrada: z.input<typeof vacinaSchema>) {
+  exigir(ator.perfil, "vacina:registrar");
+  const v = vacinaSchema.parse(entrada);
+  const av = await avaliarDose(db, v);
+  const automatico = !v.proximaDose && av.aprazamento ? av.aprazamento : null;
+  const r = await registrarVacinaSemRegras(db, ator, automatico ? { ...entrada, proximaDose: automatico.data } : entrada);
+  return { ...r, avisos: av.avisos, aprazamentoAutomatico: automatico };
+}
+
+/** Avalia as regras vacinais (SIGSS tb_pni_regra_vacinal) para a dose: avisos que não bloqueiam e o aprazamento sugerido. Sem regras carregadas, nada a avisar. */
+async function avaliarDose(db: Db, v: z.output<typeof vacinaSchema>) {
+  const [pac] = await db.select({ nascimento: cidadao.nascimento }).from(cidadao).where(and(eq(cidadao.id, v.cidadaoId), isNull(cidadao.excluidoEm)));
+  if (!pac) return { avisos: [] as string[], aprazamento: null };
+  const [regras, anteriores, incomp] = await Promise.all([
+    db.select({ dose: pniRegra.dose, diasAprazamento: pniRegra.diasAprazamento, doseAprazamento: pniRegra.doseAprazamento, minDiasDoseAnterior: pniRegra.minDiasDoseAnterior, faixa: pniFaixaEtaria })
+      .from(pniRegra).leftJoin(pniFaixaEtaria, eq(pniFaixaEtaria.id, pniRegra.faixaId)).where(eq(pniRegra.imunobiologico, v.imunobiologico)),
+    db.select({ aplicadaEm: vacinacao.aplicadaEm }).from(vacinacao).where(and(eq(vacinacao.cidadaoId, v.cidadaoId), eq(vacinacao.imunobiologico, v.imunobiologico))),
+    db.select({ outro: pniIncompatibilidade.incompativel, minDias: pniIncompatibilidade.minDias, nome: pniImunobiologico.nome }).from(pniIncompatibilidade)
+      .innerJoin(pniImunobiologico, eq(pniImunobiologico.codigo, pniIncompatibilidade.incompativel)).where(eq(pniIncompatibilidade.imunobiologico, v.imunobiologico)),
+  ]);
+  const aplicadas = incomp.length ? await db.select({ imunobiologico: vacinacao.imunobiologico, aplicadaEm: vacinacao.aplicadaEm }).from(vacinacao).where(and(eq(vacinacao.cidadaoId, v.cidadaoId), inArray(vacinacao.imunobiologico, incomp.map((i) => i.outro)))) : [];
+  return avaliarRegras({
+    dose: v.dose, aplicadaEm: v.aplicadaEm, nascimento: pac.nascimento,
+    regras: regras.map((r) => ({ dose: r.dose, diasAprazamento: r.diasAprazamento, doseAprazamento: r.doseAprazamento, minDiasDoseAnterior: r.minDiasDoseAnterior, faixa: r.faixa })),
+    anterioresMesmoImuno: anteriores.map((a) => a.aplicadaEm),
+    incompativeis: aplicadas.flatMap((a) => { const i = incomp.find((x) => x.outro === a.imunobiologico); return i ? [{ nome: i.nome, aplicadaEm: a.aplicadaEm, minDias: i.minDias }] : []; }),
+  });
+}
+
+async function registrarVacinaSemRegras(db: Db, ator: Ator, entrada: z.input<typeof vacinaSchema>) {
   exigir(ator.perfil, "vacina:registrar");
   const v = vacinaSchema.parse(entrada);
 

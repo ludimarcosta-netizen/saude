@@ -29,7 +29,8 @@ export async function vacinar(_: Estado, fd: FormData): Promise<Estado> {
   try {
     const r = await registrarVacina(db, comoAtor(s), Object.fromEntries(fd) as never);
     revalidatePath(`/pacientes/${String(fd.get("cidadaoId"))}`);
-    return { ok: `Dose registrada. Envio à RNDS: ${r.envio}.` };
+    const apr = r.aprazamentoAutomatico ? ` Próxima dose ${r.aprazamentoAutomatico.dose ? `(${r.aprazamentoAutomatico.dose}) ` : ""}aprazada para ${r.aprazamentoAutomatico.data.split("-").reverse().join("/")}.` : "";
+    return { ok: `Dose registrada. Envio à RNDS: ${r.envio}.${apr}${r.avisos.length ? ` ATENÇÃO: ${r.avisos.join("; ")}.` : ""}` };
   } catch (e) { return { erro: mensagem(e) }; }
 }
 

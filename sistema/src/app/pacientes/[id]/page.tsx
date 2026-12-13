@@ -17,6 +17,7 @@ import { cuidadoAcao, situacaoProblema, concluirProcedimentoOdonto, darDose, sus
 import { receitasDoCidadao } from "@/server/receita";
 import { problemasDoCidadao } from "@/server/problema";
 import { acompanhamentosDoCidadao, planosDoCidadao } from "@/server/cuidado";
+import { avisosDoPaciente } from "@/server/avisos";
 import { laudosApacDoCidadao } from "@/server/laudo-apac";
 import { CRITERIOS_BUCAL, riscosBucaisDoCidadao } from "@/server/risco-bucal";
 import { atestadosDoCidadao, ROTULO_ATESTADO } from "@/server/atestado";
@@ -52,8 +53,14 @@ export default async function Paciente({ params }: { params: Promise<{ id: strin
   const acomps = pode(s.perfil, "prontuario:ler") ? await acompanhamentosDoCidadao(db, comoAtor(s), id) : null;
   const atestados = pode(s.perfil, "prontuario:ler") ? await atestadosDoCidadao(db, comoAtor(s), id) : null;
   const atend = pode(s.perfil, "prontuario:ler") ? await historico(db, comoAtor(s), id) : null;
+  const avisos = p.ativo && pode(s.perfil, "prontuario:ler") ? await avisosDoPaciente(db, comoAtor(s), id) : [];
   return (
     <Shell titulo={p.nome}>
+      {avisos.length > 0 && (
+        <section role="region" aria-label="Avisos do paciente" className="mb-4 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-[14px]">
+          <h2 className="mb-1 text-[15px] font-semibold">Avisos</h2>
+          <ul className="list-disc space-y-0.5 pl-5">{avisos.map((a) => <li key={a.texto} className={a.gravidade === "ALERTA" ? "font-medium text-bad" : ""}>{a.texto}</li>)}</ul>
+        </section>)}
       <Card className="mb-6">
         <dl className="grid gap-2 text-[15px] sm:grid-cols-2">
           <div><dt className="text-muted">Nascimento</dt><dd>{p.nascimento}</dd></div>

@@ -1,7 +1,7 @@
-import { and, eq, ilike, isNull, or } from "drizzle-orm";
+import { and, eq, ilike, inArray, isNull, or } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
-import { auditLog, cidadao, estabelecimento, etnia } from "@/db/schema";
+import { auditLog, cidadao, estabelecimento, etnia, prontuarioNumero } from "@/db/schema";
 import { cnsValido } from "@/lib/domain/cns";
 import { cpfValido, limparDigitos } from "@/lib/domain/cpf";
 import { chaveFonetica } from "@/lib/domain/fonetica";
@@ -96,7 +96,11 @@ export async function buscarCidadaos(db: Db, ator: Ator, termo: string) {
   const cond = digitos.length >= 6
     ? or(eq(cidadao.cns, digitos), eq(cidadao.cpf, digitos))
     : ilike(cidadao.chaveFonetica, `%${chaveFonetica(q).replace(/[%_\\]/g, "")}%`);
-  return db.select().from(cidadao).where(and(base, cond)).orderBy(cidadao.nome).limit(50);
+  // número do prontuário da unidade (ex.: "46397-0"): só dígitos e hífen, para não competir com a busca por nome
+  const porProntuario = /^\d[\d-]*$/.test(q)
+    ? inArray(cidadao.id, db.select({ id: prontuarioNumero.cidadaoId }).from(prontuarioNumero).where(and(eq(prontuarioNumero.estabelecimentoId, ator.estabelecimentoId), eq(prontuarioNumero.numero, q), isNull(prontuarioNumero.excluidoEm))))
+    : undefined;
+  return db.select().from(cidadao).where(and(base, porProntuario ? or(cond, porProntuario) : cond)).orderBy(cidadao.nome).limit(50);
 }
 
 export async function excluirCidadao(db: Db, ator: Ator, id: string) {
@@ -130,4 +134,36 @@ export async function atualizarContato(db: Db, ator: Ator, id: string, entrada: 
     await tx.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "cidadao", entidadeId: id, acao: "ALTERACAO", antes: Object.fromEntries(Object.keys(valores).map((k) => [k, (antes as Record<string, unknown>)[k]])), depois: valores });
     return depois;
   });
+}
+
+export const prontuarioSchema = z.object({ cidadaoId: z.uuid(), numero: z.string().trim().min(1, "Informe o número").max(15, "Número do prontuário: até 15 caracteres").regex(/^\d[\d-]*$/, "Use só dígitos e hífen") });
+
+/**
+ * Define o número do prontuário do paciente na unidade do usuário (SIGSS: "número do prontuário" por local). Troca o número se já houver um; recusa número já usado por outro paciente
+ * na mesma unidade. Fica na auditoria com o número anterior.
+ */
+export async function definirNumeroProntuario(db: Db, ator: Ator, entrada: z.input<typeof prontuarioSchema>) {
+  exigir(ator.perfil, "cidadao:escrever");
+  const d = prontuarioSchema.parse(entrada);
+  return db.transaction(async (tx) => {
+    const [c] = await tx.select({ id: cidadao.id }).from(cidadao).where(and(eq(cidadao.id, d.cidadaoId), isNull(cidadao.excluidoEm)));
+    if (!c) throw new Error("Paciente não encontrado");
+    const [outro] = await tx.select({ id: prontuarioNumero.cidadaoId }).from(prontuarioNumero).where(and(eq(prontuarioNumero.estabelecimentoId, ator.estabelecimentoId), eq(prontuarioNumero.numero, d.numero), isNull(prontuarioNumero.excluidoEm)));
+    if (outro && outro.id !== d.cidadaoId) throw new Error("Este número de prontuário já pertence a outro paciente nesta unidade");
+    const [atual] = await tx.select().from(prontuarioNumero).where(and(eq(prontuarioNumero.cidadaoId, d.cidadaoId), eq(prontuarioNumero.estabelecimentoId, ator.estabelecimentoId), isNull(prontuarioNumero.excluidoEm)));
+    if (atual?.numero === d.numero) return atual;
+    const r = atual
+      ? (await tx.update(prontuarioNumero).set({ numero: d.numero, atualizadoEm: new Date() }).where(eq(prontuarioNumero.id, atual.id)).returning())[0]
+      : (await tx.insert(prontuarioNumero).values({ cidadaoId: d.cidadaoId, estabelecimentoId: ator.estabelecimentoId, numero: d.numero }).returning())[0];
+    await tx.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "prontuario_numero", entidadeId: r.id, acao: atual ? "ALTERACAO" : "INCLUSAO", antes: atual ? { numero: atual.numero } : undefined, depois: { cidadaoId: d.cidadaoId, numero: d.numero } });
+    return r;
+  });
+}
+
+/** Números de prontuário do paciente (um por unidade), com o nome da unidade. */
+export async function numerosDeProntuario(db: Db, ator: Ator, cidadaoId: string) {
+  exigir(ator.perfil, "cidadao:ler");
+  return db.select({ numero: prontuarioNumero.numero, unidade: estabelecimento.nome, estabelecimentoId: prontuarioNumero.estabelecimentoId })
+    .from(prontuarioNumero).innerJoin(estabelecimento, eq(estabelecimento.id, prontuarioNumero.estabelecimentoId))
+    .where(and(eq(prontuarioNumero.cidadaoId, cidadaoId), isNull(prontuarioNumero.excluidoEm))).orderBy(estabelecimento.nome);
 }

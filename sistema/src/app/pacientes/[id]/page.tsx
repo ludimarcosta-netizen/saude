@@ -23,11 +23,12 @@ import { hoje as hojeBrasilia } from "@/server/estoque";
 import { consumoAlimentarDoCidadao } from "@/server/consumo-alimentar";
 import { FAIXAS, faixaPorIdade } from "@/lib/integracoes/esus/consumo-alimentar";
 import { laudosApacDoCidadao } from "@/server/laudo-apac";
+import { numerosDeProntuario } from "@/server/cidadao";
 import { CRITERIOS_BUCAL, riscosBucaisDoCidadao } from "@/server/risco-bucal";
 import { atestadosDoCidadao, ROTULO_ATESTADO } from "@/server/atestado";
 import { imc, triagensDoCidadao } from "@/server/triagem";
 import { anexosDoCidadao } from "@/server/anexo";
-import { FormConsumoAlimentar, FormLaudoApac, FormPlanoCuidados, FormRiscoBucal, FormProblema, FormAtestado, FormAnexo, FormAtendimento, FormContato, FormDente, FormMedicacao, FormPlanoOdonto, FormProcedimento, FormReceita, FormRegistroEnfermagem, FormTriagem, FormVisita, FormVacina } from "../Formularios";
+import { FormProntuario, FormConsumoAlimentar, FormLaudoApac, FormPlanoCuidados, FormRiscoBucal, FormProblema, FormAtestado, FormAnexo, FormAtendimento, FormContato, FormDente, FormMedicacao, FormPlanoOdonto, FormProcedimento, FormReceita, FormRegistroEnfermagem, FormTriagem, FormVisita, FormVacina } from "../Formularios";
 
 export default async function Paciente({ params }: { params: Promise<{ id: string }> }) {
   const s = await exigirSessao();
@@ -61,6 +62,7 @@ export default async function Paciente({ params }: { params: Promise<{ id: strin
   const atestados = pode(s.perfil, "prontuario:ler") ? await atestadosDoCidadao(db, comoAtor(s), id) : null;
   const atend = pode(s.perfil, "prontuario:ler") ? await historico(db, comoAtor(s), id) : null;
   const protocolos = pode(s.perfil, "prontuario:escrever") ? (await protocolosDeRisco(db, comoAtor(s))).map((x) => ({ codigo: x.codigo, nome: x.nome, cores: { EMERGENCIA: x.vermelho, MUITO_URGENTE: x.laranja, URGENTE: x.amarelo, POUCO_URGENTE: x.verde, NORMAL: x.azul } })) : [];
+  const numerosProntuario = await numerosDeProntuario(db, comoAtor(s), p.id);
   const etnias = pode(s.perfil, "cidadao:escrever") ? await db.select({ codigo: etnia.codigo, nome: etnia.nome }).from(etnia).orderBy(etnia.nome) : []; // catálogo (405) para quem edita o cadastro
   const avisos = p.ativo && pode(s.perfil, "prontuario:ler") ? await avisosDoPaciente(db, comoAtor(s), id) : [];
   return (
@@ -77,9 +79,11 @@ export default async function Paciente({ params }: { params: Promise<{ id: strin
           <div><dt className="text-muted">CNS</dt><dd>{p.cns ?? "—"}</dd></div>
           <div><dt className="text-muted">CPF</dt><dd>{p.cpf ?? "—"}</dd></div>
           <div><dt className="text-muted">Telefone</dt><dd>{p.telefone ?? "—"}</dd></div>
+          <div><dt className="text-muted">Nº do prontuário</dt><dd>{numerosProntuario.length ? numerosProntuario.map((n) => `${n.numero} (${n.unidade})`).join(" · ") : "—"}</dd></div>
           {familiaP && <div className="sm:col-span-2"><dt className="text-muted">Família{familiaP.f.numero ? ` (prontuário ${familiaP.f.numero})` : ""}</dt><dd>{familiaP.membros.map((m) => m.id === p.id ? <b key={m.id}>{m.nome}</b> : <a key={m.id} href={`/pacientes/${m.id}`} className="text-accent">{m.nome}</a>).flatMap((x, i) => (i ? [", ", x] : [x]))}</dd></div>}
           <div><dt className="text-muted">Endereço</dt><dd>{[p.logradouro && `${p.logradouro}${p.numero ? `, ${p.numero}` : ""}`, p.complemento, p.bairro, p.cep].filter(Boolean).join(" · ") || "—"}</dd></div>
         </dl>
+        {pode(s.perfil, "cidadao:escrever") && <FormProntuario cidadaoId={p.id} atual={numerosProntuario.find((n) => n.estabelecimentoId === s.estabelecimentoId)?.numero ?? null} />}
         {p.ativo && <p className="mt-3 text-[14px]"><a className="text-accent" target="_blank" rel="noreferrer" href={`/imprimir/cartao/${p.id}`}>Imprimir cartão de identificação</a></p>}
         {familiaP && pode(s.perfil, "cidadao:escrever") && familiaP.dom.estabelecimentoId === s.estabelecimentoId && (
           <details className="mt-4"><summary className="cursor-pointer text-[15px] text-accent">Dados do domicílio (microárea, imóvel e moradia)</summary><div className="mt-3"><FormDomicilio dom={familiaP.dom} /></div></details>

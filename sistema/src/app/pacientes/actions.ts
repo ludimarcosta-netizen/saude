@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { db } from "@/db/client";
 import { comoAtor, exigirSessao } from "@/server/auth";
 import { anexarArquivo } from "@/server/anexo";
-import { atualizarContato, criarCidadao, excluirCidadao } from "@/server/cidadao";
+import { atualizarContato, criarCidadao, definirNumeroProntuario, excluirCidadao } from "@/server/cidadao";
 import { registrarVacina } from "@/server/vacinacao";
 
 export interface Estado { erro?: string; ok?: string }
@@ -272,5 +272,14 @@ export async function registrarProcedimento(_: Estado, fd: FormData): Promise<Es
     await registrarProcedimentoAvulso(db, comoAtor(s), Object.fromEntries(fd) as never);
     revalidatePath(`/pacientes/${String(fd.get("cidadaoId"))}`);
     return { ok: "Procedimento registrado." };
+  } catch (e) { return { erro: mensagem(e) }; }
+}
+
+export async function numeroProntuario(_: Estado, fd: FormData): Promise<Estado> {
+  const s = await exigirSessao();
+  try {
+    const r = await definirNumeroProntuario(db, comoAtor(s), { cidadaoId: String(fd.get("cidadaoId")), numero: String(fd.get("numero") ?? "") });
+    revalidatePath(`/pacientes/${String(fd.get("cidadaoId"))}`);
+    return { ok: `Prontuário nesta unidade: ${r.numero}.` };
   } catch (e) { return { erro: mensagem(e) }; }
 }

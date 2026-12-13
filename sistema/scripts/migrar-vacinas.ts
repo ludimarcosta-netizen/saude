@@ -1,13 +1,13 @@
 // Importa as doses aplicadas no último ano (JSONL extraído do sistema antigo fora do repositório: tb_pni_lancamento_individual).
 // Códigos de imunobiológico e estratégia são os do mapeamento RNDS que o próprio sistema antigo guardava
 // (ppro_codigo_rnds / pest_codigo_rnds). NÃO envia nada à RNDS: só grava o histórico local.
-// Idempotente por (cidadão, unidade, imunobiológico, dose, lote, data). Uso: DATABASE_URL=<banco> npx tsx scripts/migrar-vacinas.ts <arquivo.jsonl>
+// Idempotente por (cidadão, unidade, imunobiológico, dose, lote, data). Uso: DATABASE_URL=<banco> npx tsx scripts/migrar-vacinas.ts <arquivo.jsonl> [--aplicar]   (sem --aplicar só mostra o que faria)
 import { readFileSync } from "node:fs";
 import { db, pool } from "../src/db/client";
 import { cidadao, estabelecimento, vacinacao } from "../src/db/schema";
 
 type V = { data: string; cpf: string | null; cns: string | null; cnes: string | null; imuno: number | null; dose: string | null; lote: string | null; val: string | null; estrat: number | null };
-const arquivo = process.argv[2];
+const arquivo = process.argv[2], aplicar = process.argv.includes("--aplicar");
 if (!arquivo) throw new Error("Informe o arquivo .jsonl");
 
 async function main() {
@@ -31,7 +31,7 @@ async function main() {
     lote.push({ cidadaoId: cid, estabelecimentoId: eid, imunobiologico: String(l.imuno), dose: l.dose, lote: l.lote, aplicadaEm: l.data, validadeLote: l.val, estrategia: l.estrat ? String(l.estrat) : null });
     r.importados++;
   }
-  for (let i = 0; i < lote.length; i += 1000) await db.insert(vacinacao).values(lote.slice(i, i + 1000));
-  console.log(JSON.stringify(r));
+  if (aplicar) for (let i = 0; i < lote.length; i += 1000) await db.insert(vacinacao).values(lote.slice(i, i + 1000));
+  console.log(JSON.stringify({ aplicar, ...r }));
 }
 main().finally(() => pool.end());

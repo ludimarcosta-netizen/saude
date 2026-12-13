@@ -589,6 +589,21 @@ export const consumoAlimentar = pgTable("consumo_alimentar", {
   ...auditoria,
 }, (t) => [uniqueIndex("consumo_alimentar_dia").on(t.cidadaoId, t.data).where(sql`${t.excluidoEm} is null`), index("consumo_alimentar_unidade").on(t.estabelecimentoId, t.data)]);
 
+/**
+ * Número do prontuário do paciente em cada unidade (SIGSS tb_isen_info_prontuario: ex. "46397-0"), usado para localizar o paciente na recepção. Um por paciente e unidade;
+ * o número não repete dentro da unidade.
+ */
+export const prontuarioNumero = pgTable("prontuario_numero", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  cidadaoId: uuid("cidadao_id").notNull().references(() => cidadao.id),
+  estabelecimentoId: uuid("estabelecimento_id").notNull().references(() => estabelecimento.id),
+  numero: text("numero").notNull(),
+  ...auditoria,
+}, (t) => [
+  uniqueIndex("prontuario_numero_cidadao_unidade").on(t.cidadaoId, t.estabelecimentoId).where(sql`${t.excluidoEm} is null`),
+  uniqueIndex("prontuario_numero_unidade_numero").on(t.estabelecimentoId, t.numero).where(sql`${t.excluidoEm} is null`),
+]);
+
 /** Etnias indígenas (SIGSS tb_etnia): código de 4 caracteres usado no BPA-I e na AIH. */
 export const etnia = pgTable("etnia", {
   codigo: text("codigo").primaryKey(),

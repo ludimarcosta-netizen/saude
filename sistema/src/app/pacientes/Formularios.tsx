@@ -2,7 +2,7 @@
 import { BLOCOS_BUCAL } from "@/lib/domain/risco-bucal-blocos";
 import { useActionState, useState } from "react";
 import { PERGUNTAS, REFEICOES, RESPOSTA, type Faixa } from "@/lib/integracoes/esus/consumo-alimentar";
-import { registrarConsumo, laudarApac, anexar, atender, atestar, planejar, problemar, riscoBucal, cadastrar, receitar, salvarContato, registrarEnf, medicar, planejarOdonto, marcarDente, triar, visitar, vacinar, registrarProcedimento, type Estado } from "./actions";
+import { numeroProntuario, registrarConsumo, laudarApac, anexar, atender, atestar, planejar, problemar, riscoBucal, cadastrar, receitar, salvarContato, registrarEnf, medicar, planejarOdonto, marcarDente, triar, visitar, vacinar, registrarProcedimento, type Estado } from "./actions";
 
 const campo = "mt-1 w-full rounded-xl bg-black/[.06] px-4 py-3 text-[17px] text-ink outline-none";
 const rotulo = "block text-[14px] text-muted";
@@ -444,6 +444,19 @@ export function FormPlanoCuidados({ cidadaoId }: { cidadaoId: string }) {
       {t("suporteSocial", "Suporte social")}{t("problemasEquipe", "Problemas (equipe)")}{t("problemasPaciente", "Problemas (paciente)")}
       <label className={`${rotulo} sm:col-span-3`}>Considerações<input name="consideracoes" className={campo} /></label>
       <div className="sm:col-span-3 space-y-2"><Msg e={e} /><button disabled={p} className={botao}>Registrar plano de cuidados</button></div>
+    </form>
+  );
+}
+
+/** Número do prontuário do paciente nesta unidade (ex.: 46397-0); serve para localizá-lo na busca. */
+export function FormProntuario({ cidadaoId, atual }: { cidadaoId: string; atual: string | null }) {
+  const [e, acao, p] = useActionState<Estado, FormData>(numeroProntuario, {});
+  return (
+    <form action={acao} className="mt-3 flex flex-wrap items-end gap-2" aria-label="Número do prontuário">
+      <input type="hidden" name="cidadaoId" value={cidadaoId} />
+      <label className={rotulo}>Nº do prontuário nesta unidade<input name="numero" defaultValue={atual ?? ""} required maxLength={15} inputMode="numeric" pattern="\d[\d\-]*" title="Só dígitos e hífen" className={`${campo} sm:w-48`} /></label>
+      <button disabled={p} className={botao}>{atual ? "Alterar" : "Definir"}</button>
+      <Msg e={e} />
     </form>
   );
 }

@@ -736,4 +736,14 @@ Uso real no SIGSS (só contagem): cerca de 57 mil solicitações por ano e 245 m
 - `/recepcao/filas` (Cadastro de Fila, exige `usuario:gerir`): nome único por unidade, tipo (consulta, procedimento, vacina, geral), cor, ativa e procedimentos SIGTAP atendidos (vazio = qualquer).
 - `/painel-recepcao`: painel de TV, atualiza a cada 5 s, só nome e inicial do sobrenome e o local.
 Regras no servidor: fila precisa estar ativa e ser da unidade; procedimento tem de pertencer à fila e existir no SIGTAP; data de agendamento não anterior a hoje e data e hora juntas; o mesmo paciente não tem duas solicitações abertas na mesma fila e procedimento (travado sob concorrência); transições atômicas (dois atendentes não passam um por cima do outro); só quem chegou é chamado; fila com solicitação aberta não se exclui. Permissões reaproveitam as existentes (`agenda:ler/escrever`, `fila:chamar/ver`). Tabelas `recepcao_fila`, `recepcao_solicitacao`, `recepcao_historico` (0062); 5 testes em `tests/recepcao.test.ts`.
-Pendente: o campo "Interação" (4 usos no último ano), os botões APAC e CMCE da tela original, o relatório `relatorioAtbaRecepcao`, o aviso por voz do painel (`textToSpeech`) e a ligação com a produção ambulatorial (BPA) a partir do atendido.
+Pendente: o campo "Interação" (4 usos no último ano), os botões APAC e CMCE da tela original, o aviso por voz do painel (`textToSpeech`) e a ligação com a produção ambulatorial (BPA) a partir do atendido.
+
+Relatório da Recepção: `/imprimir/recepcao` (botão Imprimir da tela), com os mesmos filtros e totais por situação.
+
+### Auditoria por uso: áreas conferidas sem lacuna relevante
+Maiores tabelas do SIGSS confrontadas com o sistema novo (só estrutura e ligações; dados ficam para a fase de importação):
+- **Prescrição hospitalar** (`tb_hosp_prescricao_medica` 384 mil, `_realizada` 347 mil) e **evolução de enfermagem** (145 mil): já existem (`prescricao_item`, `administracao`, evolução).
+- **Frequência/posologia** (`tb_esit_frequencia` 120 mil): a receita já tem Via, Frequência e Duração (0050). O catálogo `tb_frequencia` está vazio no backup, então não há o que medir; segue como texto da posologia.
+- **Encaminhamento** (`tb_requerimento_encaminhamento`, ~20 mil/ano): já existe.
+- **Laudo de exame** (`tb_laudo_exam`, 91 mil, 11 mil/ano, todos em texto, sem imagem nem DICOM): coberto pelo resultado em texto do exame; o SIGSS ainda guarda um segundo profissional assinante, que não existe aqui.
+- **Plano odontológico**, **Procedimentos Coletivos**, **Unificação** e **Recepção (ATBA)**: portados nas seções acima.

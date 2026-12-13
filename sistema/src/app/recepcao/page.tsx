@@ -39,6 +39,7 @@ export default async function Recepcao({ searchParams }: { searchParams: Promise
           <label>Fila<select name="filaId" defaultValue={sp.filaId ?? ""} className={campo}><option value="">Todas</option>{filas.map((f) => <option key={f.id} value={f.id}>{f.nome}</option>)}</select></label>
           <label>Situação<select name="situacao" defaultValue={sp.situacao ?? ""} className={campo}><option value="">Todas</option>{Object.entries(SITUACOES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
           <button className="border border-[#2f5b87] bg-gradient-to-b from-[#5a8fc2] to-[#3f74a8] px-4 py-1 text-white">Buscar</button>
+          <a className="border border-[#9fb6cc] bg-white px-4 py-1" target="_blank" rel="noreferrer" href={`/imprimir/recepcao${qs ? `?${qs}` : ""}`}>Imprimir</a>
         </form>
         {erro && <p role="alert" className="px-3 pb-2 text-[12px] text-bad">{erro}</p>}
         {!("erro" in r) && (

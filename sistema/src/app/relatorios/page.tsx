@@ -24,6 +24,7 @@ export default async function Relatorios({ searchParams }: { searchParams: Promi
   ]);
   return (
     <Shell titulo="Relatórios">
+      <p className="mb-3 text-[13px]"><a className="text-accent underline" href="/relatorios/consultas">Relatório de consultas (filtros por profissional, especialidade, situação e mais)</a></p>
       <form className="mb-6 flex flex-wrap items-end gap-3">
         <label className="text-[13px] text-muted">De<input type="date" name="de" defaultValue={de} className="mt-1 block rounded-xl bg-black/[.06] px-3 py-2 text-[15px] text-ink" /></label>
         <label className="text-[13px] text-muted">Até<input type="date" name="ate" defaultValue={ate} className="mt-1 block rounded-xl bg-black/[.06] px-3 py-2 text-[15px] text-ink" /></label>

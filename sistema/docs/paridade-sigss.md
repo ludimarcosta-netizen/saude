@@ -761,3 +761,5 @@ Leiaute conferido no IDL público (`ficha_atividade_coletiva.thrift`, repositór
 - Registrar uma atividade coletiva gera a produção `COLETIVA:<id>` (origem `COLETIVA`, sem paciente) em nome do responsável, com a quantidade e o CBO da atividade, na mesma transação. O instrumento (BPA-C ou e-SUS/PAB) sai do financiamento SIGTAP do procedimento, como nas demais produções. Excluir a atividade exclui a produção; se ela já foi enviada em lote, a exclusão é recusada.
 - Os três painéis (senha, recepção e triagem) usam `PainelVivo`: atualizam a cada 5 s sem recarregar a página e, com o botão "Ligar voz", falam só as chamadas novas (Web Speech, pt-BR), como o `textToSpeech` do SIGSS. A voz depende de o navegador permitir áudio após um clique; **não foi testada num navegador real**.
 - Atividades coletivas antigas importadas não têm produção gerada (a importação é outra fase).
+
+- Recepção, campo "Interação": no SIGSS é uma anotação com data e hora no histórico da solicitação (`atbaRecepcao.js`, `openDialogInteracao`, tabela `abhi`). Equivale à anotação do histórico (`anotar`) que já existe; não é função faltante.

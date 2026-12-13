@@ -4,6 +4,7 @@ import type { Db } from "@/db/client";
 import { atendimento, auditLog, cidadao, estabelecimento, laudoApac, usuario } from "@/db/schema";
 import type { Ator } from "./cidadao";
 import { exigir } from "./rbac";
+import { descricoesCid } from "./catalogo-diagnostico";
 import { procedimento as buscarProcedimento } from "./sigtap";
 
 const vazio = (v: unknown) => (typeof v === "string" && v.trim() === "" ? undefined : v);
@@ -62,5 +63,6 @@ export async function laudoApacParaImpressao(db: Db, ator: Ator, id: string) {
   const nomes = new Map<string, string>();
   for (const c of codigos) nomes.set(c, (await buscarProcedimento(db, c))?.nome ?? "");
   await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "laudo_apac", entidadeId: id, acao: "LEITURA", depois: { impresso: "laudo_apac" } });
-  return { ...x, nomes };
+  const cidNomes = await descricoesCid(db, [x.l.cidPrincipal, x.l.cidSecundario, x.l.cidCausa]);
+  return { ...x, nomes, cidNomes };
 }

@@ -1,6 +1,7 @@
 import { db } from "@/db/client";
 import { comoAtor, exigirSessao } from "@/server/auth";
 import { laudoAihParaImpressao } from "@/server/internacao";
+import { nomeCid } from "@/server/catalogo-diagnostico";
 import { Assinatura, Folha } from "../../Folha";
 
 const br = (d: string) => d.split("-").reverse().join("/");
@@ -21,7 +22,7 @@ export default async function ImprimirLaudoAih({ params }: { params: Promise<{ i
       <section className="mb-4 text-[14px]">
         <p>Caráter da internação: <b>{i.carater === "URGENCIA" ? "Urgência" : "Eletivo"}</b>{i.clinica ? ` · Clínica: ${CLINICA[i.clinica] ?? i.clinica}` : ""} · Leito {x.setor} / {x.leito}</p>
         <p>Procedimento solicitado: <b>{x.procedimentoNome ?? i.procedimentoSolicitado ?? "—"}</b>{i.procedimentoSolicitado ? ` (${i.procedimentoSolicitado})` : ""}</p>
-        <p>CID-10 principal: <b>{i.cidPrincipal}</b>{i.cidSecundario ? ` · secundário: ${i.cidSecundario}` : ""}{i.cidCausasAssociadas ? ` · causas associadas: ${i.cidCausasAssociadas}` : ""}</p>
+        <p>CID-10 principal: <b>{i.cidPrincipal}</b>{nomeCid(x.cidNomes, i.cidPrincipal) && ` ${nomeCid(x.cidNomes, i.cidPrincipal)}`}{i.cidSecundario ? ` · secundário: ${i.cidSecundario}` : ""}{i.cidCausasAssociadas ? ` · causas associadas: ${i.cidCausasAssociadas}` : ""}</p>
         {i.tipoAcidente && <p>Causa externa: {i.tipoAcidente.replace("_", " ").toLowerCase()}</p>}
       </section>
       <section className="space-y-2 text-[14px]">

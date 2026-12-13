@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { Db } from "@/db/client";
 import { acesso, auditLog, cidadao, estabelecimento, internacao, leito, usuario } from "@/db/schema";
 import type { Ator } from "./cidadao";
+import { descricoesCid } from "./catalogo-diagnostico";
 import { exigir } from "./rbac";
 import { procedimento as buscarProcedimento } from "./sigtap";
 
@@ -179,5 +180,6 @@ export async function laudoAihParaImpressao(db: Db, ator: Ator, internacaoId: st
   const proc = x.i.procedimentoSolicitado ? await buscarProcedimento(db, x.i.procedimentoSolicitado) : null;
   const [resp] = x.i.responsavelId ? await db.select({ nome: cidadao.nome, cns: cidadao.cns, cpf: cidadao.cpf }).from(cidadao).where(eq(cidadao.id, x.i.responsavelId)) : [];
   await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "internacao", entidadeId: internacaoId, acao: "LEITURA", depois: { impresso: "laudo_aih" } });
-  return { ...x, procedimentoNome: proc?.nome ?? null, responsavel: resp ?? null };
+  const cidNomes = await descricoesCid(db, [x.i.cidPrincipal, x.i.cidSecundario, x.i.cidCausasAssociadas]);
+  return { ...x, procedimentoNome: proc?.nome ?? null, responsavel: resp ?? null, cidNomes };
 }

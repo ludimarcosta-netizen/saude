@@ -593,6 +593,20 @@ export const etnia = pgTable("etnia", {
   nome: text("nome").notNull(),
 });
 
+/** Catálogo CID-10 (SIGSS tb_cid): categorias (3 caracteres) e subcategorias (4), código sem ponto. Usado na busca por código ou descrição e para mostrar o nome do diagnóstico. */
+export const cid10 = pgTable("cid10", {
+  codigo: text("codigo").primaryKey(),
+  descricao: text("descricao").notNull(),
+});
+
+/** Catálogo CIAP-2 (SIGSS tb_ciap): título, componente e CID-10 correspondente. */
+export const ciap2 = pgTable("ciap2", {
+  codigo: text("codigo").primaryKey(),
+  titulo: text("titulo").notNull(),
+  componente: text("componente"),
+  cid: text("cid"),
+});
+
 export const senha = pgTable(
   "senha",
   {

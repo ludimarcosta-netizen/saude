@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { Db } from "@/db/client";
 import { auditLog, cidadao, estabelecimento, notificacao, usuario } from "@/db/schema";
 import type { Ator } from "./cidadao";
+import { descricoesCid } from "./catalogo-diagnostico";
 import { exigir } from "./rbac";
 
 export const hoje = () => new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10);
@@ -95,5 +96,5 @@ export async function notificacaoParaImpressao(db: Db, ator: Ator, id: string) {
     .where(and(eq(notificacao.id, id), eq(notificacao.estabelecimentoId, ator.estabelecimentoId), isNull(notificacao.excluidoEm)));
   if (!x) throw new Error("Notificação não encontrada");
   await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "notificacao", entidadeId: id, acao: "LEITURA", depois: { impresso: "ficha_notificacao" } });
-  return x;
+  return { ...x, cidNomes: await descricoesCid(db, [x.n.cid10]) };
 }

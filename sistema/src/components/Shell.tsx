@@ -1,3 +1,4 @@
+import { AutocompletarDiagnostico } from "./AutocompletarDiagnostico";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { eq } from "drizzle-orm";
@@ -57,6 +58,7 @@ export async function Shell({ titulo, children }: { titulo: string; children: Re
           <div className="mx-auto max-w-[1100px]">
             <div className="janela mb-3"><div className="janela-titulo">{titulo}</div></div>
             {children}
+            <AutocompletarDiagnostico />
           </div>
         </main>
       </div>

@@ -5,6 +5,7 @@ import { db } from "@/db/client";
 import { comoAtor, exigirSessao } from "@/server/auth";
 import { prontuarioDaInternacao, resumoDeDoses } from "@/server/hospitalar";
 import { pode } from "@/server/rbac";
+import { gerarReceitaDeAlta } from "./actions";
 import { FormDose, FormEvolucao, FormPrescricao, FormSuspender } from "./Formularios";
 
 const dh = (d: Date) => d.toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" });
@@ -23,6 +24,7 @@ export default async function Prontuario({ params }: { params: Promise<{ id: str
       <Card className="mb-6">
         <h2 className="mb-3 text-[17px] font-semibold">Prescrição</h2>
         {ativa && pode(s.perfil, "prescricao:escrever") && <div className="mb-4"><FormPrescricao internacaoId={id} /></div>}
+        {r.prescricao.some((p) => p.tipo === "ALTA" && p.status === "ATIVA") && pode(s.perfil, "prontuario:escrever") && <form action={gerarReceitaDeAlta} className="mb-3"><input type="hidden" name="internacaoId" value={id} /><button className="rounded-full bg-black/[.06] px-3 py-1 text-[13px]">Gerar receita de alta (imprimir)</button></form>}
         {r.prescricao.length === 0 && <p className="text-muted">Nenhum item prescrito.</p>}
         <ul className="divide-y divide-hairline text-[14px]">
           {r.prescricao.map((p) => (

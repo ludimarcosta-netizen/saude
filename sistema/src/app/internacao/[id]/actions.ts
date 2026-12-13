@@ -2,7 +2,8 @@
 import { revalidatePath } from "next/cache";
 import { db } from "@/db/client";
 import { comoAtor, exigirSessao } from "@/server/auth";
-import { administrarDose, prescrever, registrarEvolucao, suspender } from "@/server/hospitalar";
+import { redirect } from "next/navigation";
+import { administrarDose, prescrever, receitaDeAlta, registrarEvolucao, suspender } from "@/server/hospitalar";
 import type { Estado } from "../../pacientes/actions";
 
 function msg(e: unknown): string {
@@ -30,4 +31,11 @@ export async function darDose(_: Estado, fd: FormData): Promise<Estado> {
   const s = await exigirSessao();
   try { await administrarDose(db, comoAtor(s), txt(fd, "itemId"), txt(fd, "observacao")); revalidatePath(`/internacao/${txt(fd, "internacaoId")}`); return { ok: "Dose registrada." }; }
   catch (e) { return { erro: msg(e) }; }
+}
+
+/** Gera a receita com os itens de prescrição de alta e abre a impressão. */
+export async function gerarReceitaDeAlta(fd: FormData): Promise<void> {
+  const s = await exigirSessao();
+  const r = await receitaDeAlta(db, comoAtor(s), txt(fd, "internacaoId"));
+  redirect(`/imprimir/receita/${r.id}`);
 }

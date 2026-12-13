@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { Db } from "@/db/client";
 import { administracaoDose, auditLog, cidadao, evolucao, internacao, prescricaoItem, usuario } from "@/db/schema";
 import type { Ator } from "./cidadao";
+import { emitirReceita } from "./receita";
 import { exigir } from "./rbac";
 
 async function internacaoAtiva(db: Db, ator: Ator, id: string) {
@@ -98,4 +99,24 @@ export async function resumoDeDoses(db: Db, ator: Ator, internacaoId: string) {
     .from(administracaoDose).innerJoin(internacao, eq(internacao.id, administracaoDose.internacaoId))
     .where(and(eq(administracaoDose.internacaoId, internacaoId), eq(internacao.estabelecimentoId, ator.estabelecimentoId))).groupBy(administracaoDose.prescricaoItemId);
   return new Map(rows.map((r) => [r.itemId, { total: r.total, ultima: new Date(r.ultima) }]));
+}
+
+/**
+ * Receita de alta: os itens de prescrição de alta ainda ativos viram uma receita do paciente (para imprimir e entregar), no nome de quem emite.
+ * Vale também depois da alta registrada; cuidado e medicamento do hospital não entram. A receita segue as regras da receita comum (tipo, controlado, estoque).
+ */
+export async function receitaDeAlta(db: Db, ator: Ator, internacaoId: string) {
+  exigir(ator.perfil, "prescricao:escrever");
+  const id = z.uuid().parse(internacaoId);
+  const [i] = await db.select({ cidadaoId: internacao.cidadaoId }).from(internacao).where(and(eq(internacao.id, id), eq(internacao.estabelecimentoId, ator.estabelecimentoId)));
+  if (!i) throw new Error("Internação não encontrada");
+  const itens = await db.select().from(prescricaoItem).where(and(eq(prescricaoItem.internacaoId, id), eq(prescricaoItem.tipo, "ALTA"), eq(prescricaoItem.status, "ATIVA"), isNull(prescricaoItem.excluidoEm))).orderBy(asc(prescricaoItem.criadoEm));
+  if (!itens.length) throw new Error("Não há item de prescrição de alta ativo");
+  const sem = (v: string) => (v === "—" ? undefined : v);
+  const r = await emitirReceita(db, ator, {
+    cidadaoId: i.cidadaoId,
+    itens: itens.map((x) => ({ medicamento: x.descricao, posologia: [sem(x.dose), sem(x.via), x.frequencia].filter(Boolean).join(", ") || x.frequencia, viaAdministracao: sem(x.via), frequenciaDuracao: x.frequencia, quantidade: 1, produtoId: x.produtoId ?? undefined })),
+  });
+  await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "receita", entidadeId: r.id, acao: "INCLUSAO", depois: { origem: "PRESCRICAO_DE_ALTA", internacaoId: id, itens: itens.length } });
+  return r;
 }

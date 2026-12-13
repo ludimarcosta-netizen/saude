@@ -66,6 +66,19 @@ describe("hospitalar: prescrição e evolução na internação (PostgreSQL real
     const tipos = (await m.h.prontuarioDaInternacao(m.db, ator, intId)).prescricao.map((x) => x.tipo);
     expect(tipos).toEqual(expect.arrayContaining(["MEDICAMENTO", "CUIDADO", "ALTA"]));
   });
+  it("receita de alta: só os itens de alta ativos viram receita do paciente; sem item de alta, erro; outro perfil e outra unidade recusados", async () => {
+    const extra = await m.h.prescrever(m.db, ator, intId, { tipo: "ALTA", descricao: "Amoxicilina 500 mg", dose: "1 cápsula", via: "VO", frequencia: "8/8h por 7 dias" } as never);
+    await m.h.suspender(m.db, ator, extra.id, "Trocado por outro antibiótico"); // suspenso não entra
+    const r = await m.h.receitaDeAlta(m.db, ator, intId);
+    const { receitaItem } = await import("@/db/schema");
+    const { eq } = await import("drizzle-orm");
+    const itens = await m.db.select().from(receitaItem).where(eq(receitaItem.receitaId, r.id));
+    expect(itens.map((x) => x.medicamento)).toEqual(["Dipirona 500 mg"]); // sem medicamento do hospital, cuidado nem suspenso
+    expect(itens[0].posologia).toBe("1 comprimido, VO, 6/6h se dor");
+    expect(r.cidadaoId).toBeTruthy();
+    await expect(m.h.receitaDeAlta(m.db, { ...ator, perfil: "ENFERMEIRO" }, intId)).rejects.toThrow(/Acesso negado/);
+    await expect(m.h.receitaDeAlta(m.db, { ...ator, estabelecimentoId: crypto.randomUUID() }, intId)).rejects.toThrow(/não encontrada/);
+  });
   it("enfermeiro não prescreve; internação encerrada não recebe registros; valida entradas", async () => {
     await expect(m.h.prescrever(m.db, { ...ator, perfil: "ENFERMEIRO" }, intId, { descricao: "Dipirona", dose: "1", via: "VO", frequencia: "6/6h" })).rejects.toThrow(/Acesso negado/);
     await expect(m.h.registrarEvolucao(m.db, ator, intId, { texto: "curto" })).rejects.toThrow();

@@ -2,7 +2,7 @@ import { db } from "@/db/client";
 import { comoAtor, exigirSessao } from "@/server/auth";
 import { painel } from "@/server/fila";
 import { chamadasRecentes } from "@/server/fila-integrada";
-import { falaSenha } from "@/lib/domain/fala-painel";
+import { falaPaciente, falaSenha } from "@/lib/domain/fala-painel";
 import { PainelVivo } from "@/components/PainelVivo";
 import { vozConfigurada } from "@/server/voz";
 import { exigir } from "@/server/rbac";
@@ -18,7 +18,7 @@ export default async function Painel() {
   const [atual, ...anteriores] = p.chamadas;
   return (
     <main className="grid min-h-dvh place-items-center bg-white px-6 text-center">
-      <PainelVivo chamadas={[...p.chamadas.map((c) => ({ chave: `senha|${c.id}|${c.guiche}`, fala: falaSenha(c.senha, String(c.guiche)) })), ...pacientes.map((c) => ({ chave: `pac|${c.nome}|${c.local}|${c.em.getTime()}`, fala: `${c.nome.replace(".", "")}, ${c.local}` }))]} servidorDeVoz={vozConfigurada()} />
+      <PainelVivo chamadas={[...p.chamadas.map((c) => ({ chave: `senha|${c.id}|${c.guiche}`, fala: falaSenha(c.senha, String(c.guiche)) })), ...pacientes.map((c) => ({ chave: `pac|${c.nome}|${c.local}|${c.em.getTime()}`, fala: falaPaciente(c.nome, c.local) }))]} servidorDeVoz={vozConfigurada()} />
       <div aria-live="polite">
         <p className="text-[22px] text-muted">Senha chamada</p>
         <p className="text-[clamp(80px,22vw,260px)] font-semibold leading-none tracking-tight">{atual?.senha ?? "—"}</p>

@@ -19,7 +19,14 @@ describe("transporte: veículos e viagens (PostgreSQL real)", () => {
     ator.usuarioId = u.id; ator.estabelecimentoId = a.estabelecimentoId;
     for (const n of ["A", "B", "C"]) pacs.push((await cid.criarCidadao(db, ator, { nome: `Viagem ${n} ${suf}`, nascimento: "1970-01-01", sexo: "M" } as never)).id);
   });
-  afterAll(async () => { (await import("@/db/client")).pool.end(); });
+  afterAll(async () => {
+    // a listagem devolve só as 100 viagens mais recentes por data: o teste não deixa viagens para trás (senão a base acumula e a nova some da lista)
+    const { db, pool } = await import("@/db/client");
+    const sc = await import("@/db/schema");
+    const [v] = await db.select({ id: sc.veiculo.id }).from(sc.veiculo).where(eq(sc.veiculo.placa, placa));
+    if (v) await db.update(sc.viagem).set({ excluidoEm: new Date() }).where(eq(sc.viagem.veiculoId, v.id));
+    await pool.end();
+  });
 
   it("cadastra veículo, valida placa, recusa duplicada e permissão", async () => {
     const v = await m.t.cadastrarVeiculo(m.db, ator, { placa, modelo: "Van Sprinter", lugares: 2, ano: 2022 } as never);

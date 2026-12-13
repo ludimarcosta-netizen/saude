@@ -12,3 +12,14 @@ export function falaSenha(senha: string, guiche: string): string {
   const g = guiche.trim();
   return `Senha ${senhaPorExtenso(senha)}. Guichê ${/^\d$/.test(g) ? DIGITOS[Number(g)] : g}.`;
 }
+
+/**
+ * Chamada de paciente por nome: "Maria, consultório 2." O painel mostra "Maria S."; a voz diria "Maria esse", então a inicial do sobrenome não é falada.
+ * Na triagem o destino sempre começa por "Triagem" ("Triagem 1" / "Triagem").
+ */
+export function falaPaciente(nomePublico: string, local: string, etapa: "CONSULTA" | "TRIAGEM" = "CONSULTA"): string {
+  const primeiro = nomePublico.trim().split(/\s+/)[0] ?? "";
+  const destino = local.trim();
+  const dest = etapa === "TRIAGEM" && !/^triagem/i.test(destino) ? `Triagem ${destino}`.trim() : destino;
+  return `${primeiro}, ${dest}.`;
+}

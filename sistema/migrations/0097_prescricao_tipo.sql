@@ -1,0 +1,1 @@
+ALTER TABLE "prescricao_item" ADD COLUMN "tipo" text DEFAULT 'MEDICAMENTO' NOT NULL;

@@ -18,7 +18,7 @@ export async function novaEvolucao(_: Estado, fd: FormData): Promise<Estado> {
 }
 export async function novaPrescricao(_: Estado, fd: FormData): Promise<Estado> {
   const s = await exigirSessao();
-  try { await prescrever(db, comoAtor(s), txt(fd, "internacaoId"), { descricao: txt(fd, "descricao"), dose: txt(fd, "dose"), via: txt(fd, "via"), frequencia: txt(fd, "frequencia") }); revalidatePath(`/internacao/${txt(fd, "internacaoId")}`); return { ok: "Item prescrito." }; }
+  try { await prescrever(db, comoAtor(s), txt(fd, "internacaoId"), { tipo: txt(fd, "tipo"), descricao: txt(fd, "descricao"), dose: txt(fd, "dose"), via: txt(fd, "via"), frequencia: txt(fd, "frequencia") }); revalidatePath(`/internacao/${txt(fd, "internacaoId")}`); return { ok: "Item prescrito." }; }
   catch (e) { return { erro: msg(e) }; }
 }
 export async function suspenderItem(_: Estado, fd: FormData): Promise<Estado> {

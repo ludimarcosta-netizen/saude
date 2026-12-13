@@ -24,18 +24,27 @@ export async function registrarEvolucao(db: Db, ator: Ator, internacaoId: string
   return e;
 }
 
+export const TIPOS_PRESCRICAO = { MEDICAMENTO: "Medicamento", CUIDADO: "Cuidado / observação", ALTA: "Prescrição de alta" } as const;
+export type TipoPrescricao = keyof typeof TIPOS_PRESCRICAO;
+const campoOpc = z.preprocess((v) => (typeof v === "string" && v.trim() === "" ? undefined : v), z.string().trim().max(60).optional());
 export const prescricaoSchema = z.object({
-  descricao: z.string().trim().min(3, "Informe o medicamento/cuidado").max(200),
-  dose: z.string().trim().min(1, "Informe a dose").max(60),
-  via: z.string().trim().min(1, "Informe a via").max(30),
+  tipo: z.preprocess((v) => (v === "" || v === null ? undefined : v), z.enum(["MEDICAMENTO", "CUIDADO", "ALTA"]).default("MEDICAMENTO")),
+  descricao: z.string().trim().min(3, "Informe o medicamento/cuidado").max(300),
+  dose: campoOpc, via: campoOpc,
   frequencia: z.string().trim().min(1, "Informe a frequência").max(40),
+}).superRefine((v, ctx) => {
+  // medicamento e prescrição de alta têm dose e via; cuidado/observação (ex.: "aferir PA em 60 minutos") não
+  if (v.tipo !== "CUIDADO") {
+    if (!v.dose) ctx.addIssue({ code: "custom", path: ["dose"], message: "Informe a dose" });
+    if (!v.via) ctx.addIssue({ code: "custom", path: ["via"], message: "Informe a via" });
+  }
 });
 
 export async function prescrever(db: Db, ator: Ator, internacaoId: string, entrada: z.input<typeof prescricaoSchema>) {
   exigir(ator.perfil, "prescricao:escrever");
   const d = prescricaoSchema.parse(entrada);
   await internacaoAtiva(db, ator, internacaoId);
-  const [p] = await db.insert(prescricaoItem).values({ ...d, internacaoId, prescritorId: ator.usuarioId }).returning();
+  const [p] = await db.insert(prescricaoItem).values({ ...d, dose: d.dose ?? "—", via: d.via ?? "—", internacaoId, prescritorId: ator.usuarioId }).returning();
   await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "prescricao_item", entidadeId: p.id, acao: "INCLUSAO", depois: { id: p.id, internacaoId, descricao: d.descricao } });
   return p;
 }
@@ -74,6 +83,7 @@ export async function administrarDose(db: Db, ator: Ator, itemId: string, observ
       .where(and(eq(prescricaoItem.id, itemId), eq(internacao.estabelecimentoId, ator.estabelecimentoId)));
     if (!a) throw new Error("Item não encontrado");
     if (a.p.status !== "ATIVA") throw new Error("Item suspenso: não pode ser administrado");
+    if (a.p.tipo === "ALTA") throw new Error("Prescrição de alta é para casa: não se administra no hospital");
     if (a.i.status !== "INTERNADO") throw new Error("Internação encerrada");
     const [d] = await tx.insert(administracaoDose).values({ prescricaoItemId: itemId, internacaoId: a.i.id, administradoPorId: ator.usuarioId, observacao: obs }).returning();
     await tx.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "administracao_dose", entidadeId: d.id, acao: "INCLUSAO", depois: { id: d.id, prescricaoItemId: itemId } });

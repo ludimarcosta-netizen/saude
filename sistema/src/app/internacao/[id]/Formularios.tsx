@@ -21,9 +21,10 @@ export function FormPrescricao({ internacaoId }: { internacaoId: string }) {
   const [e, a, p] = useActionState<Estado, FormData>(novaPrescricao, {});
   return (
     <form action={a} className="grid gap-3 sm:grid-cols-4" aria-label="Prescrever"><input type="hidden" name="internacaoId" value={internacaoId} />
+      <label className={rot}>Tipo<select name="tipo" defaultValue="MEDICAMENTO" className={campo}><option value="MEDICAMENTO">Medicamento</option><option value="CUIDADO">Cuidado / observação</option><option value="ALTA">Prescrição de alta</option></select></label>
       <label className={`${rot} sm:col-span-2`}>Medicamento / cuidado<input name="descricao" required className={campo} /></label>
-      <label className={rot}>Dose<input name="dose" required className={campo} /></label>
-      <label className={rot}>Via<input name="via" required placeholder="VO, IV…" className={campo} /></label>
+      <label className={rot}>Dose (não vale para cuidado)<input name="dose" className={campo} /></label>
+      <label className={rot}>Via (não vale para cuidado)<input name="via" placeholder="VO, IV…" className={campo} /></label>
       <label className={rot}>Frequência<input name="frequencia" required placeholder="8/8h" className={campo} /></label>
       <div className="sm:col-span-3 space-y-2"><Msg e={e} /><button disabled={p} className={btn}>Prescrever</button></div></form>
   );

@@ -51,6 +51,21 @@ describe("hospitalar: prescrição e evolução na internação (PostgreSQL real
     await expect(m.h.administrarDose(m.db, { ...ator, perfil: "RECEPCAO" }, ativo.id)).rejects.toThrow(/Acesso negado/);
   });
 
+  it("tipo do item: medicamento (padrão) exige dose e via; cuidado não; prescrição de alta não se administra", async () => {
+    const med = await m.h.prescrever(m.db, ator, intId, { descricao: "Ondansetrona 4 mg", dose: "1 amp", via: "IV", frequencia: "8/8h" });
+    expect([med.tipo, med.dose, med.via]).toEqual(["MEDICAMENTO", "1 amp", "IV"]);
+    await expect(m.h.prescrever(m.db, ator, intId, { descricao: "Ondansetrona 4 mg", frequencia: "8/8h" } as never)).rejects.toThrow(/Informe a dose/);
+    const cuidado = await m.h.prescrever(m.db, ator, intId, { tipo: "CUIDADO", descricao: "Aferir PA em 60 minutos", frequencia: "1/1h" } as never);
+    expect([cuidado.tipo, cuidado.dose, cuidado.via]).toEqual(["CUIDADO", "—", "—"]);
+    await m.h.administrarDose(m.db, { ...ator, perfil: "ENFERMEIRO" }, cuidado.id, "PA 120/80"); // o cuidado se registra como feito
+    const alta = await m.h.prescrever(m.db, ator, intId, { tipo: "ALTA", descricao: "Dipirona 500 mg", dose: "1 comprimido", via: "VO", frequencia: "6/6h se dor" } as never);
+    expect(alta.tipo).toBe("ALTA");
+    await expect(m.h.administrarDose(m.db, { ...ator, perfil: "ENFERMEIRO" }, alta.id)).rejects.toThrow(/Prescrição de alta é para casa/);
+    await expect(m.h.prescrever(m.db, ator, intId, { tipo: "ALTA", descricao: "Dipirona 500 mg", frequencia: "6/6h" } as never)).rejects.toThrow(/Informe a dose/);
+    await expect(m.h.prescrever(m.db, ator, intId, { tipo: "OUTRO", descricao: "Algo qualquer", frequencia: "1/1h" } as never)).rejects.toThrow();
+    const tipos = (await m.h.prontuarioDaInternacao(m.db, ator, intId)).prescricao.map((x) => x.tipo);
+    expect(tipos).toEqual(expect.arrayContaining(["MEDICAMENTO", "CUIDADO", "ALTA"]));
+  });
   it("enfermeiro não prescreve; internação encerrada não recebe registros; valida entradas", async () => {
     await expect(m.h.prescrever(m.db, { ...ator, perfil: "ENFERMEIRO" }, intId, { descricao: "Dipirona", dose: "1", via: "VO", frequencia: "6/6h" })).rejects.toThrow(/Acesso negado/);
     await expect(m.h.registrarEvolucao(m.db, ator, intId, { texto: "curto" })).rejects.toThrow();

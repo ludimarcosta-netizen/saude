@@ -799,6 +799,7 @@ export const prescricaoItem = pgTable(
     internacaoId: uuid("internacao_id").notNull().references(() => internacao.id),
     prescritorId: uuid("prescritor_id").notNull().references(() => usuario.id),
     produtoId: uuid("produto_id").references(() => produto.id),
+    tipo: text("tipo").notNull().default("MEDICAMENTO"), // SIGSS hopm_tipo: M medicamento, O ordem de cuidado/observação (texto livre), A prescrição de alta (para casa; não se administra no hospital)
     descricao: text("descricao").notNull(), // medicamento/cuidado
     dose: text("dose").notNull(),
     via: text("via").notNull(),

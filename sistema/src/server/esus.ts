@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { and, between, eq, inArray, isNull } from "drizzle-orm";
 import { zipSync } from "fflate";
 import type { Db } from "@/db/client";
-import { auditLog, atendimento, atendimentoDiagnostico, cidadao, domicilio, visitaDomiciliar, estabelecimento, familia, familiaMembro, triagem, usuario } from "@/db/schema";
+import { atividadeColetiva, atividadeColetivaParticipante, auditLog, atendimento, atendimentoDiagnostico, cidadao, domicilio, visitaDomiciliar, estabelecimento, familia, familiaMembro, triagem, usuario } from "@/db/schema";
 import { cnsValido } from "@/lib/domain/cns";
 import { cpfValido } from "@/lib/domain/cpf";
 import { dadoTransporteAtendimentoIndividual, validarFichaAtendimentoIndividual, type AtendimentoIndividualChild, type Medicoes, type FichaAtendimentoIndividual } from "@/lib/integracoes/esus/atendimento-individual";
@@ -11,6 +11,7 @@ import { MOTIVO_VISITA_LEDI, separarTipoLogradouro, TIPO_ENDERECO_LOGRADOURO, UF
 import { dadoTransporteCadastroDomiciliar, validarFichaCadastroDomiciliar, type FichaCadastroDomiciliar } from "@/lib/integracoes/esus/cadastro-domiciliar";
 import { dadoTransporteCadastroIndividual, validarFichaCadastroIndividual, type FichaCadastroIndividual } from "@/lib/integracoes/esus/cadastro-individual";
 import { dadoTransporteAtendimentoOdonto, validarFichaAtendimentoOdonto, type AtendimentoOdontoChild, type FichaAtendimentoOdonto } from "@/lib/integracoes/esus/atendimento-odonto";
+import { ATIVIDADE_TIPO_AVALIACAO_PROCEDIMENTO_COLETIVO, dadoTransporteAtividadeColetiva, validarFichaAtividadeColetiva, type FichaAtividadeColetiva, type ParticipanteAtividade } from "@/lib/integracoes/esus/atividade-coletiva";
 import { nomeArquivoEsus, type InstalacaoLedi } from "@/lib/integracoes/esus/ledi";
 import type { Ator } from "./cidadao";
 import { exigir } from "./rbac";
@@ -310,6 +311,70 @@ export async function gerarLoteVisitaDomiciliar(db: Db, ator: Ator, p: { de: str
       if (erros.length) { pendencias.push(`Ficha de ${g.u.login}: ${erros.join("; ")}`); continue; }
       arquivos[nomeArquivoEsus(ficha.uuidFicha)] = dadoTransporteVisitaDomiciliar(ficha, p.instalacao, p.numLote ?? 0, agora.getTime());
     }
+  }
+  const fichas = Object.keys(arquivos).length;
+  return { arquivo: fichas ? zipSync(arquivos) : null, fichas, pendencias };
+}
+
+/**
+ * Lote de fichas de Atividade Coletiva (tipo 6, avaliação/procedimento coletivo) do período: uma ficha por atividade da unidade.
+ * Não inventa dado: sem público-alvo, sem CNS/CBO do responsável ou PSE sem setor a atividade vira pendência. Participante sem CNS/CPF válido sai da lista
+ * nominal (continua no total) e é avisado. Temas e práticas em saúde não são enviados (opcionais; o domínio do SIGSS não bate com o oficial).
+ */
+export async function gerarLoteAtividadeColetiva(db: Db, ator: Ator, p: { de: string; ate: string; ibge: string; instalacao: InstalacaoLedi; numLote?: number; agora?: Date }) {
+  exigir(ator.perfil, "faturamento:gerar");
+  await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "esus_lote_atividadecoletiva", entidadeId: ator.estabelecimentoId, acao: "LEITURA" }); // exporta dados pessoais
+  const agora = p.agora ?? new Date();
+  const [estab] = await db.select().from(estabelecimento).where(eq(estabelecimento.id, ator.estabelecimentoId));
+  const atividades = await db.select().from(atividadeColetiva)
+    .where(and(eq(atividadeColetiva.estabelecimentoId, ator.estabelecimentoId), isNull(atividadeColetiva.excluidoEm), between(atividadeColetiva.data, p.de, p.ate)));
+  const pendencias: string[] = [];
+  const arquivos: Record<string, Uint8Array> = {};
+  if (atividades.length === 0) return { arquivo: null, fichas: 0, pendencias };
+  const ids = atividades.map((a) => a.id);
+  const parts = await db.select({ x: atividadeColetivaParticipante, c: cidadao }).from(atividadeColetivaParticipante).innerJoin(cidadao, eq(cidadao.id, atividadeColetivaParticipante.cidadaoId))
+    .where(and(inArray(atividadeColetivaParticipante.atividadeId, ids), isNull(atividadeColetivaParticipante.excluidoEm)));
+  const porAtividade = new Map<string, typeof parts>();
+  for (const r of parts) porAtividade.set(r.x.atividadeId, [...(porAtividade.get(r.x.atividadeId) ?? []), r]);
+  const equipeIds = [...new Set(atividades.flatMap((a) => [a.profissionalId, ...a.profissionaisApoio]))];
+  const equipe = new Map((await db.select().from(usuario).where(inArray(usuario.id, equipeIds))).map((u) => [u.id, u]));
+  const uuidEstavel = (cnes: string, conteudo: unknown) => { const h = createHash("sha1").update(JSON.stringify(conteudo)).digest("hex"); return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20, 32)}-${String(cnes).slice(-4)}`; };
+  for (const a of atividades) {
+    const rot = `Atividade ${a.data} ${a.procedimento} (${a.id.slice(0, 8)})`;
+    const resp = equipe.get(a.profissionalId);
+    const cboResp = a.cbo ?? resp?.cbo ?? "";
+    if (!resp?.cns || !cnsValido(resp.cns) || !/^\d{6}$/.test(cboResp)) { pendencias.push(`${rot}: responsável sem CNS válido ou CBO`); continue; }
+    const profissionais = [{ cnsProfissional: resp.cns, codigoCbo2002: cboResp }];
+    let equipeOk = true;
+    for (const id of a.profissionaisApoio) {
+      const u = equipe.get(id);
+      if (!u?.cns || !cnsValido(u.cns) || !u.cbo || !/^\d{6}$/.test(u.cbo)) { pendencias.push(`${rot}: profissional de apoio ${u?.login ?? id.slice(0, 8)} sem CNS válido ou CBO`); equipeOk = false; break; }
+      if (u.cns !== resp.cns) profissionais.push({ cnsProfissional: u.cns, codigoCbo2002: u.cbo });
+    }
+    if (!equipeOk) continue;
+    if (a.publicoAlvo.length === 0) { pendencias.push(`${rot}: sem público-alvo (obrigatório na ficha; edite a atividade e marque)`); continue; }
+    const pse = a.pse;
+    if (pse && !pse.setor) { pendencias.push(`${rot}: PSE sem o setor (educação ou saúde)`); continue; }
+    const lista: ParticipanteAtividade[] = [];
+    for (const { x, c } of porAtividade.get(a.id) ?? []) {
+      const usaCpf = !!c.cpf && cpfValido(c.cpf);
+      if (!usaCpf && !(c.cns && cnsValido(c.cns) && JUSTIFICATIVA_SEM_CPF)) { pendencias.push(`Aviso — ${rot}: participante ${c.id.slice(0, 8)} sem CPF válido (ou CNS com ESUS_JUSTIFICATIVA_SEM_CPF) ficou fora da lista nominal, mas conta no total`); continue; }
+      lista.push({ dataNascimento: Date.parse(`${c.nascimento}T12:00:00Z`), sexo: SEXO[c.sexo] ?? 4, avaliacaoAlterada: x.avaliacaoAlterada, cessouHabitoFumar: x.cessouFumo, abandonouGrupo: x.abandonouGrupo,
+        ...(x.pesoKg ? { peso: Number(x.pesoKg) } : {}), ...(x.alturaCm ? { altura: Number(x.alturaCm) } : {}),
+        ...(usaCpf ? { cpfParticipante: c.cpf!, stCidadaoNaoPossuiCpf: false } : { cnsParticipante: c.cns!, stCidadaoNaoPossuiCpf: true, justificativaCidadaoNaoPossuiCpf: JUSTIFICATIVA_SEM_CPF }) });
+    }
+    const numParticipantes = Math.max(a.quantidade, lista.length, 1);
+    const alteradasNominais = (porAtividade.get(a.id) ?? []).filter((r) => r.x.avaliacaoAlterada).length;
+    const ficha: FichaAtividadeColetiva = {
+      uuidFicha: uuidEstavel(estab.cnes, [a.id, a.data, a.procedimento]), tbCdsOrigem: 3,
+      headerTransport: { profissionalCNS: resp.cns, cboCodigo_2002: cboResp, cnes: estab.cnes, dataAtendimento: Date.parse(`${a.data}T12:00:00-03:00`), codigoIbgeMunicipio: p.ibge },
+      atividadeTipo: ATIVIDADE_TIPO_AVALIACAO_PROCEDIMENTO_COLETIVO, procedimento: a.procedimento, cnesLocalAtividade: estab.cnes, profissionais, publicoAlvo: a.publicoAlvo,
+      participantes: lista, numParticipantes, numAvaliacoesAlteradas: Math.min(Math.max(pse?.avaliacoesAlteradas ?? 0, alteradasNominais), numParticipantes),
+      ...(pse?.turno ? { turno: pse.turno } : {}), ...(pse?.inep ? { inep: Number(pse.inep) } : {}), pseEducacao: pse?.setor === "EDUCACAO", pseSaude: pse?.setor === "SAUDE",
+    };
+    const erros = validarFichaAtividadeColetiva(ficha, agora.getTime());
+    if (erros.length) { pendencias.push(`${rot}: ${erros.join("; ")}`); continue; }
+    arquivos[nomeArquivoEsus(ficha.uuidFicha)] = dadoTransporteAtividadeColetiva(ficha, p.instalacao, p.numLote ?? 0, agora.getTime());
   }
   const fichas = Object.keys(arquivos).length;
   return { arquivo: fichas ? zipSync(arquivos) : null, fichas, pendencias };

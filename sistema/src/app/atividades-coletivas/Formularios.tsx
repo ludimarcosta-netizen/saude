@@ -2,6 +2,7 @@
 import { useActionState } from "react";
 import type { Estado } from "../pacientes/actions";
 import { participante, registrar } from "./actions";
+import { PUBLICO_ALVO } from "@/lib/integracoes/esus/dominios";
 
 const campo = "mt-0.5 block w-full border border-[#8aa3bb] bg-white px-1.5 py-1 text-[13px]";
 const botao = "w-fit border border-[#2f5b87] bg-gradient-to-b from-[#5a8fc2] to-[#3f74a8] px-4 py-1 text-white disabled:opacity-60";
@@ -19,9 +20,11 @@ export function FormAtividade({ profissionais, sugestoes, hoje, padraoProfission
       <label>CBO<input name="cbo" inputMode="numeric" maxLength={6} className={campo} /></label>
       <label>Faixa de idade<input name="faixaIdade" maxLength={40} className={campo} /></label>
       <fieldset className="sm:col-span-2"><legend>Agravos trabalhados</legend><div className="flex flex-wrap gap-3">{AGRAVOS.map(([k, v]) => <label key={k} className="flex items-center gap-1"><input type="checkbox" name="agravos" value={k} />{v}</label>)}</div></fieldset>
+      <fieldset className="sm:col-span-4"><legend>Público-alvo (ficha do e-SUS)</legend><div className="flex flex-wrap gap-x-4 gap-y-1">{Object.entries(PUBLICO_ALVO).map(([k, v]) => <label key={k} className="flex items-center gap-1"><input type="checkbox" name="publico" value={k} />{v}</label>)}</div></fieldset>
       <label className="sm:col-span-4">Observação<input name="observacao" maxLength={500} className={campo} /></label>
       <fieldset className="grid gap-2 sm:col-span-4 sm:grid-cols-4"><legend className="mb-1">Saúde na Escola (PSE)</legend>
         <label className="flex items-center gap-1"><input type="checkbox" name="pse" />Atividade do PSE</label>
+        <label>Setor do PSE<select name="setor" defaultValue="" className={campo}><option value="">—</option><option value="EDUCACAO">Educação</option><option value="SAUDE">Saúde</option></select></label>
         <label>INEP da escola<input name="inep" inputMode="numeric" maxLength={8} className={campo} /></label>
         <label>Turno<select name="turno" defaultValue="" className={campo}><option value="">—</option><option value="1">Manhã</option><option value="2">Tarde</option><option value="3">Noite</option></select></label>
       </fieldset>

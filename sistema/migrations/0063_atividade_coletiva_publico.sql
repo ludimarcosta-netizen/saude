@@ -1,0 +1,1 @@
+ALTER TABLE "atividade_coletiva" ADD COLUMN "publico_alvo" integer[] DEFAULT '{}'::integer[] NOT NULL;

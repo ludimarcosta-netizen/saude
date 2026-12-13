@@ -18,7 +18,8 @@ export const atividadeSchema = z.object({
   faixaIdade: z.preprocess(vazio, z.string().trim().max(40).optional()),
   agravos: z.array(z.enum(["DST_AIDS", "DIABETES", "HIPERTENSAO", "HANSENIASE", "TUBERCULOSE"])).default([]),
   observacao: z.preprocess(vazio, z.string().trim().max(500).optional()),
-  pse: z.object({ inep: z.preprocess(vazio, z.string().trim().regex(/^\d{8}$/, "INEP tem 8 dígitos").optional()), turno: z.number().int().min(1).max(3).optional(), horaInicio: z.string().regex(/^\d{2}:\d{2}$/).optional(), horaFim: z.string().regex(/^\d{2}:\d{2}$/).optional(), avaliacoesAlteradas: z.number().int().min(0).optional(), marcadores: z.array(z.string().regex(/^[a-z0-9_]{2,60}$/)).max(80).default([]) }).optional(),
+  publicoAlvo: z.array(z.coerce.number().int().min(1, "Público-alvo inválido").max(17, "Público-alvo inválido")).max(17).default([]).transform((v) => [...new Set(v)].sort((a, b) => a - b)),
+  pse: z.object({ setor: z.enum(["EDUCACAO", "SAUDE"]).optional(), inep: z.preprocess(vazio, z.string().trim().regex(/^\d{8}$/, "INEP tem 8 dígitos").optional()), turno: z.number().int().min(1).max(3).optional(), horaInicio: z.string().regex(/^\d{2}:\d{2}$/).optional(), horaFim: z.string().regex(/^\d{2}:\d{2}$/).optional(), avaliacoesAlteradas: z.number().int().min(0).optional(), marcadores: z.array(z.string().regex(/^[a-z0-9_]{2,60}$/)).max(80).default([]) }).optional(),
 });
 export const participanteSchema = z.object({ cidadaoId: z.uuid("Escolha o paciente"), pesoKg: numOpc(500), alturaCm: numOpc(260), avaliacaoAlterada: z.boolean().default(false), cessouFumo: z.boolean().default(false), abandonouGrupo: z.boolean().default(false), sessao: z.preprocess(vazio, z.string().trim().max(20).optional()) });
 

@@ -70,4 +70,11 @@ describe("atividade coletiva (PostgreSQL real)", () => {
     await expect(m.a.detalheAtividade(m.db, ator, a.id)).rejects.toThrow(/não encontrada/);
     expect((await m.a.listarAtividades(m.db, ator, { de: dia, ate: dia })).itens.some((i) => i.a.id === a.id)).toBe(false);
   });
+  it("público-alvo (domínio 1–17) é gravado sem repetição e em ordem; fora do domínio é recusado; PSE aceita o setor", async () => {
+    const a = await m.a.registrarAtividade(m.db, ator, { ...base(), publicoAlvo: [10, 5, 5, 1] as never, pse: { setor: "SAUDE", marcadores: [] } });
+    expect(a.publicoAlvo).toEqual([1, 5, 10]);
+    expect(a.pse?.setor).toBe("SAUDE");
+    await expect(m.a.registrarAtividade(m.db, ator, { ...base(), publicoAlvo: [18] as never })).rejects.toThrow(/Público-alvo inválido/);
+    await expect(m.a.registrarAtividade(m.db, ator, { ...base(), pse: { setor: "OUTRO" as never, marcadores: [] } })).rejects.toThrow();
+  });
 });

@@ -1161,8 +1161,9 @@ export const atividadeColetiva = pgTable("atividade_coletiva", {
   quantidade: integer("quantidade").notNull(), // participantes (ou itens), como no SIGSS
   faixaIdade: text("faixa_idade"),
   agravos: text("agravos").array().notNull().default(sql`'{}'::text[]`), // DST_AIDS, DIABETES, HIPERTENSAO, HANSENIASE, TUBERCULOSE
+  publicoAlvo: integer("publico_alvo").array().notNull().default(sql`'{}'::integer[]`), // domínio e-SUS 1–17 (ficha de atividade coletiva)
   observacao: text("observacao"),
-  pse: jsonb("pse").$type<{ inep?: string; turno?: number; horaInicio?: string; horaFim?: string; avaliacoesAlteradas?: number; marcadores: string[] }>(), // Saúde na Escola
+  pse: jsonb("pse").$type<{ inep?: string; setor?: "EDUCACAO" | "SAUDE"; turno?: number; horaInicio?: string; horaFim?: string; avaliacoesAlteradas?: number; marcadores: string[] }>(), // Saúde na Escola
   legadoChave: text("legado_chave"), // chave no SIGSS (importação idempotente)
   ...auditoria,
 }, (t) => [index("atividade_coletiva_unidade").on(t.estabelecimentoId, t.data), uniqueIndex("atividade_coletiva_legado").on(t.legadoChave)]);

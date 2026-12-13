@@ -25,3 +25,6 @@ export const MOTIVO_VISITA_LEDI: Record<string, number> = {
   ACOMP_ACAMADO: 19, ACOMP_VULNERABILIDADE: 20, ACOMP_BOLSA_FAMILIA: 21, ACOMP_SAUDE_MENTAL: 22, ACOMP_ALCOOL: 23, ACOMP_DROGAS: 24, EGRESSO_INTERNACAO: 25, CONTROLE_AMBIENTAL: 26,
   CONVITE_ATIV_COLETIVA: 27, OUTROS: 28, VISITA_PERIODICA: 29, BUSCA_BOLSA_FAMILIA: 30, ORIENTACAO: 31, ACOMP_TABAGISTA: 33, ACOMP_IDOSO: 38,
 };
+
+/** Público-alvo da ficha de Atividade Coletiva (domínio 1–17, igual ao do SIGSS e ao exemplo oficial do e-SUS). */
+export const PUBLICO_ALVO: Record<number, string> = { 1: "Comunidade em geral", 2: "Criança 0 a 3 anos", 3: "Criança 4 a 5 anos", 4: "Criança 6 a 11 anos", 5: "Adolescente", 6: "Mulher", 7: "Gestante", 8: "Homem", 9: "Familiares", 10: "Idoso", 11: "Pessoas com doenças crônicas", 12: "Usuário de tabaco", 13: "Usuário de álcool", 14: "Usuário de outras drogas", 15: "Pessoas com sofrimento ou transtorno mental", 16: "Profissional de educação", 17: "Outros" };

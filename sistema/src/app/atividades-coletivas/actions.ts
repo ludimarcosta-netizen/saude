@@ -17,8 +17,8 @@ export async function registrar(_: Estado, fd: FormData): Promise<Estado> {
     const inep = String(fd.get("inep") ?? "").trim(), pse = fd.get("pse") === "on";
     const a = await registrarAtividade(db, comoAtor(s), {
       data: String(fd.get("data") ?? ""), procedimento: String(fd.get("procedimento") ?? ""), profissionalId: String(fd.get("profissionalId") ?? ""), profissionaisApoio: marca(fd, "apoio"),
-      quantidade: String(fd.get("quantidade") ?? "") as never, cbo: String(fd.get("cbo") ?? ""), faixaIdade: String(fd.get("faixaIdade") ?? ""), agravos: marca(fd, "agravos") as never, observacao: String(fd.get("observacao") ?? ""),
-      pse: pse ? { inep, turno: fd.get("turno") ? Number(fd.get("turno")) : undefined, marcadores: [] } : undefined,
+      quantidade: String(fd.get("quantidade") ?? "") as never, cbo: String(fd.get("cbo") ?? ""), faixaIdade: String(fd.get("faixaIdade") ?? ""), agravos: marca(fd, "agravos") as never, publicoAlvo: marca(fd, "publico") as never, observacao: String(fd.get("observacao") ?? ""),
+      pse: pse ? { setor: (String(fd.get("setor") ?? "") || undefined) as never, inep, turno: fd.get("turno") ? Number(fd.get("turno")) : undefined, marcadores: [] } : undefined,
     });
     id = a.id;
   } catch (e) { return { erro: msg(e) }; }

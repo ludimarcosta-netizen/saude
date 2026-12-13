@@ -86,7 +86,7 @@ export default async function Paciente({ params }: { params: Promise<{ id: strin
           <div><dt className="text-muted">Endereço</dt><dd>{[p.logradouro && `${p.logradouro}${p.numero ? `, ${p.numero}` : ""}`, p.complemento, p.bairro, p.cep].filter(Boolean).join(" · ") || "—"}</dd></div>
         </dl>
         {pode(s.perfil, "cidadao:escrever") && <FormProntuario cidadaoId={p.id} atual={numerosProntuario.find((n) => n.estabelecimentoId === s.estabelecimentoId)?.numero ?? null} />}
-        {p.ativo && <p className="mt-3 text-[14px]"><a className="text-accent" target="_blank" rel="noreferrer" href={`/imprimir/cartao/${p.id}`}>Imprimir cartão de identificação</a></p>}
+        {p.ativo && <p className="mt-3 text-[14px]"><a className="text-accent" target="_blank" rel="noreferrer" href={`/imprimir/cartao/${p.id}`}>Imprimir cartão de identificação</a>{p.sexo === "F" && pode(s.perfil, "prontuario:escrever") && <> · <a className="text-accent" target="_blank" rel="noreferrer" href={`/imprimir/citopatologico/${p.id}`}>Requisição de exame citopatológico</a></>}</p>}
         {familiaP && pode(s.perfil, "cidadao:escrever") && familiaP.dom.estabelecimentoId === s.estabelecimentoId && (
           <details className="mt-4"><summary className="cursor-pointer text-[15px] text-accent">Dados do domicílio (microárea, imóvel e moradia)</summary><div className="mt-3"><FormDomicilio dom={familiaP.dom} /></div></details>
         )}

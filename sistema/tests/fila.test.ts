@@ -49,4 +49,11 @@ describe("fila de atendimento e painel (PostgreSQL real)", () => {
     await expect(m.f.emitirSenha(m.db, { ...ator, perfil: "FARMACEUTICO" }, false)).rejects.toThrow(/Acesso negado/);
     await expect(m.f.chamarProxima(m.db, { ...ator, perfil: "FATURAMENTO" }, "1")).rejects.toThrow(/Acesso negado/);
   });
+  // por último: deixa 150 senhas na fila e os testes acima esvaziam e contam a fila
+  it("estresse: 150 emissões simultâneas não repetem número, não deixam lacuna e nenhuma falha", async () => {
+    const r = await Promise.all(Array.from({ length: 150 }, () => m.f.emitirSenha(m.db, ator, false)));
+    const nums = r.map((x) => x.numero).sort((x, y) => x - y);
+    expect(new Set(nums).size).toBe(150);
+    expect(nums[149] - nums[0]).toBe(149); // contíguos
+  });
 });

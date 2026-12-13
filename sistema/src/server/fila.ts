@@ -7,22 +7,22 @@ import { exigir } from "./rbac";
 
 export const hojeBr = () => new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10);
 export const rotuloSenha = (s: { prioridade: boolean; numero: number }) => `${s.prioridade ? "P" : "N"}${String(s.numero).padStart(3, "0")}`;
-const duplicada = (e: unknown) => (e as { code?: string }).code === "23505" || (e as { cause?: { code?: string } }).cause?.code === "23505";
 
-/** Emite a próxima senha do dia (N = normal, P = prioritária). Numeração sem lacuna nem repetição sob concorrência. */
+/**
+ * Emite a próxima senha do dia (N = normal, P = prioritária). Numeração sem lacuna nem repetição sob concorrência: a emissão é serializada por
+ * unidade, dia e prioridade com um lock consultivo da transação (quem espera não perde rodada nem estoura tentativas). O índice único segue como garantia.
+ */
 export async function emitirSenha(db: Db, ator: Ator, prioridade: boolean) {
   exigir(ator.perfil, "fila:emitir");
   const dia = hojeBr();
-  for (let tentativa = 0; tentativa < 5; tentativa++) {
-    try {
-      const [s] = await db.insert(senha).values({
-        estabelecimentoId: ator.estabelecimentoId, dia, prioridade,
-        numero: sql`(select coalesce(max(numero), 0) + 1 from senha where estabelecimento_id = ${ator.estabelecimentoId} and dia = ${dia} and prioridade = ${prioridade})`,
-      }).returning();
-      return s;
-    } catch (e) { if (!duplicada(e)) throw e; }
-  }
-  throw new Error("Não foi possível emitir a senha; tente novamente");
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`senha:${ator.estabelecimentoId}:${dia}:${prioridade}`}))`);
+    const [s] = await tx.insert(senha).values({
+      estabelecimentoId: ator.estabelecimentoId, dia, prioridade,
+      numero: sql`(select coalesce(max(numero), 0) + 1 from senha where estabelecimento_id = ${ator.estabelecimentoId} and dia = ${dia} and prioridade = ${prioridade})`,
+    }).returning();
+    return s;
+  });
 }
 
 /** Chama a próxima: prioritárias primeiro, depois ordem de emissão. Seguro contra dois guichês chamando ao mesmo tempo. */

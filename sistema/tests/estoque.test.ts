@@ -9,7 +9,7 @@ function cns(b13: string) {
   throw new Error("x");
 }
 const suf = String(Date.now()).slice(-6);
-const dias = (n: number) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+const dias = (n: number) => new Date(Date.now() - 3 * 3600000 + n * 86400000).toISOString().slice(0, 10); // data de Brasília, como o servidor (UTC erra entre 21h e 24h)
 
 describe("estoque e farmácia (PostgreSQL real)", () => {
   let m: { db: typeof import("@/db/client")["db"]; schema: typeof import("@/db/schema"); e: typeof import("@/server/estoque"); cid: typeof import("@/server/cidadao") };

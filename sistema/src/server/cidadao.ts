@@ -1,10 +1,11 @@
 import { and, eq, ilike, inArray, isNull, or } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
-import { auditLog, cidadao, estabelecimento, etnia, prontuarioNumero } from "@/db/schema";
+import { auditLog, cidadao, dominioPessoal, estabelecimento, etnia, prontuarioNumero } from "@/db/schema";
 import { cnsValido } from "@/lib/domain/cns";
 import { cpfValido, limparDigitos } from "@/lib/domain/cpf";
 import { chaveFonetica } from "@/lib/domain/fonetica";
+import { pisValido } from "@/lib/domain/pis";
 import { exigir, type Perfil } from "./rbac";
 
 export interface Ator {
@@ -204,4 +205,51 @@ export async function registrarAlergias(db: Db, ator: Ator, id: string, entrada:
   const novo = { alergiaMedicamentos: d.medicamentos ?? null, alergiaAlimentos: d.alimentos ?? null, alergiaOutros: d.outros ?? null };
   await db.update(cidadao).set({ ...novo, atualizadoEm: new Date() }).where(eq(cidadao.id, id));
   await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "cidadao", entidadeId: id, acao: "ALTERACAO", antes: { alergiaMedicamentos: antes.m, alergiaAlimentos: antes.a, alergiaOutros: antes.o }, depois: novo });
+}
+
+const op = (v: unknown) => (typeof v === "string" && v.trim() === "" ? undefined : v);
+export const dadosPessoaisSchema = z.object({
+  rg: z.preprocess(op, z.string().trim().max(20, "RG: até 20 caracteres").optional()),
+  rgOrgaoEmissor: z.preprocess(op, z.string().trim().max(10).optional()),
+  rgUf: z.preprocess(op, z.string().trim().toUpperCase().regex(/^[A-Z]{2}$/, "UF do RG com 2 letras").optional()),
+  rgEmissaoEm: z.preprocess(op, z.iso.date("Data de emissão do RG inválida").optional()),
+  pis: z.preprocess((v) => (typeof v === "string" && v.trim() ? limparDigitos(v) : undefined), z.string().refine(pisValido, "PIS/PASEP inválido (11 dígitos com dígito verificador)").optional()),
+  dnv: z.preprocess((v) => (typeof v === "string" && v.trim() ? limparDigitos(v) : undefined), z.string().regex(/^\d{11}$/, "Declaração de nascido vivo: 11 dígitos").optional()),
+  estadoCivil: z.preprocess(op, z.string().trim().max(10).optional()),
+  grauInstrucao: z.preprocess(op, z.string().trim().max(10).optional()),
+  religiao: z.preprocess(op, z.string().trim().max(10).optional()),
+  ocupacaoCbo: z.preprocess((v) => (typeof v === "string" && v.trim() ? limparDigitos(v) : undefined), z.string().regex(/^\d{6}$/, "Ocupação: CBO com 6 dígitos").optional()),
+});
+
+/** Domínios do cadastro pessoal (estado civil, grau de instrução, órgão emissor do RG, religião) para os formulários. */
+export async function dominiosPessoais(db: Db, ator: Ator) {
+  exigir(ator.perfil, "cidadao:ler");
+  const r = await db.select().from(dominioPessoal).orderBy(dominioPessoal.tipo, dominioPessoal.nome);
+  const por = (t: string) => r.filter((x) => x.tipo === t).map((x) => ({ codigo: x.codigo, nome: x.nome }));
+  return { estadoCivil: por("ESTADO_CIVIL"), grauInstrucao: por("GRAU_INSTRUCAO"), orgaoEmissor: por("ORGAO_EMISSOR"), religiao: por("RELIGIAO") };
+}
+
+/**
+ * Atualiza documentos e dados sociais do paciente (RG, PIS, nascido vivo, estado civil, grau de instrução, religião, ocupação; SIGSS def_entidades_fisicas). Campo em branco limpa;
+ * os códigos de domínio precisam existir no catálogo quando ele está carregado; a data do RG não pode ser futura nem anterior ao nascimento. Fica na auditoria com o valor anterior.
+ */
+export async function atualizarDadosPessoais(db: Db, ator: Ator, id: string, entrada: z.input<typeof dadosPessoaisSchema>) {
+  exigir(ator.perfil, "cidadao:escrever");
+  z.uuid().parse(id);
+  const d = dadosPessoaisSchema.parse(entrada);
+  const hoje = new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10);
+  const doms = await dominiosPessoais(db, ator);
+  const conferir = (rot: string, lista: { codigo: string }[], v: string | undefined) => { if (v && lista.length && !lista.some((x) => x.codigo === v)) throw new Error(`${rot} não consta no catálogo`); };
+  conferir("Estado civil", doms.estadoCivil, d.estadoCivil); conferir("Grau de instrução", doms.grauInstrucao, d.grauInstrucao); conferir("Órgão emissor", doms.orgaoEmissor, d.rgOrgaoEmissor); conferir("Religião", doms.religiao, d.religiao);
+  if (d.rgEmissaoEm && d.rgEmissaoEm > hoje) throw new Error("Data de emissão do RG no futuro");
+  return db.transaction(async (tx) => {
+    const [antes] = await tx.select().from(cidadao).where(and(eq(cidadao.id, id), isNull(cidadao.excluidoEm)));
+    if (!antes) throw new Error("Paciente não encontrado");
+    if (d.rgEmissaoEm && d.rgEmissaoEm < antes.nascimento) throw new Error("Data de emissão do RG anterior ao nascimento");
+    const v = { rg: d.rg ?? null, rgOrgaoEmissor: d.rgOrgaoEmissor ?? null, rgUf: d.rgUf ?? null, rgEmissaoEm: d.rgEmissaoEm ?? null, pis: d.pis ?? null, dnv: d.dnv ?? null, estadoCivil: d.estadoCivil ?? null,
+      grauInstrucao: d.grauInstrucao ?? null, religiao: d.religiao ?? null, ocupacaoCbo: d.ocupacaoCbo ?? null };
+    const [depois] = await tx.update(cidadao).set({ ...v, atualizadoEm: new Date() }).where(eq(cidadao.id, id)).returning();
+    await tx.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "cidadao", entidadeId: id, acao: "ALTERACAO", antes: Object.fromEntries(Object.keys(v).map((k) => [k, (antes as Record<string, unknown>)[k]])), depois: v });
+    return depois;
+  });
 }

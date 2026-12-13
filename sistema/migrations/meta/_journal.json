@@ -666,6 +666,13 @@
       "when": 1797193280724,
       "tag": "0094_cidadao_bloqueio_alergias",
       "breakpoints": true
+    },
+    {
+      "idx": 95,
+      "version": "7",
+      "when": 1797193769145,
+      "tag": "0095_cidadao_dados_pessoais",
+      "breakpoints": true
     }
   ]
 }

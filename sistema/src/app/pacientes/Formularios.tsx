@@ -4,7 +4,7 @@ import { TIPOS_RECEITA } from "@/lib/domain/tipos-receita";
 import { TIPOS_BLOQUEIO } from "@/lib/domain/tipos-bloqueio";
 import { useActionState, useState } from "react";
 import { PERGUNTAS, REFEICOES, RESPOSTA, type Faixa } from "@/lib/integracoes/esus/consumo-alimentar";
-import { alergias, bloqueioCadastro, numeroProntuario, registrarConsumo, laudarApac, anexar, atender, atestar, planejar, problemar, riscoBucal, cadastrar, receitar, salvarContato, registrarEnf, medicar, planejarOdonto, marcarDente, triar, visitar, vacinar, registrarProcedimento, type Estado } from "./actions";
+import { alergias, bloqueioCadastro, dadosPessoais, foto, numeroProntuario, registrarConsumo, laudarApac, anexar, atender, atestar, planejar, problemar, riscoBucal, cadastrar, receitar, salvarContato, registrarEnf, medicar, planejarOdonto, marcarDente, triar, visitar, vacinar, registrarProcedimento, type Estado } from "./actions";
 
 const campo = "mt-1 w-full rounded-xl bg-black/[.06] px-4 py-3 text-[17px] text-ink outline-none";
 const rotulo = "block text-[14px] text-muted";
@@ -509,6 +509,47 @@ export function FormAlergias({ cidadaoId, medicamentos, alimentos, outros }: { c
       <label className={rotulo}>Alergia a alimentos<input name="alimentos" defaultValue={alimentos ?? ""} maxLength={300} className={campo} /></label>
       <label className={rotulo}>Outras alergias<input name="outros" defaultValue={outros ?? ""} maxLength={300} className={campo} /></label>
       <div className="sm:col-span-3 flex items-center gap-3"><button disabled={p} className={botao}>Salvar alergias</button><Msg e={e} /></div>
+    </form>
+  );
+}
+
+type Dom = { codigo: string; nome: string }[];
+export type DadosPessoais = { rg: string | null; rgOrgaoEmissor: string | null; rgUf: string | null; rgEmissaoEm: string | null; pis: string | null; dnv: string | null; estadoCivil: string | null; grauInstrucao: string | null; religiao: string | null; ocupacaoCbo: string | null };
+const Seletor = ({ nome, rot, lista, valor }: { nome: string; rot: string; lista: Dom; valor: string | null }) => lista.length
+  ? <label className={rotulo}>{rot}<select name={nome} defaultValue={valor ?? ""} className={campo}><option value="">Não informado</option>{lista.map((x) => <option key={x.codigo} value={x.codigo}>{x.nome}</option>)}</select></label>
+  : <label className={rotulo}>{rot}<input name={nome} defaultValue={valor ?? ""} maxLength={10} className={campo} /></label>;
+
+/** Documentos e dados sociais: RG (órgão, UF, emissão), PIS, nascido vivo, estado civil, grau de instrução, religião e ocupação (CBO). Campo em branco limpa. */
+export function FormDadosPessoais({ id, d, doms }: { id: string; d: DadosPessoais; doms: { estadoCivil: Dom; grauInstrucao: Dom; orgaoEmissor: Dom; religiao: Dom } }) {
+  const [e, acao, p] = useActionState<Estado, FormData>(dadosPessoais, {});
+  return (
+    <form action={acao} className="mt-3 grid gap-2 sm:grid-cols-4" aria-label="Documentos e dados sociais">
+      <input type="hidden" name="id" value={id} />
+      <label className={rotulo}>RG<input name="rg" maxLength={20} defaultValue={d.rg ?? ""} className={campo} /></label>
+      <Seletor nome="rgOrgaoEmissor" rot="Órgão emissor" lista={doms.orgaoEmissor} valor={d.rgOrgaoEmissor} />
+      <label className={rotulo}>UF do RG<input name="rgUf" maxLength={2} defaultValue={d.rgUf ?? ""} className={campo} /></label>
+      <label className={rotulo}>Emissão do RG<input name="rgEmissaoEm" type="date" defaultValue={d.rgEmissaoEm ?? ""} className={campo} /></label>
+      <label className={rotulo}>PIS/PASEP<input name="pis" inputMode="numeric" defaultValue={d.pis ?? ""} className={campo} /></label>
+      <label className={rotulo}>Nº da declaração de nascido vivo<input name="dnv" inputMode="numeric" defaultValue={d.dnv ?? ""} className={campo} /></label>
+      <Seletor nome="estadoCivil" rot="Estado civil" lista={doms.estadoCivil} valor={d.estadoCivil} />
+      <Seletor nome="grauInstrucao" rot="Grau de instrução" lista={doms.grauInstrucao} valor={d.grauInstrucao} />
+      <Seletor nome="religiao" rot="Religião" lista={doms.religiao} valor={d.religiao} />
+      <label className={rotulo}>Ocupação (CBO, 6 dígitos)<input name="ocupacaoCbo" inputMode="numeric" maxLength={6} defaultValue={d.ocupacaoCbo ?? ""} className={campo} /></label>
+      <div className="sm:col-span-4 flex items-center gap-3"><button disabled={p} className={botao}>Salvar documentos e dados sociais</button><Msg e={e} /></div>
+    </form>
+  );
+}
+
+/** Foto do cadastro (JPG ou PNG, até 2 MB). */
+export function FormFoto({ cidadaoId, tem }: { cidadaoId: string; tem: boolean }) {
+  const [e, acao, p] = useActionState<Estado, FormData>(foto, {});
+  return (
+    <form action={acao} className="mt-3 flex flex-wrap items-end gap-2" aria-label="Foto do cadastro">
+      <input type="hidden" name="cidadaoId" value={cidadaoId} />
+      <label className={rotulo}>Foto (JPG ou PNG, até 2 MB)<input type="file" name="arquivo" accept=".jpg,.jpeg,.png" className={campo} /></label>
+      <button name="acao" value="salvar" disabled={p} className={botao}>{tem ? "Trocar foto" : "Salvar foto"}</button>
+      {tem && <button name="acao" value="remover" disabled={p} className="rounded-full bg-black/[.06] px-5 py-2.5 text-[14px] disabled:opacity-60">Remover</button>}
+      <Msg e={e} />
     </form>
   );
 }

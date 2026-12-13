@@ -23,13 +23,13 @@ import { hoje as hojeBrasilia } from "@/server/estoque";
 import { consumoAlimentarDoCidadao } from "@/server/consumo-alimentar";
 import { FAIXAS, faixaPorIdade } from "@/lib/integracoes/esus/consumo-alimentar";
 import { laudosApacDoCidadao } from "@/server/laudo-apac";
-import { numerosDeProntuario } from "@/server/cidadao";
+import { dominiosPessoais, numerosDeProntuario } from "@/server/cidadao";
 import { catalogosVacina } from "@/server/vacinacao";
 import { CRITERIOS_BUCAL, riscosBucaisDoCidadao } from "@/server/risco-bucal";
 import { atestadosDoCidadao, ROTULO_ATESTADO } from "@/server/atestado";
 import { imc, triagensDoCidadao } from "@/server/triagem";
 import { anexosDoCidadao } from "@/server/anexo";
-import { FormAlergias, FormBloqueioCadastro, FormProntuario, FormConsumoAlimentar, FormLaudoApac, FormPlanoCuidados, FormRiscoBucal, FormProblema, FormAtestado, FormAnexo, FormAtendimento, FormContato, FormDente, FormMedicacao, FormPlanoOdonto, FormProcedimento, FormReceita, FormRegistroEnfermagem, FormTriagem, FormVisita, FormVacina } from "../Formularios";
+import { FormDadosPessoais, FormFoto, FormAlergias, FormBloqueioCadastro, FormProntuario, FormConsumoAlimentar, FormLaudoApac, FormPlanoCuidados, FormRiscoBucal, FormProblema, FormAtestado, FormAnexo, FormAtendimento, FormContato, FormDente, FormMedicacao, FormPlanoOdonto, FormProcedimento, FormReceita, FormRegistroEnfermagem, FormTriagem, FormVisita, FormVacina } from "../Formularios";
 
 export default async function Paciente({ params }: { params: Promise<{ id: string }> }) {
   const s = await exigirSessao();
@@ -64,6 +64,7 @@ export default async function Paciente({ params }: { params: Promise<{ id: strin
   const atend = pode(s.perfil, "prontuario:ler") ? await historico(db, comoAtor(s), id) : null;
   const protocolos = pode(s.perfil, "prontuario:escrever") ? (await protocolosDeRisco(db, comoAtor(s))).map((x) => ({ codigo: x.codigo, nome: x.nome, cores: { EMERGENCIA: x.vermelho, MUITO_URGENTE: x.laranja, URGENTE: x.amarelo, POUCO_URGENTE: x.verde, NORMAL: x.azul } })) : [];
   const numerosProntuario = await numerosDeProntuario(db, comoAtor(s), p.id);
+  const doms = pode(s.perfil, "cidadao:escrever") ? await dominiosPessoais(db, comoAtor(s)) : null;
   const catalogosVac = pode(s.perfil, "vacina:registrar") ? await catalogosVacina(db, comoAtor(s), hojeBrasilia()) : null;
   const etnias = pode(s.perfil, "cidadao:escrever") ? await db.select({ codigo: etnia.codigo, nome: etnia.nome }).from(etnia).orderBy(etnia.nome) : []; // catálogo (405) para quem edita o cadastro
   const avisos = p.ativo && pode(s.perfil, "prontuario:ler") ? await avisosDoPaciente(db, comoAtor(s), id) : [];
@@ -85,6 +86,12 @@ export default async function Paciente({ params }: { params: Promise<{ id: strin
           {familiaP && <div className="sm:col-span-2"><dt className="text-muted">Família{familiaP.f.numero ? ` (prontuário ${familiaP.f.numero})` : ""}</dt><dd>{familiaP.membros.map((m) => m.id === p.id ? <b key={m.id}>{m.nome}</b> : <a key={m.id} href={`/pacientes/${m.id}`} className="text-accent">{m.nome}</a>).flatMap((x, i) => (i ? [", ", x] : [x]))}</dd></div>}
           <div><dt className="text-muted">Endereço</dt><dd>{[p.logradouro && `${p.logradouro}${p.numero ? `, ${p.numero}` : ""}`, p.complemento, p.bairro, p.cep].filter(Boolean).join(" · ") || "—"}</dd></div>
         </dl>
+        {p.fotoCaminho && (
+          // foto de rota autenticada: next/image não otimiza
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={`/pacientes/foto/${p.id}`} alt={`Foto de ${p.nome}`} className="mt-3 h-28 w-28 rounded-xl object-cover" />)}
+        {pode(s.perfil, "cidadao:escrever") && <FormFoto cidadaoId={p.id} tem={!!p.fotoCaminho} />}
+        {doms && <FormDadosPessoais id={p.id} doms={doms} d={{ rg: p.rg, rgOrgaoEmissor: p.rgOrgaoEmissor, rgUf: p.rgUf, rgEmissaoEm: p.rgEmissaoEm, pis: p.pis, dnv: p.dnv, estadoCivil: p.estadoCivil, grauInstrucao: p.grauInstrucao, religiao: p.religiao, ocupacaoCbo: p.ocupacaoCbo }} />}
         {pode(s.perfil, "cidadao:escrever") && <FormBloqueioCadastro cidadaoId={p.id} tipoAtual={p.bloqueioTipo} obsAtual={p.bloqueioObs} />}
         {pode(s.perfil, "prontuario:escrever") && <FormAlergias cidadaoId={p.id} medicamentos={p.alergiaMedicamentos} alimentos={p.alergiaAlimentos} outros={p.alergiaOutros} />}
         {pode(s.perfil, "cidadao:escrever") && <FormProntuario cidadaoId={p.id} atual={numerosProntuario.find((n) => n.estabelecimentoId === s.estabelecimentoId)?.numero ?? null} />}

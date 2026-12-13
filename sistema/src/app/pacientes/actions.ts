@@ -4,7 +4,8 @@ import { redirect } from "next/navigation";
 import { db } from "@/db/client";
 import { comoAtor, exigirSessao } from "@/server/auth";
 import { anexarArquivo } from "@/server/anexo";
-import { atualizarContato, bloquearCidadao, criarCidadao, definirNumeroProntuario, excluirCidadao, liberarCidadao, registrarAlergias } from "@/server/cidadao";
+import { definirFoto, removerFoto } from "@/server/foto";
+import { atualizarContato, atualizarDadosPessoais, bloquearCidadao, criarCidadao, definirNumeroProntuario, excluirCidadao, liberarCidadao, registrarAlergias } from "@/server/cidadao";
 import { registrarVacina } from "@/server/vacinacao";
 
 export interface Estado { erro?: string; ok?: string }
@@ -303,5 +304,25 @@ export async function alergias(_: Estado, fd: FormData): Promise<Estado> {
     await registrarAlergias(db, comoAtor(s), id, { medicamentos: String(fd.get("medicamentos") ?? ""), alimentos: String(fd.get("alimentos") ?? ""), outros: String(fd.get("outros") ?? "") });
     revalidatePath(`/pacientes/${id}`);
     return { ok: "Alergias registradas." };
+  } catch (e) { return { erro: mensagem(e) }; }
+}
+
+export async function dadosPessoais(_: Estado, fd: FormData): Promise<Estado> {
+  const s = await exigirSessao();
+  const id = String(fd.get("id"));
+  try { await atualizarDadosPessoais(db, comoAtor(s), id, Object.fromEntries(fd) as never); revalidatePath(`/pacientes/${id}`); return { ok: "Dados salvos." }; }
+  catch (e) { return { erro: mensagem(e) }; }
+}
+
+export async function foto(_: Estado, fd: FormData): Promise<Estado> {
+  const s = await exigirSessao();
+  const id = String(fd.get("cidadaoId"));
+  try {
+    if (fd.get("acao") === "remover") { await removerFoto(db, comoAtor(s), id); revalidatePath(`/pacientes/${id}`); return { ok: "Foto removida." }; }
+    const f = fd.get("arquivo");
+    if (!(f instanceof File) || f.size === 0) throw new Error("Escolha uma foto");
+    await definirFoto(db, comoAtor(s), id, { nome: f.name, bytes: new Uint8Array(await f.arrayBuffer()) });
+    revalidatePath(`/pacientes/${id}`);
+    return { ok: "Foto salva." };
   } catch (e) { return { erro: mensagem(e) }; }
 }

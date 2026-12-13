@@ -18,6 +18,27 @@ export const notificacaoSchema = z.object({
 }).refine((d) => d.dataSintomas <= (d.dataNotificacao ?? hoje()), { message: "Data dos sintomas posterior à notificação" })
   .refine((d) => (d.dataNotificacao ?? hoje()) <= hoje(), { message: "Data da notificação no futuro" });
 
+export const investigacaoSchema = z.object({
+  dataInvestigacao: data,
+  resultado: z.preprocess((v) => (typeof v === "string" && v.trim() === "" ? undefined : v), z.string().trim().max(1000, "Resultado: até 1.000 caracteres").optional()),
+});
+
+/** Registra (ou corrige) a investigação do caso: data (entre o início dos sintomas e hoje) e resultado. Auditada. */
+export async function registrarInvestigacao(db: Db, ator: Ator, id: string, entrada: z.input<typeof investigacaoSchema>) {
+  exigir(ator.perfil, "vigilancia:notificar");
+  z.uuid().parse(id);
+  const d = investigacaoSchema.parse(entrada);
+  if (d.dataInvestigacao > hoje()) throw new Error("Data da investigação no futuro");
+  return db.transaction(async (tx) => {
+    const [a] = await tx.select().from(notificacao).where(and(eq(notificacao.id, id), eq(notificacao.estabelecimentoId, ator.estabelecimentoId), isNull(notificacao.excluidoEm)));
+    if (!a) throw new Error("Notificação não encontrada");
+    if (d.dataInvestigacao < a.dataSintomas) throw new Error("A investigação não pode ser anterior ao início dos sintomas");
+    const [u] = await tx.update(notificacao).set({ investigado: true, dataInvestigacao: d.dataInvestigacao, resultadoInvestigacao: d.resultado ?? null, atualizadoEm: new Date() }).where(eq(notificacao.id, id)).returning();
+    await tx.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "notificacao", entidadeId: id, acao: "ALTERACAO", antes: { investigado: a.investigado, dataInvestigacao: a.dataInvestigacao }, depois: { investigado: true, dataInvestigacao: d.dataInvestigacao } });
+    return u;
+  });
+}
+
 export const CLASSIFICACOES = ["SUSPEITO", "CONFIRMADO", "DESCARTADO"] as const;
 
 export async function notificar(db: Db, ator: Ator, entrada: z.input<typeof notificacaoSchema>) {

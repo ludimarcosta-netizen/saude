@@ -498,6 +498,13 @@
       "when": 1797131470302,
       "tag": "0070_vigilancia_sanitaria",
       "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "7",
+      "when": 1797131962653,
+      "tag": "0071_notificacao_investigacao",
+      "breakpoints": true
     }
   ]
 }

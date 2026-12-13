@@ -49,4 +49,20 @@ describe("vigilância: notificação de agravos (PostgreSQL real)", () => {
     await expect(m.v.notificar(m.db, { ...ator, perfil: "FARMACEUTICO" }, { cidadaoId: pac, cid10: "B05", prazo: "IMEDIATA", dataSintomas: hoje })).rejects.toThrow(/Acesso negado/);
     await expect(m.v.listarNotificacoes(m.db, { ...ator, perfil: "RECEPCAO" })).rejects.toThrow(/Acesso negado/);
   });
+  it("investigação do caso: data entre os sintomas e hoje, resultado opcional, correção auditada, só com permissão", async () => {
+    const sc = await import("@/db/schema");
+    const n = await m.v.notificar(m.db, ator, { cidadaoId: pac, cid10: "A91", prazo: "IMEDIATA", dataSintomas: hoje });
+    await expect(m.v.registrarInvestigacao(m.db, ator, n.id, { dataInvestigacao: "2999-01-01" })).rejects.toThrow(/futuro/);
+    await expect(m.v.registrarInvestigacao(m.db, ator, n.id, { dataInvestigacao: "2000-01-01" })).rejects.toThrow(/anterior ao início dos sintomas/);
+    await expect(m.v.registrarInvestigacao(m.db, ator, n.id, { dataInvestigacao: "x" })).rejects.toThrow();
+    await expect(m.v.registrarInvestigacao(m.db, ator, n.id, { dataInvestigacao: hoje, resultado: "x".repeat(1001) })).rejects.toThrow(/1\.000/);
+    await expect(m.v.registrarInvestigacao(m.db, { ...ator, perfil: "RECEPCAO" }, n.id, { dataInvestigacao: hoje })).rejects.toThrow(/negado/);
+    await expect(m.v.registrarInvestigacao(m.db, ator, "a6a6a6a6-a6a6-4a6a-8a6a-a6a6a6a6a6a6", { dataInvestigacao: hoje })).rejects.toThrow(/não encontrada/);
+    const r = await m.v.registrarInvestigacao(m.db, ator, n.id, { dataInvestigacao: hoje, resultado: "  caso compatível com dengue  " });
+    expect(r).toMatchObject({ investigado: true, dataInvestigacao: hoje, resultadoInvestigacao: "caso compatível com dengue" });
+    const r2 = await m.v.registrarInvestigacao(m.db, ator, n.id, { dataInvestigacao: hoje, resultado: "" });
+    expect(r2.resultadoInvestigacao).toBeNull();
+    const [lido] = await m.db.select().from(sc.notificacao).where(eq(sc.notificacao.id, n.id));
+    expect(lido.investigado).toBe(true);
+  });
 });

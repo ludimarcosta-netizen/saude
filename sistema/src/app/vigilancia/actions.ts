@@ -3,7 +3,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/db/client";
 import { comoAtor, exigirSessao } from "@/server/auth";
 import { buscarCidadaos } from "@/server/cidadao";
-import { CLASSIFICACOES, classificar, notificar } from "@/server/vigilancia";
+import { CLASSIFICACOES, classificar, notificar, registrarInvestigacao } from "@/server/vigilancia";
 import type { Estado } from "../pacientes/actions";
 
 function msg(e: unknown): string {
@@ -30,5 +30,13 @@ export async function classificarAgravo(_: Estado, fd: FormData): Promise<Estado
     await classificar(db, comoAtor(s), txt(fd, "id"), c as (typeof CLASSIFICACOES)[number]);
     revalidatePath("/vigilancia");
     return { ok: "Classificação registrada." };
+  } catch (e) { return { erro: msg(e) }; }
+}
+export async function investigarAgravo(_: Estado, fd: FormData): Promise<Estado> {
+  const s = await exigirSessao();
+  try {
+    await registrarInvestigacao(db, comoAtor(s), txt(fd, "id"), { dataInvestigacao: txt(fd, "dataInvestigacao"), resultado: txt(fd, "resultado") });
+    revalidatePath("/vigilancia");
+    return { ok: "Investigação registrada." };
   } catch (e) { return { erro: msg(e) }; }
 }

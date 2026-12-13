@@ -3,7 +3,8 @@ import { db } from "@/db/client";
 import { comoAtor, exigirSessao } from "@/server/auth";
 import { exigir, pode } from "@/server/rbac";
 import { hoje as hojeBr, listarNotificacoes } from "@/server/vigilancia";
-import { FormClassificar, FormNotificacao } from "./Formularios";
+import { rotuloSE } from "@/lib/domain/semana-epi";
+import { FormClassificar, FormInvestigacao, FormNotificacao } from "./Formularios";
 
 const br = (d: string) => d.split("-").reverse().join("/");
 
@@ -23,10 +24,12 @@ export default async function Vigilancia() {
         <ul className="divide-y divide-hairline text-[14px]">
           {itens.map(({ n, paciente }) => (
             <li key={n.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
-              <span><span className="font-medium">{n.cid10}</span> · {paciente} · <span className="text-muted">{br(n.dataNotificacao)}</span>
+              <span><span className="font-medium">{n.cid10}</span> · {paciente} · <span className="text-muted">{br(n.dataNotificacao)} · {rotuloSE(n.dataSintomas)}</span>
                 {n.prazo === "IMEDIATA" && <span className="ml-2 rounded-full bg-bad/10 px-2 py-0.5 text-[12px] text-bad">Imediata</span>} <a className="ml-2 text-[12px] text-accent" target="_blank" href={`/imprimir/notificacao/${n.id}`}>Ficha</a></span>
               {n.encerradaEm ? <span className="text-muted">{n.classificacao === "CONFIRMADO" ? "Confirmado" : "Descartado"}</span>
                 : pode(s.perfil, "vigilancia:notificar") ? <FormClassificar id={n.id} /> : <span className="text-muted">Suspeito</span>}
+              {n.investigado && <span className="w-full text-[12px] text-muted">Investigado em {n.dataInvestigacao ? br(n.dataInvestigacao) : "—"}{n.resultadoInvestigacao ? `: ${n.resultadoInvestigacao}` : ""}</span>}
+              {pode(s.perfil, "vigilancia:notificar") && <FormInvestigacao id={n.id} hoje={hoje} atual={n.investigado ? { data: n.dataInvestigacao, resultado: n.resultadoInvestigacao } : undefined} />}
             </li>))}
         </ul>
       </Card>

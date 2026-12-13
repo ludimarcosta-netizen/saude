@@ -421,6 +421,10 @@ export const notificacao = pgTable(
     dataNotificacao: date("data_notificacao").notNull(),
     observacao: text("observacao").notNull().default(""),
     encerradaEm: timestamp("encerrada_em", { withTimezone: true }),
+    // investigação do caso (SIGSS tb_sinan: sina_caso_investigado, sina_dt_investigacao, sina_result_investigacao)
+    investigado: boolean("investigado").notNull().default(false),
+    dataInvestigacao: date("data_investigacao"),
+    resultadoInvestigacao: text("resultado_investigacao"),
     ...auditoria,
   },
   (t) => [

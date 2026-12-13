@@ -1,7 +1,7 @@
 "use client";
 import { useActionState } from "react";
 import type { Estado } from "../pacientes/actions";
-import { classificarAgravo, notificarAgravo } from "./actions";
+import { classificarAgravo, notificarAgravo, investigarAgravo } from "./actions";
 
 const campo = "mt-1 w-full rounded-xl bg-black/[.06] px-3 py-2 text-[15px] text-ink outline-none";
 const rot = "block text-[13px] text-muted";
@@ -21,6 +21,19 @@ export function FormNotificacao({ hoje }: { hoje: string }) {
       <label className={`${rot} sm:col-span-3`}>Observação<input name="observacao" maxLength={2000} className={campo} /></label>
       <div className="sm:col-span-4 space-y-2"><Msg e={e} /><button disabled={p} className={btn}>Notificar</button></div>
     </form>
+  );
+}
+export function FormInvestigacao({ id, hoje, atual }: { id: string; hoje: string; atual?: { data: string | null; resultado: string | null } }) {
+  const [e, a, p] = useActionState<Estado, FormData>(investigarAgravo, {});
+  return (
+    <details className="w-full"><summary className="cursor-pointer text-[12px] text-accent">{atual?.data ? "Corrigir investigação" : "Registrar investigação"}</summary>
+      <form action={a} className="mt-2 flex flex-wrap items-end gap-2" aria-label="Investigação do caso">
+        <input type="hidden" name="id" value={id} />
+        <label className="text-[12px] text-muted">Data<input name="dataInvestigacao" type="date" required max={hoje} defaultValue={atual?.data ?? hoje} className="mt-0.5 block rounded-xl bg-black/[.06] px-2 py-1 text-[13px] text-ink" /></label>
+        <label className="min-w-48 flex-1 text-[12px] text-muted">Resultado<input name="resultado" maxLength={1000} defaultValue={atual?.resultado ?? ""} className="mt-0.5 block w-full rounded-xl bg-black/[.06] px-2 py-1 text-[13px] text-ink" /></label>
+        <button disabled={p} className="rounded-full bg-black/[.06] px-3 py-1 text-[13px]">Salvar</button>
+        {e.erro && <span role="alert" className="text-[12px] text-bad">{e.erro}</span>}{e.ok && <span role="status" className="text-[12px] text-ok">{e.ok}</span>}
+      </form></details>
   );
 }
 export function FormClassificar({ id }: { id: string }) {

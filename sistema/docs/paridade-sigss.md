@@ -955,3 +955,10 @@ Das 413 telas ativas do menu antigo, 326 não têm o nome da tela no código nov
 ### Agenda: bloqueio de horários com motivo (migration 0090)
 - **Lacuna achada em `tb_config_agenda_profi` (67.522 horários de nov/2026):** 13% têm as vagas zeradas com **motivo de bloqueio** (feriado 1.232, férias 846+582, recesso 711, "não atender neste dia" 720, reunião de equipe 277, confraternização 304...). O sistema novo não tinha como tirar horários de atendimento. **Feito:** `agenda_horario.bloqueado` e `motivoBloqueio`; **Bloquear horários** (de um profissional ou de toda a unidade, no dia inteiro ou numa faixa, motivo obrigatório; horário com paciente marcado **não** é bloqueado e é contado para o atendente remarcar) e **Liberar bloqueados**, na agenda do dia; horário bloqueado não aceita agendamento nem transferência (a mensagem traz o motivo) e não entra na conta de vagas da Agenda Integrada; auditado.
 - **Não coberto:** mais de uma vaga por horário (2% dos horários, 1.390: 3, 4, 10, 99 vagas); o sistema novo tem um agendamento regular por horário e o **encaixe** cobre a sobra. Bloqueio parcial de vagas (`capr_vagas_bloqueio` em horário com várias vagas) também não existe por isso. Cadastro de feriados (`tb_feriados`) tem 0 linhas: o motivo "feriado" vem digitado no bloqueio.
+
+### Itens antes listados como "não portados": medição de uso (13/12/2026)
+- **Cálculo automático de risco por medidas** (`tb_fluxo_classifica_risco`, 2.064 linhas): **nenhuma** linha tem cálculo ligado (`flcr_is_calculo`) nem valores mínimo e máximo; a tabela só liga queixa (54) e perguntas ao risco, que é o protocolo de classificação já portado (`protocolo_risco`). Não há cálculo a preservar.
+- **Reenvio de mensagem (SMS):** `tb_sms_mensagem` tem **0** linhas.
+- **QUALICIS:** `tb_tipo_comsus` 6 tipos, subtipos **0** e **0** agendamentos com o tipo preenchido.
+- **Cadastro separado de microáreas:** `tb_micro_area_psf` 28 linhas (9 no último ano); a microárea já é guardada no domicílio e no membro da equipe.
+- **Interação do usuário:** `tb_interacao_usuario` 4 linhas, nenhuma no último ano.

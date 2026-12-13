@@ -175,7 +175,7 @@ export async function planejarOdonto(_: Estado, fd: FormData): Promise<Estado> {
   const { criarPlanoOdonto } = await import("@/server/odonto");
   try {
     const col = (n: string) => fd.getAll(n).map(String);
-    const itens = col("procedimento").map((procedimento, i) => ({ procedimento: procedimento.trim(), dente: col("dente")[i], face: col("face")[i], dataPrevista: col("dataPrevista")[i] })).filter((i) => i.procedimento);
+    const itens = col("procedimento").map((procedimento, i) => ({ procedimento: procedimento.trim(), dente: col("dente")[i], face: col("face")[i], sextante: col("sextante")[i], dataPrevista: col("dataPrevista")[i] })).filter((i) => i.procedimento);
     await criarPlanoOdonto(db, comoAtor(s), { cidadaoId: String(fd.get("cidadaoId")), itens } as never);
     revalidatePath(`/pacientes/${String(fd.get("cidadaoId"))}`);
     return { ok: "Plano de tratamento criado." };

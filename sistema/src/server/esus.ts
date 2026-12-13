@@ -87,7 +87,7 @@ export async function gerarLoteAtendimentoIndividual(db: Db, ator: Ator, p: { de
     const vigil = a.vigilanciaBucal?.length ? a.vigilanciaBucal : VIGILANCIA_BUCAL ? [VIGILANCIA_BUCAL] : [];
     if (odonto && !(encam.length && vigil.length)) { pendencias.push(`${rot}: atendimento odontológico sem encaminhamento e vigilância em saúde bucal registrados (preencha no atendimento; ESUS_ENCAM_ODONTO e ESUS_VIGILANCIA_BUCAL só para teste)`); continue; }
     if (!odonto && !a.condutaEsus) { pendencias.push(`${rot}: conduta não registrada no atendimento`); continue; }
-    if (!a.cid10) { pendencias.push(`${rot}: sem CID-10 (o PEC exige ao menos um problema/condição)`); continue; }
+    if (!a.cid10 && !a.ciaps?.length) { pendencias.push(`${rot}: sem CID-10 nem CIAP-2 (o PEC exige ao menos um problema/condição)`); continue; }
     // Regra do PEC: com CPF válido identifica-se pelo CPF; o CNS só vale para quem não tem CPF.
     const usaCpf = !!c.cpf && cpfValido(c.cpf);
     if (!usaCpf && !(c.cns && cnsValido(c.cns))) { pendencias.push(`${rot}: paciente sem CNS/CPF válido`); continue; }
@@ -95,8 +95,9 @@ export async function gerarLoteAtendimentoIndividual(db: Db, ator: Ator, p: { de
     const ini = a.criadoEm.getTime(), fim = Math.max(a.finalizadoEm?.getTime() ?? ini, ini);
     const dia = new Date(ini - 3 * 3600000).toISOString().slice(0, 10);
     const identificacao = usaCpf ? { cpfCidadao: c.cpf!, stCidadaoNaoPossuiCpf: false } : { stCidadaoNaoPossuiCpf: true, justificativaCidadaoNaoPossuiCpf: JUSTIFICATIVA_SEM_CPF };
-    const cidsDoAtendimento = [...new Set([a.cid10.replace(".", "").toUpperCase(), ...(cidsExtras.get(a.id) ?? [])])].slice(0, 20);
-    const problemas = cidsDoAtendimento.map((cid10) => ({ uuidProblema: randomUUID(), uuidEvolucaoProblema: randomUUID(), coSequencialEvolucao: 1, situacao: 0, cid10, isAvaliado: true }));
+    const cidsDoAtendimento = [...new Set([...(a.cid10 ? [a.cid10.replace(".", "").toUpperCase()] : []), ...(cidsExtras.get(a.id) ?? [])])].slice(0, 20);
+    const problemas = [...cidsDoAtendimento.map((cid10) => ({ uuidProblema: randomUUID(), uuidEvolucaoProblema: randomUUID(), coSequencialEvolucao: 1, situacao: 0, cid10, isAvaliado: true })),
+      ...(a.ciaps ?? []).map((ciap) => ({ uuidProblema: randomUUID(), uuidEvolucaoProblema: randomUUID(), coSequencialEvolucao: 1, situacao: 0, ciap, isAvaliado: true }))];
     if (odonto) {
       const go = gruposOdonto.get(`${u.id}|${dia}`) ?? { u, itens: [] };
       go.itens.push({

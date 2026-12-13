@@ -1,0 +1,1 @@
+ALTER TABLE "plano_odonto_procedimento" ADD COLUMN "sextante" text;

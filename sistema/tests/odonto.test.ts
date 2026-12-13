@@ -67,4 +67,11 @@ describe("plano de tratamento odontológico (PostgreSQL real)", () => {
     await expect(m.o.registrarDenteOdonto(m.db, ator, { planoId: p.id, dente: 19, ausente: true } as never)).rejects.toThrow();
     await expect(m.o.registrarDenteOdonto(m.db, { ...ator, estabelecimentoId: crypto.randomUUID() }, { planoId: p.id, dente: 16, ausente: true } as never)).rejects.toThrow(/outro estabelecimento/);
   });
+  it("sextante (S1 a S6) é alternativa ao dente: grava em maiúsculas, recusa S7 e dente junto", async () => {
+    await expect(m.o.criarPlanoOdonto(m.db, ator, { cidadaoId: pac, itens: [{ procedimento: m.proc, sextante: "S7" }] } as never)).rejects.toThrow(/Sextante deve ser S1 a S6/);
+    await expect(m.o.criarPlanoOdonto(m.db, ator, { cidadaoId: pac, itens: [{ procedimento: m.proc, dente: 16, sextante: "S2" }] } as never)).rejects.toThrow(/dente ou o sextante/);
+    await m.o.criarPlanoOdonto(m.db, ator, { cidadaoId: pac, itens: [{ procedimento: m.proc, sextante: " s3 " }, { procedimento: m.proc, sextante: "" }] } as never);
+    const novo = (await m.o.planosOdontoDoCidadao(m.db, ator, pac)).flatMap((x) => x.itens).filter((x) => x.sextante);
+    expect(novo.map((x) => x.sextante)).toEqual(["S3"]);
+  });
 });

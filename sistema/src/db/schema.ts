@@ -177,6 +177,7 @@ export const atendimento = pgTable(
     avaliacao: text("avaliacao").notNull().default(""),
     plano: text("plano").notNull().default(""),
     cid10: text("cid10"),
+    ciaps: text("ciaps").array(), // CIAP-2 avaliados no atendimento (SIGSS hpdn_ciap: 30% das hipóteses); no e-SUS vão como problema/condição
     procedimento: text("procedimento"), // código SIGTAP (10 dígitos) para faturamento
     condutaEsus: integer("conduta_esus"), // conduta do atendimento individual no e-SUS (1 a 5); sem ela o atendimento não entra no lote
     procedimentosAdicionais: text("procedimentos_adicionais").array(), // outros procedimentos SIGTAP do mesmo atendimento (cada um vira produção)
@@ -904,6 +905,7 @@ export const planoOdontoProcedimento = pgTable(
     procedimento: text("procedimento").notNull(), // SIGTAP (10 dígitos)
     dente: integer("dente"), // FDI; nulo = procedimento geral (ex.: profilaxia)
     face: text("face"), // M, D, V, L, P, O, I
+    sextante: text("sextante"), // S1 a S6 (SIGSS podo_sextante: procedimentos periodontais por sextante; nunca junto com dente)
     dataPrevista: date("data_prevista"),
     situacao: text("situacao").notNull().default("PREVISTO"), // PREVISTO, EM_ANDAMENTO, FINALIZADO, CANCELADO
     observacao: text("observacao"),

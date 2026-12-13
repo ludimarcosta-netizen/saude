@@ -107,6 +107,7 @@ export function FormAtendimento({ cidadaoId }: { cidadaoId: string }) {
       <div className="flex flex-wrap gap-3">
         <label className={rotulo}>CID-10 (opcional)<input name="cid10" className={`${campo} sm:w-40`} placeholder="Ex.: R51" /></label>
         <label className={rotulo}>Outros CIDs (opcional)<input name="cidsAdicionais" className={`${campo} sm:w-56`} placeholder="Ex.: I10, E11" /></label>
+        <label className={rotulo}>CIAP-2 (opcional)<input name="ciaps" className={`${campo} sm:w-48`} placeholder="Ex.: A04, K86" /></label>
         <label className={rotulo}>Procedimento SIGTAP (faturamento)<input name="procedimento" inputMode="numeric" className={`${campo} sm:w-56`} placeholder="Em branco: o sistema usa o padrão da unidade" /></label>
         <label className={rotulo}>Conduta (e-SUS)<select name="condutaEsus" defaultValue="" className={`${campo} sm:w-64`}><option value="">Selecione…</option><option value="5">Alta do episódio</option><option value="1">Retorno para consulta agendada</option><option value="2">Retorno para cuidado continuado</option><option value="3">Agendamento para grupos</option><option value="4">Agendamento para NASF</option></select></label>
         <label className={rotulo}>Outros procedimentos (opcional)<input name="procedimentosAdicionais" className={`${campo} sm:w-64`} placeholder="Ex.: 0214010015, 0301100039" /></label>
@@ -206,10 +207,11 @@ export function FormPlanoOdonto({ cidadaoId }: { cidadaoId: string }) {
     <form action={acao} className="grid gap-3" aria-label="Plano de tratamento odontológico">
       <input type="hidden" name="cidadaoId" value={cidadaoId} />
       {[0, 1, 2, 3].map((i) => (
-        <div key={i} className="grid gap-2 rounded-2xl bg-black/[.03] p-3 sm:grid-cols-[2fr_1fr_1fr_2fr]">
+        <div key={i} className="grid gap-2 rounded-2xl bg-black/[.03] p-3 sm:grid-cols-[2fr_1fr_1fr_1fr_2fr]">
           <label className={rotulo}>Procedimento SIGTAP{i === 0 ? " *" : ""}<input name="procedimento" inputMode="numeric" className={campo} placeholder="0307010023" /></label>
           <label className={rotulo}>Dente (FDI)<input name="dente" inputMode="numeric" className={campo} placeholder="16" /></label>
           <label className={rotulo}>Face<input name="face" maxLength={1} className={campo} placeholder="O" /></label>
+          <label className={rotulo}>Sextante<select name="sextante" defaultValue="" className={campo}><option value="">—</option>{["S1", "S2", "S3", "S4", "S5", "S6"].map((x) => <option key={x} value={x}>{x}</option>)}</select></label>
           <label className={rotulo}>Data prevista<input name="dataPrevista" type="date" className={campo} /></label>
         </div>))}
       <Msg e={e} />

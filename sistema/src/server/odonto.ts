@@ -16,9 +16,11 @@ const itemSchema = z.object({
   procedimento: z.string().trim().regex(/^\d{10}$/, "Procedimento SIGTAP deve ter 10 dígitos"),
   dente: z.preprocess(vazio, z.coerce.number().int().refine(denteValido, "Dente inválido (numeração FDI, ex.: 16, 46, 55)").optional()),
   face: z.preprocess(vazio, z.string().trim().toUpperCase().regex(/^[MDVLPOI]$/, "Face deve ser M, D, V, L, P, O ou I").optional()),
+  sextante: z.preprocess((v) => (typeof v === "string" && v.trim() === "" ? undefined : v), z.string().trim().toUpperCase().regex(/^S[1-6]$/, "Sextante deve ser S1 a S6").optional()),
   dataPrevista: z.preprocess(vazio, z.iso.date().optional()),
   observacao: z.string().trim().max(500).optional(),
-}).refine((i) => !i.face || i.dente !== undefined, { message: "Informe o dente quando houver face" });
+}).refine((i) => !i.face || i.dente !== undefined, { message: "Informe o dente quando houver face" })
+  .refine((i) => !i.sextante || i.dente === undefined, { message: "Informe o dente ou o sextante, não os dois" });
 export const planoSchema = z.object({ cidadaoId: z.uuid(), itens: z.array(itemSchema).min(1, "Inclua ao menos um procedimento").max(40) });
 
 export async function criarPlanoOdonto(db: Db, ator: Ator, entrada: z.input<typeof planoSchema>) {

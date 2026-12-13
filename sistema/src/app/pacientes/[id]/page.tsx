@@ -159,7 +159,7 @@ export default async function Paciente({ params }: { params: Promise<{ id: strin
                   </div>)}
                 {itens.map((i) => (
                   <div key={i.id} className="flex items-center justify-between gap-3">
-                    <span>{i.procedimento}{i.dente ? ` · dente ${i.dente}` : ""}{i.face ? ` ${i.face}` : ""}{i.dataPrevista ? ` · previsto ${i.dataPrevista}` : ""} <span className="text-muted">({i.situacao.replace("_", " ").toLowerCase()})</span></span>
+                    <span>{i.procedimento}{i.dente ? ` · dente ${i.dente}` : ""}{i.face ? ` ${i.face}` : ""}{i.sextante ? ` · sextante ${i.sextante}` : ""}{i.dataPrevista ? ` · previsto ${i.dataPrevista}` : ""} <span className="text-muted">({i.situacao.replace("_", " ").toLowerCase()})</span></span>
                     {(i.situacao === "PREVISTO" || i.situacao === "EM_ANDAMENTO") && pode(s.perfil, "prontuario:escrever") && (
                       <form action={concluirProcedimentoOdonto}><input type="hidden" name="id" value={i.id} /><input type="hidden" name="cidadaoId" value={p.id} /><button className="rounded-full bg-black/[.06] px-3 py-1 text-[13px]">Concluir</button></form>)}
                   </div>))}

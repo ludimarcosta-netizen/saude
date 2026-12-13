@@ -1,7 +1,7 @@
-import { and, inArray, desc, eq, isNull } from "drizzle-orm";
+import { and, inArray, desc, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
-import { agendaHorario, agendamento, atendimento, atendimentoDiagnostico, auditLog, cidadao, estabelecimento, usuario } from "@/db/schema";
+import { agendaHorario, agendamento, atendimento, atendimentoDiagnostico, auditLog, cidadao, ciap2, estabelecimento, usuario } from "@/db/schema";
 import type { Ator } from "./cidadao";
 import { competenciaDe, dataBrasilia, registrarProducao } from "./producao";
 import { exigir } from "./rbac";
@@ -14,6 +14,8 @@ export const soapSchema = z.object({
   subjetivo: texto, objetivo: texto, avaliacao: texto, plano: texto,
   // CIDs adicionais separados por vírgula/espaço; viram diagnósticos do atendimento (além do principal).
   cidsAdicionais: z.preprocess((v) => (typeof v === "string" ? v.split(/[\s,;]+/).filter(Boolean) : v), z.array(z.string().trim().toUpperCase().regex(/^[A-Z]\d{2}(\.?\d{1,2})?$/, "CID-10 adicional inválido")).max(10).optional()),
+  // CIAP-2 (letra e 2 dígitos, ex.: A04), separados por vírgula/espaço; conferidos no catálogo quando ele está carregado
+  ciaps: z.preprocess((v) => (typeof v === "string" ? v.split(/[\s,;]+/).filter(Boolean) : v), z.array(z.string().trim().toUpperCase().regex(/^[A-Z]\d{2}$/, "CIAP-2 inválido (ex.: A04)")).max(5).optional()),
   encaminhamentosOdonto: codigos(10), vigilanciaBucal: codigos(6),
   procedimento: z.preprocess((v) => (typeof v === "string" && v.trim() === "" ? undefined : v), z.string().trim().regex(/^\d{10}$/, "Procedimento SIGTAP deve ter 10 dígitos").optional()),
   // Outros procedimentos feitos no mesmo atendimento (separados por vírgula/espaço); cada um vira uma linha de produção.
@@ -32,6 +34,16 @@ export function procedimentoPadraoDaConsulta(tipoEstabelecimento: string, cbo: s
   if ((tipoEstabelecimento === "ESPECIALIDADES" || especializada) && medico) return "0301010072"; // agenda marcada como especializada (SIGSS: proc_agco_especializada)
   if (tipoEstabelecimento === "ESPECIALIDADES" && ["2235", "2237", "2238", "2239", "2515", "2516"].some((p) => cbo.startsWith(p))) return "0301010048";
   return null; // fisioterapia (2236) e demais escolhem o procedimento explicitamente
+}
+
+/** CIAP-2 informados precisam existir no catálogo quando ele está carregado (base sem catálogo: não confere). */
+async function conferirCiaps(db: Db, ciaps: string[] | undefined) {
+  if (!ciaps?.length) return;
+  const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(ciap2);
+  if (n === 0) return;
+  const achados = new Set((await db.select({ c: ciap2.codigo }).from(ciap2).where(inArray(ciap2.codigo, ciaps))).map((x) => x.c));
+  const faltam = ciaps.filter((c) => !achados.has(c));
+  if (faltam.length) throw new Error(`CIAP-2 não consta no catálogo: ${faltam.join(", ")}`);
 }
 
 async function cidadaoAtivo(db: Db, id: string) {
@@ -54,6 +66,7 @@ export async function iniciarAtendimento(db: Db, ator: Ator, entrada: { cidadaoI
   const { cidadaoId, agendamentoId } = z.object({ cidadaoId: z.uuid(), agendamentoId: z.uuid().optional() }).parse(entrada);
   const d = soapSchema.parse(entrada);
   await cidadaoAtivo(db, cidadaoId);
+  await conferirCiaps(db, d.ciaps);
   for (const p of [d.procedimento, ...(d.procedimentosAdicionais ?? [])]) if (p && !(await buscarProcedimento(db, p))) throw new Error(`Procedimento ${p} não existe na tabela SIGTAP carregada`);
   return db.transaction(async (tx) => {
     const { cidsAdicionais, ...dados } = d;
@@ -67,6 +80,7 @@ export async function iniciarAtendimento(db: Db, ator: Ator, entrada: { cidadaoI
 export async function salvarRascunho(db: Db, ator: Ator, id: string, entrada: z.input<typeof soapSchema>) {
   exigir(ator.perfil, "prontuario:escrever");
   const d = soapSchema.parse(entrada);
+  await conferirCiaps(db, d.ciaps);
   for (const p of [d.procedimento, ...(d.procedimentosAdicionais ?? [])]) if (p && !(await buscarProcedimento(db, p))) throw new Error(`Procedimento ${p} não existe na tabela SIGTAP carregada`);
   const { cidsAdicionais, ...dados } = d;
   return db.transaction(async (tx) => {

@@ -15,7 +15,7 @@ export function AutocompletarDiagnostico() {
       const el = ev.target as HTMLInputElement;
       if (!(el instanceof HTMLInputElement) || el.type !== "text" && el.type !== "") return;
       const nome = el.name ?? "";
-      const rota = nome === "ciap" ? "ciap" : CID.test(nome) ? "cid" : null;
+      const rota = /^ciaps?$/.test(nome) ? "ciap" : CID.test(nome) ? "cid" : null;
       if (!rota) return;
       if (el.getAttribute("list") !== "sugestoes-diagnostico") el.setAttribute("list", "sugestoes-diagnostico");
       const q = el.value.trim();

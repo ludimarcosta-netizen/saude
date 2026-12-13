@@ -144,12 +144,13 @@ export async function lotesDoEstabelecimento(db: Db, ator: Ator) {
 }
 
 /** Movimentações por período (entradas, saídas e acertos), como a consulta de saídas do SIGSS. */
-export async function movimentacoes(db: Db, ator: Ator, f: { de: string; ate: string; produtoId?: string }) {
+export async function movimentacoes(db: Db, ator: Ator, f: { de: string; ate: string; produtoId?: string; cidadaoId?: string }) {
   exigir(ator.perfil, "estoque:ler");
-  const d = z.object({ de: z.iso.date(), ate: z.iso.date(), produtoId: z.uuid().optional() }).parse({ ...f, produtoId: f.produtoId || undefined });
+  const d = z.object({ de: z.iso.date(), ate: z.iso.date(), produtoId: z.uuid().optional(), cidadaoId: z.uuid().optional() }).parse({ ...f, produtoId: f.produtoId || undefined, cidadaoId: f.cidadaoId || undefined });
   const ini = new Date(`${d.de}T00:00:00-03:00`), fim = new Date(new Date(`${d.ate}T00:00:00-03:00`).getTime() + 86400000);
   const cond = [eq(loteEstoque.estabelecimentoId, ator.estabelecimentoId), gte(movimentacaoEstoque.em, ini), lt(movimentacaoEstoque.em, fim)];
   if (d.produtoId) cond.push(eq(loteEstoque.produtoId, d.produtoId));
+  if (d.cidadaoId) cond.push(eq(movimentacaoEstoque.cidadaoId, d.cidadaoId)); // saídas por paciente (SIGSS: saidaProdutosAnaliticoPac)
   const r = await db.select({ id: movimentacaoEstoque.id, em: movimentacaoEstoque.em, tipo: movimentacaoEstoque.tipo, quantidade: movimentacaoEstoque.quantidade, motivo: movimentacaoEstoque.motivo, tipoEntrada: movimentacaoEstoque.tipoEntrada, notaFiscalNumero: movimentacaoEstoque.notaFiscalNumero, fornecedor: movimentacaoEstoque.fornecedor, produto: produto.nome, lote: loteEstoque.lote, responsavel: usuario.nome, paciente: cidadao.nome })
     .from(movimentacaoEstoque).innerJoin(loteEstoque, eq(loteEstoque.id, movimentacaoEstoque.loteId)).innerJoin(produto, eq(produto.id, loteEstoque.produtoId))
     .innerJoin(usuario, eq(usuario.id, movimentacaoEstoque.usuarioId)).leftJoin(cidadao, eq(cidadao.id, movimentacaoEstoque.cidadaoId))

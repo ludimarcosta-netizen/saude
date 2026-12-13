@@ -1,5 +1,6 @@
 import { TIPOS_ENTRADA } from "@/lib/domain/tipos-entrada";
 import Link from "next/link";
+import { buscarCidadaos } from "@/server/cidadao";
 import { Card, Shell } from "@/components/Shell";
 import { db } from "@/db/client";
 import { acesso, usuario } from "@/db/schema";
@@ -9,13 +10,15 @@ import { pode } from "@/server/rbac";
 import { classesDeProduto, hoje as hojeBr, lotesDoEstabelecimento, movimentacoes, saldo } from "@/server/estoque";
 import { FormAcerto, FormCorrigirLote, FormDispensa, FormEntrada, FormProduto } from "./Formularios";
 
-export default async function Estoque({ searchParams }: { searchParams: Promise<{ q?: string; de?: string; ate?: string; classe?: string }> }) {
+export default async function Estoque({ searchParams }: { searchParams: Promise<{ q?: string; de?: string; ate?: string; classe?: string; pac?: string }> }) {
   const s = await exigirSessao();
   const sp = await searchParams;
   const q = (sp.q ?? "").trim();
   const hoje = hojeBr();
   const de = /^\d{4}-\d{2}-\d{2}$/.test(sp.de ?? "") ? sp.de! : hoje, ate = /^\d{4}-\d{2}-\d{2}$/.test(sp.ate ?? "") ? sp.ate! : hoje;
-  const [movs, lotes, prescritores] = await Promise.all([movimentacoes(db, comoAtor(s), { de, ate }), lotesDoEstabelecimento(db, comoAtor(s)), db.selectDistinct({ id: usuario.id, nome: usuario.nome }).from(usuario).innerJoin(acesso, eq(acesso.usuarioId, usuario.id)).where(and(eq(usuario.ativo, true), isNull(usuario.excluidoEm), eq(acesso.estabelecimentoId, s.estabelecimentoId), inArray(acesso.perfil, ["MEDICO", "ENFERMEIRO"]))).orderBy(asc(usuario.nome))]);
+  const achadosPac = sp.pac?.trim() ? await buscarCidadaos(db, comoAtor(s), sp.pac) : [];
+  const pacienteId = achadosPac.length === 1 ? achadosPac[0].id : undefined;
+  const [movs, lotes, prescritores] = await Promise.all([movimentacoes(db, comoAtor(s), { de, ate, cidadaoId: pacienteId }), lotesDoEstabelecimento(db, comoAtor(s)), db.selectDistinct({ id: usuario.id, nome: usuario.nome }).from(usuario).innerJoin(acesso, eq(acesso.usuarioId, usuario.id)).where(and(eq(usuario.ativo, true), isNull(usuario.excluidoEm), eq(acesso.estabelecimentoId, s.estabelecimentoId), inArray(acesso.perfil, ["MEDICO", "ENFERMEIRO"]))).orderBy(asc(usuario.nome))]);
   const classes = await classesDeProduto(db, comoAtor(s));
   const classeSel = classes.some((c) => c.codigo === sp.classe) ? sp.classe : undefined;
   const todos = await saldo(db, comoAtor(s), { classeCodigo: classeSel });
@@ -43,7 +46,9 @@ export default async function Estoque({ searchParams }: { searchParams: Promise<
       </Card>
       <Card className="mb-6">
         <h2 className="mb-3 text-[17px] font-semibold">Movimentações</h2>
-        <form className="mb-3 flex flex-wrap items-end gap-3"><input type="hidden" name="q" value={q} /><label className="text-[13px] text-muted">De<input type="date" name="de" defaultValue={de} className="mt-1 block rounded-xl bg-black/[.06] px-3 py-2 text-[15px] text-ink" /></label><label className="text-[13px] text-muted">Até<input type="date" name="ate" defaultValue={ate} className="mt-1 block rounded-xl bg-black/[.06] px-3 py-2 text-[15px] text-ink" /></label><button className="rounded-full bg-accent px-5 py-2.5 text-[14px] text-white">Buscar</button></form>
+        <form className="mb-3 flex flex-wrap items-end gap-3"><input type="hidden" name="q" value={q} /><label className="text-[13px] text-muted">De<input type="date" name="de" defaultValue={de} className="mt-1 block rounded-xl bg-black/[.06] px-3 py-2 text-[15px] text-ink" /></label><label className="text-[13px] text-muted">Até<input type="date" name="ate" defaultValue={ate} className="mt-1 block rounded-xl bg-black/[.06] px-3 py-2 text-[15px] text-ink" /></label><label className="text-[13px] text-muted">Paciente (nome, CNS ou CPF)<input name="pac" defaultValue={sp.pac ?? ""} className="mt-1 block rounded-xl bg-black/[.06] px-3 py-2 text-[15px] text-ink" /></label><button className="rounded-full bg-accent px-5 py-2.5 text-[14px] text-white">Buscar</button></form>
+        {sp.pac?.trim() && achadosPac.length !== 1 && <p role="alert" className="mb-2 text-[13px] text-bad">{achadosPac.length === 0 ? "Paciente não encontrado." : "Mais de um paciente: informe CNS ou CPF."}</p>}
+        {pacienteId && <p className="mb-2 text-[13px] text-muted">Movimentações de {achadosPac[0].nome} no período.</p>}
         {movs.length === 0 ? <p className="text-muted">Nenhuma movimentação no período.</p> : (
           <div className="overflow-x-auto"><table className="w-full text-left text-[14px]"><thead className="text-muted"><tr><th className="py-2 pr-3">Data</th><th className="pr-3">Tipo</th><th className="pr-3">Produto</th><th className="pr-3">Lote</th><th className="pr-3">Qtd</th><th className="pr-3">Paciente / motivo</th><th>Responsável</th></tr></thead>
             <tbody className="divide-y divide-hairline">{movs.map((m) => <tr key={m.id}><td className="py-2 pr-3 tabular-nums">{m.em.toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" })}</td><td className="pr-3">{m.tipo.replace("_", " ").toLowerCase()}</td><td className="pr-3">{m.produto}</td><td className="pr-3">{m.lote}</td><td className="pr-3 tabular-nums">{m.quantidade}</td><td className="pr-3">{m.paciente ?? m.motivo ?? ([m.tipoEntrada && TIPOS_ENTRADA[m.tipoEntrada as keyof typeof TIPOS_ENTRADA], m.notaFiscalNumero && `NF ${m.notaFiscalNumero}`, m.fornecedor].filter(Boolean).join(" · ") || "—")}</td><td>{m.responsavel}</td></tr>)}</tbody></table></div>)}

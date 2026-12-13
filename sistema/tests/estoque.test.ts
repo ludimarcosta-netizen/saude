@@ -89,6 +89,19 @@ describe("estoque e farmácia (PostgreSQL real)", () => {
     const lista = await m.e.movimentacoes(m.db, ator, { de: dias(0), ate: dias(0), produtoId: prod });
     expect(lista.find((x) => x.notaFiscalNumero === "123")).toMatchObject({ tipoEntrada: "COMPRA", fornecedor: "Distribuidora X" });
   });
+  it("movimentações podem ser filtradas por paciente (saídas por paciente)", async () => {
+    const outro = (await m.cid.criarCidadao(m.db, ator, { nome: `Estoque Outro ${suf}`, nascimento: "1971-02-02", sexo: "F" })).id;
+    const p3 = (await m.e.criarProduto(m.db, ator, { nome: `Produto Paciente ${suf}`, unidade: "CP" })).id;
+    await m.e.registrarEntrada(m.db, ator, { produtoId: p3, lote: "PP1", validade: dias(200), quantidade: 20 });
+    await m.e.dispensar(m.db, ator, { produtoId: p3, cidadaoId: pac, quantidade: 2 });
+    await m.e.dispensar(m.db, ator, { produtoId: p3, cidadaoId: outro, quantidade: 3 });
+    const doPac = await m.e.movimentacoes(m.db, ator, { de: dias(0), ate: dias(0), produtoId: p3, cidadaoId: pac });
+    expect(doPac.map((x) => [x.tipo, x.quantidade]).sort()).toEqual([["DISPENSACAO", 2]]);
+    const doOutro = await m.e.movimentacoes(m.db, ator, { de: dias(0), ate: dias(0), produtoId: p3, cidadaoId: outro });
+    expect(doOutro.map((x) => x.quantidade)).toEqual([3]);
+    expect((await m.e.movimentacoes(m.db, ator, { de: dias(0), ate: dias(0), produtoId: p3 })).length).toBeGreaterThanOrEqual(3); // sem filtro: entrada e as duas saídas
+    await expect(m.e.movimentacoes(m.db, ator, { de: dias(0), ate: dias(0), cidadaoId: "nao-uuid" })).rejects.toThrow();
+  });
   it("controlado exige o prescritor (ativo); não controlado aceita sem; o prescritor fica na movimentação", async () => {
     const ctrl = (await m.e.criarProduto(m.db, ator, { nome: `Diazepam ${suf}`, unidade: "CP", controlado: true })).id;
     await m.e.registrarEntrada(m.db, ator, { produtoId: ctrl, lote: "D1", validade: dias(120), quantidade: 10 });

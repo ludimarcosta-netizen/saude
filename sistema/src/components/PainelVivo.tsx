@@ -20,12 +20,13 @@ export function notaDaVoz(v: { name: string; lang: string }): number {
  * fala só as chamadas novas (SIGSS: textToSpeech). As chamadas já exibidas ao abrir a página não são repetidas. A voz é a melhor pt-BR instalada
  * (ou a escolhida no seletor, que fica guardada no navegador); no Edge há vozes neurais ("Natural") bem melhores que as antigas do Windows.
  */
-export function PainelVivo({ chamadas }: { chamadas: { chave: string; fala: string }[] }) {
+export function PainelVivo({ chamadas, servidorDeVoz = false }: { chamadas: { chave: string; fala: string }[]; servidorDeVoz?: boolean }) {
   const router = useRouter();
   const [voz, setVoz] = useState(false);
   const [vozes, setVozes] = useState<SpeechSynthesisVoice[]>([]);
   const [escolhida, setEscolhida] = useState("");
   const vistas = useRef<Set<string> | null>(null);
+  const fila = useRef<Promise<void>>(Promise.resolve()); // chamadas tocam uma depois da outra
   useEffect(() => { const t = setInterval(() => router.refresh(), 5000); return () => clearInterval(t); }, [router]);
   useEffect(() => {
     if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
@@ -41,18 +42,28 @@ export function PainelVivo({ chamadas }: { chamadas: { chave: string; fala: stri
     if (v) u.voice = v;
     window.speechSynthesis.speak(u);
   }, [vozes, escolhida]);
+  /** Com servidor de voz: toca o áudio dele (/api/voz); se ele falhar ou o navegador recusar, fala com a voz do navegador. */
+  const tocar = useCallback((texto: string) => {
+    if (!servidorDeVoz) { falar(texto); return; }
+    fila.current = fila.current.then(async () => {
+      try {
+        const a = new Audio(`/api/voz?t=${encodeURIComponent(texto)}`);
+        await new Promise<void>((ok, erro) => { a.onended = () => ok(); a.onerror = () => erro(new Error("áudio")); a.play().catch(erro); });
+      } catch { falar(texto); }
+    });
+  }, [servidorDeVoz, falar]);
   useEffect(() => {
     if (vistas.current === null) { vistas.current = new Set(chamadas.map((c) => c.chave)); return; }
     const novas = chamadas.filter((c) => !vistas.current!.has(c.chave));
     novas.forEach((c) => vistas.current!.add(c.chave));
     if (!voz || !novas.length || typeof window === "undefined" || !("speechSynthesis" in window)) return;
-    window.speechSynthesis.cancel();
-    for (const c of [...novas].reverse()) falar(c.fala);
-  }, [chamadas, voz, falar]);
+    if (!servidorDeVoz) window.speechSynthesis.cancel();
+    for (const c of [...novas].reverse()) tocar(c.fala);
+  }, [chamadas, voz, tocar, servidorDeVoz]);
   function alternar() {
     const ligar = !voz;
     setVoz(ligar);
-    if (ligar && "speechSynthesis" in window) falar("Voz ativada"); // o clique libera o áudio
+    if (ligar && ("speechSynthesis" in window || servidorDeVoz)) tocar("Voz ativada"); // o clique libera o áudio
   }
   function escolher(nome: string) {
     setEscolhida(nome);
@@ -64,7 +75,7 @@ export function PainelVivo({ chamadas }: { chamadas: { chave: string; fala: stri
   }
   return (
     <div className="fixed bottom-3 right-3 flex items-center gap-2 opacity-60 hover:opacity-100">
-      {vozes.length > 1 && <select aria-label="Voz do painel" value={escolhida || vozes[0]?.name} onChange={(e) => escolher(e.target.value)} className="max-w-56 rounded-full border border-hairline bg-white px-2 py-1 text-[12px] text-muted">{vozes.map((v) => <option key={v.name} value={v.name}>{v.name.replace(/ - Portuguese.*$/, "")}</option>)}</select>}
+      {!servidorDeVoz && vozes.length > 1 && <select aria-label="Voz do painel" value={escolhida || vozes[0]?.name} onChange={(e) => escolher(e.target.value)} className="max-w-56 rounded-full border border-hairline bg-white px-2 py-1 text-[12px] text-muted">{vozes.map((v) => <option key={v.name} value={v.name}>{v.name.replace(/ - Portuguese.*$/, "")}</option>)}</select>}
       <button type="button" onClick={alternar} aria-pressed={voz} className="rounded-full border border-hairline bg-white px-3 py-1 text-[13px] text-muted">{voz ? "Voz ligada" : "Ligar voz"}</button>
     </div>
   );

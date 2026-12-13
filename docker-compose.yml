@@ -30,6 +30,10 @@ services:
       SESSION_SECRET: ${SESSION_SECRET:?defina SESSION_SECRET}
       INTEGRACOES_MODO: ${INTEGRACOES_MODO:-mock}
       ANEXOS_DIR: /dados/anexos
+      TTS_URL: ${TTS_URL:-}
+      TTS_MODELO: ${TTS_MODELO:-omnivoice}
+      TTS_VOZ: ${TTS_VOZ:-}
+      TTS_TOKEN: ${TTS_TOKEN:-}
     volumes:
       - ./data/anexos:/dados/anexos
     ports:

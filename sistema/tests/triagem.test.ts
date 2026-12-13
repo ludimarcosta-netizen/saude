@@ -50,4 +50,26 @@ describe("triagem / sinais vitais (PostgreSQL real)", () => {
     await expect(m.t.registrarTriagem(m.db, ator, { cidadaoId: pac } as never)).rejects.toThrow();
     await expect(m.t.registrarTriagem(m.db, { ...ator, perfil: "RECEPCAO" }, { cidadaoId: pac, pesoKg: "70" } as never)).rejects.toThrow(/Acesso negado/);
   });
+  it("protocolo de classificação: guarda o protocolo e os discriminadores; recusa protocolo inexistente, discriminador de outro protocolo e discriminador sem protocolo", async () => {
+    const sc = await import("@/db/schema");
+    const cod = "9" + suf.slice(0, 1);
+    await m.db.insert(sc.protocoloRisco).values([
+      { codigo: cod, nome: `Dor de teste ${suf}`, vermelho: ["Obstrução das vias aéreas"], laranja: ["Dor severa"], amarelo: ["Dor moderada"], verde: ["Dor leve"], azul: [] },
+      { codigo: "8" + suf.slice(0, 1), nome: `Outro protocolo ${suf}`, vermelho: ["Choque"], laranja: [], amarelo: [], verde: [], azul: [] },
+    ]).onConflictDoNothing();
+    const medidas = { cidadaoId: pac, temperaturaC: "36,8" };
+    await expect(m.t.registrarTriagem(m.db, ator, { ...medidas, protocoloCodigo: "77" } as never)).rejects.toThrow(/Protocolo de classificação não encontrado/);
+    await expect(m.t.registrarTriagem(m.db, ator, { ...medidas, discriminadores: ["Dor severa"] } as never)).rejects.toThrow(/Escolha o protocolo/);
+    await expect(m.t.registrarTriagem(m.db, ator, { ...medidas, protocoloCodigo: cod, discriminadores: ["Choque"] } as never)).rejects.toThrow(/não pertence ao protocolo/);
+    await expect(m.t.registrarTriagem(m.db, ator, { ...medidas, protocoloCodigo: "1" } as never)).rejects.toThrow(/Protocolo inválido/);
+    const t = await m.t.registrarTriagem(m.db, ator, { ...medidas, risco: "MUITO_URGENTE", protocoloCodigo: cod, discriminadores: ["Dor severa", "Dor moderada", "Dor severa"] } as never);
+    expect(t).toMatchObject({ protocoloCodigo: cod, sintomas: "Dor severa # Dor moderada", risco: "MUITO_URGENTE" }); // repetido não duplica
+    const so = await m.t.registrarTriagem(m.db, ator, { ...medidas, protocoloCodigo: cod } as never);
+    expect(so).toMatchObject({ protocoloCodigo: cod, sintomas: null });
+    const antigo = await m.t.registrarTriagem(m.db, ator, medidas as never);
+    expect(antigo).toMatchObject({ protocoloCodigo: null, sintomas: null }); // sem protocolo continua valendo
+    await expect(m.t.registrarTriagem(m.db, ator, { cidadaoId: pac, protocoloCodigo: cod, discriminadores: ["Dor severa"] } as never)).rejects.toThrow(/ao menos uma medida/);
+    expect((await m.t.protocolosDeRisco(m.db, ator)).some((x) => x.codigo === cod)).toBe(true);
+    await expect(m.t.protocolosDeRisco(m.db, { ...ator, perfil: "FATURAMENTO" as const })).rejects.toThrow(/negado/);
+  });
 });

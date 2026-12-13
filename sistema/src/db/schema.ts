@@ -607,6 +607,18 @@ export const ciap2 = pgTable("ciap2", {
   cid: text("cid"),
 });
 
+/** Protocolo de classificação de risco (SIGSS tb_protcol_manchester): fluxograma por queixa de apresentação, com os discriminadores de cada cor. */
+export const protocoloRisco = pgTable("protocolo_risco", {
+  codigo: text("codigo").primaryKey(), // "01".."52"
+  nome: text("nome").notNull(), // queixa de apresentação (ex.: Dor abdominal)
+  vermelho: text("vermelho").array().notNull().default(sql`'{}'::text[]`),
+  laranja: text("laranja").array().notNull().default(sql`'{}'::text[]`),
+  amarelo: text("amarelo").array().notNull().default(sql`'{}'::text[]`),
+  verde: text("verde").array().notNull().default(sql`'{}'::text[]`),
+  azul: text("azul").array().notNull().default(sql`'{}'::text[]`),
+  sinaisAlerta: text("sinais_alerta"),
+});
+
 export const senha = pgTable(
   "senha",
   {
@@ -751,6 +763,8 @@ export const triagem = pgTable(
     quadrilCm: numeric("quadril_cm", { precision: 5, scale: 1 }),
     reguaDor: integer("regua_dor"), // 0 a 10
     risco: text("risco"), // classificação de risco da triagem: EMERGENCIA, MUITO_URGENTE, URGENTE, POUCO_URGENTE, NORMAL
+    protocoloCodigo: text("protocolo_codigo"), // fluxograma de classificação (tabela protocolo_risco), SIGSS pman_id
+    sintomas: text("sintomas"), // discriminadores observados, separados por " # " (SIGSS trie_pman_sintomas)
     observacao: text("observacao"),
     ...auditoria,
   },

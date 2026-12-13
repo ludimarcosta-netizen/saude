@@ -18,6 +18,7 @@ import { receitasDoCidadao } from "@/server/receita";
 import { problemasDoCidadao } from "@/server/problema";
 import { acompanhamentosDoCidadao, planosDoCidadao } from "@/server/cuidado";
 import { avisosDoPaciente } from "@/server/avisos";
+import { protocolosDeRisco } from "@/server/triagem";
 import { hoje as hojeBrasilia } from "@/server/estoque";
 import { consumoAlimentarDoCidadao } from "@/server/consumo-alimentar";
 import { FAIXAS, faixaPorIdade } from "@/lib/integracoes/esus/consumo-alimentar";
@@ -59,6 +60,7 @@ export default async function Paciente({ params }: { params: Promise<{ id: strin
   const acomps = pode(s.perfil, "prontuario:ler") ? await acompanhamentosDoCidadao(db, comoAtor(s), id) : null;
   const atestados = pode(s.perfil, "prontuario:ler") ? await atestadosDoCidadao(db, comoAtor(s), id) : null;
   const atend = pode(s.perfil, "prontuario:ler") ? await historico(db, comoAtor(s), id) : null;
+  const protocolos = pode(s.perfil, "prontuario:escrever") ? (await protocolosDeRisco(db, comoAtor(s))).map((x) => ({ codigo: x.codigo, nome: x.nome, cores: { EMERGENCIA: x.vermelho, MUITO_URGENTE: x.laranja, URGENTE: x.amarelo, POUCO_URGENTE: x.verde, NORMAL: x.azul } })) : [];
   const etnias = pode(s.perfil, "cidadao:escrever") ? await db.select({ codigo: etnia.codigo, nome: etnia.nome }).from(etnia).orderBy(etnia.nome) : []; // catálogo (405) para quem edita o cadastro
   const avisos = p.ativo && pode(s.perfil, "prontuario:ler") ? await avisosDoPaciente(db, comoAtor(s), id) : [];
   return (
@@ -234,7 +236,7 @@ export default async function Paciente({ params }: { params: Promise<{ id: strin
           {pode(s.perfil, "prontuario:escrever") && <div className="mt-4"><FormAnexo cidadaoId={p.id} /></div>}
         </Card>)}
       {pode(s.perfil, "prontuario:ler") && <p className="mb-3 text-[14px]"><a className="text-accent" href={`/pacientes/${p.id}/curvas`}>Curvas de crescimento (peso, estatura e IMC)</a></p>}
-      {pode(s.perfil, "prontuario:escrever") && (<Acao titulo="Registrar medidas" id="medidas"><FormTriagem cidadaoId={p.id} /></Acao>)}
+      {pode(s.perfil, "prontuario:escrever") && (<Acao titulo="Registrar medidas" id="medidas"><FormTriagem cidadaoId={p.id} protocolos={protocolos} /></Acao>)}
       {pode(s.perfil, "evolucao:escrever") && (<Acao titulo="Registrar procedimento realizado"><FormProcedimento cidadaoId={p.id} /></Acao>)}
       {pode(s.perfil, "evolucao:escrever") && (<Acao titulo="Registro de enfermagem"><FormRegistroEnfermagem cidadaoId={p.id} /></Acao>)}
       {pode(s.perfil, "prontuario:escrever") && (<Acao titulo="Prescrever medicação (pronto-atendimento)"><FormMedicacao cidadaoId={p.id} /></Acao>)}

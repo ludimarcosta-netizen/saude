@@ -141,15 +141,39 @@ const MEDIDAS: [string, string, string][] = [
   ["pesoKg", "Peso (kg)", "70,5"], ["alturaCm", "Altura (cm)", "170"], ["temperaturaC", "Temp. (°C)", "36,5"], ["paSistolica", "PA sistólica", "120"], ["paDiastolica", "PA diastólica", "80"],
   ["frequenciaCardiaca", "FC (bpm)", "72"], ["frequenciaRespiratoria", "FR (irpm)", "16"], ["saturacaoO2", "SpO₂ (%)", "98"], ["glicemia", "Glicemia (mg/dL)", "100"], ["perimetroCefalicoCm", "Perím. cefálico (cm)", ""], ["cinturaCm", "Cintura (cm)", ""], ["quadrilCm", "Quadril (cm)", ""], ["reguaDor", "Régua de dor (0-10)", "0"],
 ];
-export function FormTriagem({ cidadaoId }: { cidadaoId: string }) {
+export type ProtocoloUI = { codigo: string; nome: string; cores: Record<string, string[]> };
+const ORDEM_COR = ["EMERGENCIA", "MUITO_URGENTE", "URGENTE", "POUCO_URGENTE", "NORMAL"] as const;
+const NOME_COR: Record<string, string> = { EMERGENCIA: "Emergência", MUITO_URGENTE: "Muito urgente", URGENTE: "Urgente", POUCO_URGENTE: "Pouco urgente", NORMAL: "Normal" };
+const COR_CSS: Record<string, string> = { EMERGENCIA: "#d00000", MUITO_URGENTE: "#f59e0b", URGENTE: "#b59a00", POUCO_URGENTE: "#2f9e44", NORMAL: "#3b6fd4" };
+
+/** Sinais vitais e antropometria; com o protocolo de classificação (SIGSS): escolhe-se a queixa, marcam-se os discriminadores e a cor mais grave marcada vira a sugestão de risco (o enfermeiro pode alterar). */
+export function FormTriagem({ cidadaoId, protocolos = [] }: { cidadaoId: string; protocolos?: ProtocoloUI[] }) {
   const [e, acao, p] = useActionState<Estado, FormData>(triar, {});
+  const [cod, setCod] = useState("");
+  const [marcados, setMarcados] = useState<Record<string, boolean>>({});
+  const [risco, setRisco] = useState("");
+  const proto = protocolos.find((x) => x.codigo === cod);
+  const marcar = (cor: string, texto: string, on: boolean) => {
+    const novo = { ...marcados, [texto]: on };
+    setMarcados(novo);
+    const graves = ORDEM_COR.filter((c) => (proto?.cores[c] ?? []).some((t) => novo[t]));
+    if (graves.length && (!risco || ORDEM_COR.indexOf(risco as never) > ORDEM_COR.indexOf(graves[0]))) setRisco(graves[0]); // sugere a mais grave; nunca rebaixa o que o enfermeiro escolheu mais grave
+    void cor;
+  };
   return (
     <form action={acao} className="grid gap-3" aria-label="Sinais vitais e antropometria">
       <input type="hidden" name="cidadaoId" value={cidadaoId} />
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
         {MEDIDAS.map(([n, r, ph]) => <label key={n} className={rotulo}>{r}<input name={n} inputMode="decimal" className={campo} placeholder={ph} /></label>)}
       </div>
-      <label className={rotulo}>Classificação de risco<select name="risco" defaultValue="" className={campo}><option value="">Não classificar</option><option value="EMERGENCIA">Emergência</option><option value="MUITO_URGENTE">Muito urgente</option><option value="URGENTE">Urgente</option><option value="POUCO_URGENTE">Pouco urgente</option><option value="NORMAL">Normal</option></select></label>
+      {protocolos.length > 0 && (
+        <div className="grid gap-2 rounded-2xl bg-black/[.03] p-3">
+          <label className={rotulo}>Protocolo de classificação (queixa)<select name="protocoloCodigo" value={cod} onChange={(ev) => { setCod(ev.target.value); setMarcados({}); }} className={campo}><option value="">Sem protocolo</option>{protocolos.map((x) => <option key={x.codigo} value={x.codigo}>{x.nome}</option>)}</select></label>
+          {proto && ORDEM_COR.map((c) => (proto.cores[c] ?? []).length > 0 && (
+            <fieldset key={c}><legend className="text-[13px] font-semibold" style={{ color: COR_CSS[c] }}>{NOME_COR[c]}</legend>
+              <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-[13px]">{(proto.cores[c] ?? []).map((t) => <label key={t} className="flex items-center gap-1"><input type="checkbox" name="discriminador" value={t} checked={!!marcados[t]} onChange={(ev) => marcar(c, t, ev.target.checked)} />{t}</label>)}</div></fieldset>))}
+        </div>)}
+      <label className={rotulo}>Classificação de risco<select name="risco" value={risco} onChange={(ev) => setRisco(ev.target.value)} className={campo}><option value="">Não classificar</option>{ORDEM_COR.map((c) => <option key={c} value={c}>{NOME_COR[c]}</option>)}</select></label>
       <label className={rotulo}>Observação<input name="observacao" className={campo} /></label>
       <Msg e={e} />
       <div><button disabled={p} className={botao}>Registrar medidas</button></div>

@@ -1,7 +1,7 @@
 import { and, desc, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
-import { auditLog, cidadao, triagem } from "@/db/schema";
+import { auditLog, cidadao, protocoloRisco, triagem } from "@/db/schema";
 import type { Ator } from "./cidadao";
 import { exigir } from "./rbac";
 
@@ -28,9 +28,11 @@ export const triagemSchema = z.object({
   reguaDor: inteiro(0, 10, "Régua de dor entre 0 e 10"),
   risco: z.preprocess(vazio, z.enum(["EMERGENCIA", "MUITO_URGENTE", "URGENTE", "POUCO_URGENTE", "NORMAL"]).optional()),
   observacao: z.string().trim().max(1000).optional(),
+  protocoloCodigo: z.preprocess(vazio, z.string().regex(/^\d{2}$/, "Protocolo inválido").optional()),
+  discriminadores: z.preprocess((v) => (Array.isArray(v) ? v : v === undefined || v === "" ? [] : [v]), z.array(z.string().trim().min(1).max(200)).max(30, "Discriminadores demais").default([])),
 }).refine((d) => (d.paSistolica === undefined) === (d.paDiastolica === undefined), { message: "Informe as duas pressões (sistólica e diastólica)" })
   .refine((d) => d.paSistolica === undefined || d.paDiastolica === undefined || d.paSistolica > d.paDiastolica, { message: "Sistólica deve ser maior que a diastólica" })
-  .refine((d) => Object.entries(d).some(([k, v]) => !["cidadaoId", "atendimentoId", "observacao", "risco"].includes(k) && v !== undefined), { message: "Informe ao menos uma medida" });
+  .refine((d) => Object.entries(d).some(([k, v]) => !["cidadaoId", "atendimentoId", "observacao", "risco", "protocoloCodigo", "discriminadores"].includes(k) && v !== undefined), { message: "Informe ao menos uma medida" });
 
 export async function registrarTriagem(db: Db, ator: Ator, entrada: z.input<typeof triagemSchema>) {
   exigir(ator.perfil, "prontuario:escrever");
@@ -38,12 +40,20 @@ export async function registrarTriagem(db: Db, ator: Ator, entrada: z.input<type
   const [c] = await db.select({ ativo: cidadao.ativo }).from(cidadao).where(and(eq(cidadao.id, d.cidadaoId), isNull(cidadao.excluidoEm)));
   if (!c?.ativo) throw new Error("Cidadão inativo ou inexistente");
   const s = (v?: number) => (v === undefined ? null : String(v));
+  if (d.discriminadores.length && !d.protocoloCodigo) throw new Error("Escolha o protocolo de classificação dos discriminadores");
+  if (d.protocoloCodigo) {
+    const [pr] = await db.select().from(protocoloRisco).where(eq(protocoloRisco.codigo, d.protocoloCodigo));
+    if (!pr) throw new Error("Protocolo de classificação não encontrado");
+    const validos = new Set([...pr.vermelho, ...pr.laranja, ...pr.amarelo, ...pr.verde, ...pr.azul]);
+    const estranho = d.discriminadores.find((x) => !validos.has(x));
+    if (estranho) throw new Error(`Discriminador "${estranho.slice(0, 40)}" não pertence ao protocolo ${pr.nome}`);
+  }
   return db.transaction(async (tx) => {
     const [t] = await tx.insert(triagem).values({
       cidadaoId: d.cidadaoId, atendimentoId: d.atendimentoId, profissionalId: ator.usuarioId, estabelecimentoId: ator.estabelecimentoId, medidaEm: new Date(),
       pesoKg: s(d.pesoKg), alturaCm: s(d.alturaCm), temperaturaC: s(d.temperaturaC), paSistolica: d.paSistolica ?? null, paDiastolica: d.paDiastolica ?? null,
       frequenciaCardiaca: d.frequenciaCardiaca ?? null, frequenciaRespiratoria: d.frequenciaRespiratoria ?? null, saturacaoO2: d.saturacaoO2 ?? null, glicemia: d.glicemia ?? null,
-      perimetroCefalicoCm: s(d.perimetroCefalicoCm), cinturaCm: s(d.cinturaCm), quadrilCm: s(d.quadrilCm), reguaDor: d.reguaDor ?? null, risco: d.risco ?? null, observacao: d.observacao || null,
+      perimetroCefalicoCm: s(d.perimetroCefalicoCm), cinturaCm: s(d.cinturaCm), quadrilCm: s(d.quadrilCm), reguaDor: d.reguaDor ?? null, risco: d.risco ?? null, observacao: d.observacao || null, protocoloCodigo: d.protocoloCodigo ?? null, sintomas: d.discriminadores.length ? [...new Set(d.discriminadores)].join(" # ") : null,
     }).returning();
     await tx.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "triagem", entidadeId: t.id, acao: "INCLUSAO", depois: { id: t.id, cidadaoId: d.cidadaoId } });
     return t;
@@ -59,4 +69,10 @@ export async function triagensDoCidadao(db: Db, ator: Ator, cidadaoId: string) {
 export function imc(pesoKg: string | number | null, alturaCm: string | number | null): number | null {
   const p = Number(pesoKg), a = Number(alturaCm) / 100;
   return p > 0 && a > 0 ? Math.round((p / (a * a)) * 10) / 10 : null;
+}
+
+/** Protocolos de classificação de risco (52), com os discriminadores de cada cor, para a tela da triagem. */
+export async function protocolosDeRisco(db: Db, ator: Ator) {
+  exigir(ator.perfil, "prontuario:ler");
+  return db.select().from(protocoloRisco).orderBy(protocoloRisco.codigo);
 }

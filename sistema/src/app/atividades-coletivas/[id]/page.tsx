@@ -4,6 +4,7 @@ import { Shell } from "@/components/Shell";
 import { db } from "@/db/client";
 import { comoAtor, exigirSessao } from "@/server/auth";
 import { AGRAVOS, detalheAtividade } from "@/server/atividade-coletiva";
+import { derivarDeMarcadores, TEMA_PRATICA } from "@/lib/integracoes/esus/atividade-coletiva";
 import { PUBLICO_ALVO } from "@/lib/integracoes/esus/dominios";
 import { pode } from "@/server/rbac";
 import { excluir, remover } from "../actions";
@@ -26,7 +27,7 @@ export default async function Atividade({ params }: { params: Promise<{ id: stri
         <dl className="grid gap-x-6 gap-y-1 px-3 pb-3 text-[12px] sm:grid-cols-3">
           <div>Responsável: <b>{d.responsavel}</b></div><div>Apoio: {d.apoio.map((x) => x.nome).join(", ") || "—"}</div><div>Quantidade: <b>{a.quantidade}</b></div>
           <div>Competência: {a.competencia.slice(4)}/{a.competencia.slice(0, 4)}</div><div>CBO: {a.cbo ?? "—"}</div><div>Faixa de idade: {a.faixaIdade ?? "—"}</div>
-          <div>Público-alvo: {a.publicoAlvo.map((k) => PUBLICO_ALVO[k] ?? k).join(", ") || "—"}</div><div>Agravos: {a.agravos.map((k) => AGRAVOS[k as keyof typeof AGRAVOS] ?? k).join(", ") || "—"}</div>{a.pse && <div>PSE{a.pse.setor ? ` · setor ${a.pse.setor === "EDUCACAO" ? "educação" : "saúde"}` : ""}{a.pse.inep ? ` · INEP ${a.pse.inep}` : ""}{a.pse.turno ? ` · turno ${["", "manhã", "tarde", "noite"][a.pse.turno]}` : ""}{a.pse.marcadores.length ? ` · ${a.pse.marcadores.length} marcador(es)` : ""}</div>}
+          <div>Práticas: {derivarDeMarcadores(a.pse?.marcadores ?? []).praticas.map((c) => TEMA_PRATICA[c].nome).join(", ") || "—"} · Temas: {derivarDeMarcadores(a.pse?.marcadores ?? []).temas.map((c) => TEMA_PRATICA[c].nome).join(", ") || "—"} · Turno: {a.pse?.turno ? ["", "manhã", "tarde", "noite"][a.pse.turno] : "—"}</div><div>Público-alvo: {a.publicoAlvo.map((k) => PUBLICO_ALVO[k] ?? k).join(", ") || "—"}</div><div>Agravos: {a.agravos.map((k) => AGRAVOS[k as keyof typeof AGRAVOS] ?? k).join(", ") || "—"}</div>{a.pse && <div>PSE{a.pse.setor ? ` · setor ${a.pse.setor === "EDUCACAO" ? "educação" : "saúde"}` : ""}{a.pse.inep ? ` · INEP ${a.pse.inep}` : ""}{a.pse.turno ? ` · turno ${["", "manhã", "tarde", "noite"][a.pse.turno]}` : ""}{a.pse.marcadores.length ? ` · ${a.pse.marcadores.length} marcador(es)` : ""}</div>}
           {a.observacao && <div className="sm:col-span-3">Observação: {a.observacao}</div>}
         </dl>
       </div>

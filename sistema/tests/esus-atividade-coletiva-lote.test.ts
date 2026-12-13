@@ -32,9 +32,9 @@ describe("lote e-SUS de Atividade Coletiva (PostgreSQL real)", () => {
     const [c1] = await db.insert(s.cidadao).values({ nome: `AC Pac Um ${suf}`, chaveFonetica: "AC", nascimento: "2012-05-05", sexo: "F", cpf: "52998224725" }).returning();
     const [c2] = await db.insert(s.cidadao).values({ nome: `AC Pac Dois ${suf}`, chaveFonetica: "AC", nascimento: "2013-06-06", sexo: "M", cns: cns("89870" + "55" + suf) }).returning(); // só CNS, sem justificativa configurada
     const mk = (extra: Partial<typeof s.atividadeColetiva.$inferInsert>) => ({ estabelecimentoId: ator.estabelecimentoId, registradoPorId: ator.usuarioId, profissionalId: ok.id, data: dia, competencia: dia.slice(0, 7).replace("-", ""), procedimento: PROC, quantidade: 12, publicoAlvo: [5], ...extra });
-    const [boa] = await db.insert(s.atividadeColetiva).values(mk({ pse: { setor: "EDUCACAO", inep: "52001234", turno: 1, marcadores: [] } })).returning();
+    const [boa] = await db.insert(s.atividadeColetiva).values(mk({ pse: { setor: "EDUCACAO", inep: "52001234", turno: 1, marcadores: ["outro_procedimento", "pratica_saude_bucal"] } })).returning();
     await db.insert(s.atividadeColetivaParticipante).values([{ atividadeId: boa.id, cidadaoId: c1.id, pesoKg: "40.50", alturaCm: "150.0", avaliacaoAlterada: true }, { atividadeId: boa.id, cidadaoId: c2.id }]);
-    await db.insert(s.atividadeColetiva).values([mk({ publicoAlvo: [] }), mk({ pse: { marcadores: [] } }), mk({ profissionalId: sem.id }), mk({ profissionaisApoio: [sem.id] })]);
+    await db.insert(s.atividadeColetiva).values([mk({ publicoAlvo: [] }), mk({ pse: { inep: "52001234", turno: 1, marcadores: ["outro_procedimento"] } }), mk({ profissionalId: sem.id }), mk({ profissionaisApoio: [sem.id] }), mk({ pse: { setor: "SAUDE", turno: 2, marcadores: ["pratica_antropometria", "publico_outros"] } })]);
 
     const r = await esus.gerarLoteAtividadeColetiva(db, ator, { de: dia, ate: dia, ibge: "5205471", instalacao: inst });
     expect(r.fichas).toBe(1);
@@ -43,7 +43,8 @@ describe("lote e-SUS de Atividade Coletiva (PostgreSQL real)", () => {
     expect(txt).toContain("PSE sem o setor");
     expect(txt).toContain("responsável sem CNS válido ou CBO");
     expect(txt).toContain("profissional de apoio");
-    expect(txt).toContain("fora da lista nominal"); // participante só com CNS, sem justificativa configurada: fora da lista, mas conta no total
+    expect(txt).toContain("fora da lista nominal");
+    expect(txt).toContain("sem participantes nominais"); // a atividade derivada de marcadores é válida na prática, mas sem participante nominal o PEC recusa // participante só com CNS, sem justificativa configurada: fora da lista, mas conta no total
 
     const arq = unzipSync(r.arquivo!);
     const nomes = Object.keys(arq);
@@ -52,7 +53,7 @@ describe("lote e-SUS de Atividade Coletiva (PostgreSQL real)", () => {
     expect(arq[nomes[0]].length).toBeGreaterThan(100);
     // o conteúdo é o DadoTransporte; o miolo Thrift da ficha também precisa fechar com o leiaute: serializa de novo pela mesma função de validação
     const { serializarFichaAtividadeColetiva } = await import("@/lib/integracoes/esus/atividade-coletiva");
-    const ficha = { uuidFicha: "11111111-2222-3333-4444-555555555555-0003", tbCdsOrigem: 3, headerTransport: { profissionalCNS: ok.cns!, cboCodigo_2002: "223208", cnes: "7743246", dataAtendimento: Date.parse(`${dia}T12:00:00-03:00`), codigoIbgeMunicipio: "5205471" }, atividadeTipo: 6, procedimento: PROC, cnesLocalAtividade: "7743246", profissionais: [{ cnsProfissional: ok.cns!, codigoCbo2002: "223208" }], publicoAlvo: [5], participantes: [], numParticipantes: 12, numAvaliacoesAlteradas: 1, pseEducacao: true, pseSaude: false };
+    const ficha = { uuidFicha: "11111111-2222-3333-4444-555555555555-0003", tbCdsOrigem: 3, headerTransport: { profissionalCNS: ok.cns!, cboCodigo_2002: "223208", cnes: "7743246", dataAtendimento: Date.parse(`${dia}T12:00:00-03:00`), codigoIbgeMunicipio: "5205471" }, atividadeTipo: 6, procedimento: PROC, praticasEmSaude: [30], turno: 1, cnesLocalAtividade: "7743246", profissionais: [{ cnsProfissional: ok.cns!, codigoCbo2002: "223208" }], publicoAlvo: [5], participantes: [{ cpfParticipante: "52998224725", dataNascimento: Date.parse("2012-05-05T12:00:00Z"), sexo: 1, avaliacaoAlterada: false, cessouHabitoFumar: false, abandonouGrupo: false }], numParticipantes: 12, numAvaliacoesAlteradas: 1, pseEducacao: true, pseSaude: false };
     const d = desserializar(ESQ_ATIVIDADE_COLETIVA, serializarFichaAtividadeColetiva(ficha, Date.now())) as Record<string, unknown>;
     expect(Number(d.numParticipantes)).toBe(12);
   });

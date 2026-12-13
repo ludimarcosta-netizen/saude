@@ -11,7 +11,7 @@ import { MOTIVO_VISITA_LEDI, separarTipoLogradouro, TIPO_ENDERECO_LOGRADOURO, UF
 import { dadoTransporteCadastroDomiciliar, validarFichaCadastroDomiciliar, type FichaCadastroDomiciliar } from "@/lib/integracoes/esus/cadastro-domiciliar";
 import { dadoTransporteCadastroIndividual, validarFichaCadastroIndividual, type FichaCadastroIndividual } from "@/lib/integracoes/esus/cadastro-individual";
 import { dadoTransporteAtendimentoOdonto, validarFichaAtendimentoOdonto, type AtendimentoOdontoChild, type FichaAtendimentoOdonto } from "@/lib/integracoes/esus/atendimento-odonto";
-import { ATIVIDADE_TIPO_AVALIACAO_PROCEDIMENTO_COLETIVO, dadoTransporteAtividadeColetiva, validarFichaAtividadeColetiva, type FichaAtividadeColetiva, type ParticipanteAtividade } from "@/lib/integracoes/esus/atividade-coletiva";
+import { ATIVIDADE_TIPO_AVALIACAO_PROCEDIMENTO_COLETIVO, PRATICA_OUTRO_PROCEDIMENTO_COLETIVO, dadoTransporteAtividadeColetiva, derivarDeMarcadores, validarFichaAtividadeColetiva, type FichaAtividadeColetiva, type ParticipanteAtividade } from "@/lib/integracoes/esus/atividade-coletiva";
 import { nomeArquivoEsus, type InstalacaoLedi } from "@/lib/integracoes/esus/ledi";
 import type { Ator } from "./cidadao";
 import { exigir } from "./rbac";
@@ -352,9 +352,12 @@ export async function gerarLoteAtividadeColetiva(db: Db, ator: Ator, p: { de: st
       if (u.cns !== resp.cns) profissionais.push({ cnsProfissional: u.cns, codigoCbo2002: u.cbo });
     }
     if (!equipeOk) continue;
-    if (a.publicoAlvo.length === 0) { pendencias.push(`${rot}: sem público-alvo (obrigatório na ficha; edite a atividade e marque)`); continue; }
     const pse = a.pse;
-    if (pse && !pse.setor) { pendencias.push(`${rot}: PSE sem o setor (educação ou saúde)`); continue; }
+    const der = derivarDeMarcadores(pse?.marcadores ?? []); // atividades antigas: o SIGSS guardava temas, práticas, público e setor do PSE como marcadores
+    const publicoAlvo = a.publicoAlvo.length ? a.publicoAlvo : der.publicoAlvo;
+    const setor = pse?.setor ?? der.setor;
+    if (publicoAlvo.length === 0) { pendencias.push(`${rot}: sem público-alvo (obrigatório na ficha; edite a atividade e marque)`); continue; }
+    if (pse?.inep && !setor) { pendencias.push(`${rot}: PSE sem o setor (educação ou saúde)`); continue; }
     const lista: ParticipanteAtividade[] = [];
     for (const { x, c } of porAtividade.get(a.id) ?? []) {
       const usaCpf = !!c.cpf && cpfValido(c.cpf);
@@ -368,9 +371,10 @@ export async function gerarLoteAtividadeColetiva(db: Db, ator: Ator, p: { de: st
     const ficha: FichaAtividadeColetiva = {
       uuidFicha: uuidEstavel(estab.cnes, [a.id, a.data, a.procedimento]), tbCdsOrigem: 3,
       headerTransport: { profissionalCNS: resp.cns, cboCodigo_2002: cboResp, cnes: estab.cnes, dataAtendimento: Date.parse(`${a.data}T12:00:00-03:00`), codigoIbgeMunicipio: p.ibge },
-      atividadeTipo: ATIVIDADE_TIPO_AVALIACAO_PROCEDIMENTO_COLETIVO, procedimento: a.procedimento, cnesLocalAtividade: estab.cnes, profissionais, publicoAlvo: a.publicoAlvo,
+      atividadeTipo: ATIVIDADE_TIPO_AVALIACAO_PROCEDIMENTO_COLETIVO, ...(der.praticas.includes(PRATICA_OUTRO_PROCEDIMENTO_COLETIVO) ? { procedimento: a.procedimento } : {}),
+      cnesLocalAtividade: estab.cnes, profissionais, publicoAlvo, praticasEmSaude: der.praticas, ...(der.temas.length ? { temasParaSaude: der.temas } : {}),
       participantes: lista, numParticipantes, numAvaliacoesAlteradas: Math.min(Math.max(pse?.avaliacoesAlteradas ?? 0, alteradasNominais), numParticipantes),
-      ...(pse?.turno ? { turno: pse.turno } : {}), ...(pse?.inep ? { inep: Number(pse.inep) } : {}), pseEducacao: pse?.setor === "EDUCACAO", pseSaude: pse?.setor === "SAUDE",
+      ...(pse?.turno ? { turno: pse.turno } : {}), ...(pse?.inep ? { inep: Number(pse.inep) } : {}), pseEducacao: setor === "EDUCACAO", pseSaude: setor === "SAUDE",
     };
     const erros = validarFichaAtividadeColetiva(ficha, agora.getTime());
     if (erros.length) { pendencias.push(`${rot}: ${erros.join("; ")}`); continue; }

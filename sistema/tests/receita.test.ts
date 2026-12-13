@@ -20,7 +20,7 @@ describe("receita ambulatorial (PostgreSQL real)", () => {
     const [u] = await db.select().from(schema.usuario).where(eq(schema.usuario.login, "admin"));
     const [a] = await db.select().from(schema.acesso).where(eq(schema.acesso.usuarioId, u.id));
     ator.usuarioId = u.id; ator.estabelecimentoId = a.estabelecimentoId;
-    pac = (await m.cid.criarCidadao(db, ator, { nome: `Receita Teste ${suf}`, nascimento: "1970-03-03", sexo: "M", cns: cns("89804" + "44" + suf) })).id;
+    pac = (await m.cid.criarCidadao(db, ator, { nome: `Receita Teste ${suf}`, nascimento: "1970-03-03", sexo: "M", cns: cns("89807" + "77" + suf) })).id;
   });
   afterAll(async () => { (await import("@/db/client")).pool.end(); });
 

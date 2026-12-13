@@ -1,4 +1,5 @@
 "use client";
+import { BLOCOS_BUCAL } from "@/lib/domain/risco-bucal-blocos";
 import { useActionState, useState } from "react";
 import { PERGUNTAS, REFEICOES, RESPOSTA, type Faixa } from "@/lib/integracoes/esus/consumo-alimentar";
 import { registrarConsumo, laudarApac, anexar, atender, atestar, planejar, problemar, riscoBucal, cadastrar, receitar, salvarContato, registrarEnf, medicar, planejarOdonto, marcarDente, triar, visitar, vacinar, registrarProcedimento, type Estado } from "./actions";
@@ -380,9 +381,13 @@ export function FormRiscoBucal({ cidadaoId, criterios }: { cidadaoId: string; cr
   return (
     <form action={acao} className="grid gap-3 sm:grid-cols-3" aria-label="Estratificação de risco em saúde bucal">
       <input type="hidden" name="cidadaoId" value={cidadaoId} />
-      {criterios.map(([k, nome]) => (
-        <label key={k} className={rotulo}>{nome}<select name={k} defaultValue="0" className={campo}>{[0, 1, 2, 3].map((n) => <option key={n} value={n}>{n} ponto{n === 1 ? "" : "s"}</option>)}</select></label>))}
-      <div className="sm:col-span-3 space-y-2"><p className="text-[13px] text-muted">Pontos de cada resposta como no formulário do SIGSS; o total e a classe (baixo, médio, alto) são calculados ao salvar.</p><Msg e={e} /><button disabled={p} className={botao}>Registrar estratificação</button></div>
+      {BLOCOS_BUCAL.map((b) => (
+        <fieldset key={b.titulo} className="contents">
+          <legend className="sm:col-span-3 mt-1 text-[14px] font-semibold">{b.titulo}</legend>
+          {criterios.filter(([k]) => b.chaves.includes(k)).map(([k, nome]) => (
+            <label key={k} className={rotulo}>{nome}<select name={k} defaultValue="0" className={campo}>{[0, 1, 2, 3].map((n) => <option key={n} value={n}>{n} ponto{n === 1 ? "" : "s"}</option>)}</select></label>))}
+        </fieldset>))}
+      <div className="sm:col-span-3 space-y-2"><p className="text-[13px] text-muted">Informe os pontos de cada resposta (0 a 3), como no SIGSS; o texto de cada opção não consta no backup, então confira com a ficha impressa. O total e a classe (baixo, médio, alto) são calculados ao salvar.</p><Msg e={e} /><button disabled={p} className={botao}>Registrar estratificação</button></div>
     </form>
   );
 }

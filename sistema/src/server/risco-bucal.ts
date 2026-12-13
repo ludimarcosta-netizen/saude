@@ -4,6 +4,7 @@ import type { Db } from "@/db/client";
 import { auditLog, cidadao, riscoSaudeBucal } from "@/db/schema";
 import type { Ator } from "./cidadao";
 import { exigir } from "./rbac";
+export { BLOCOS_BUCAL } from "@/lib/domain/risco-bucal-blocos";
 
 /** Critérios da edição 3 do formulário do SIGSS; a resposta de cada um vale de 0 a 3 pontos (a soma é o total). */
 export const CRITERIOS_BUCAL = [
@@ -15,6 +16,7 @@ export const CRITERIOS_BUCAL = [
   ["escolaridade_responsavel", "Escolaridade do responsável"], ["escova_dental", "Possui escova dental"], ["origem_agua", "Origem da água"], ["renda_familiar", "Renda familiar"],
 ] as const;
 const CHAVES = CRITERIOS_BUCAL.map((c) => c[0]);
+
 
 /** Corte observado nos 692 registros do SIGSS: baixo 0–5, médio 6–14, alto 15 ou mais (crianças de 0 a 5 anos: alto a partir de 13). */
 export function classificarRiscoBucal(criterios: Record<string, number>, crianca: boolean) {

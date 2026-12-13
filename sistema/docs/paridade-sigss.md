@@ -882,3 +882,11 @@ Conferência dos cadastros de apoio do produto com o uso real do SIGSS (`tb_prod
 
 ### CNES: cadastros de apoio (conferência de uso)
 Tabelas `tb_*_cnes` do SIGSS: atividades 4, serviços 26, serviço especializado **0**, especialidades 155, convênios 1, gestores 2, mantenedoras 1, hierarquia 10, fluxo de clientela 3, atividade do profissional 2.852 (vínculo profissional × atividade CNES, já coberto por CBO e equipe/INE no sistema novo). São tabelas de domínio do cadastro oficial do CNES com 1 a 26 linhas, sem tela de uso diário medida; o sistema novo guarda CNES, CBO e INE do que os envios exigem. Habilitações não existem como tabela no banco antigo. **Não portados** (sem uso medido); reavaliar só se a fase de dados mostrar dependência.
+
+### Importação para a base de implantação (13/12/2026, autorizada pelo usuário; só leitura no SIGSS)
+Todos os importadores são idempotentes (reexecução não duplica, confirmada) e rodam em simulação sem `--aplicar`. Aplicado em `saude_migrado`:
+- **Vigilância sanitária:** 1.164 estabelecimentos novos (`migrar-visa.ts`); 8 documentos repetidos no arquivo (vale o primeiro) e 9 inválidos entram sem documento, com o original na observação.
+- **Produtos:** classe e concentração em 204 dos 231 produtos (`migrar-produtos-classe.ts`; casamento por nome normalizado). 27 produtos sem correspondência no cadastro antigo; o catálogo antigo tem 3.423 produtos, dos quais só os com movimentação de estoque existem na base nova (não criei os demais: a unidade não é confiável).
+- **Etnia indígena do cidadão:** 10 aplicadas (`migrar-etnia-cidadao.ts`); 17 cadastros constam com etnia no SIGSS, mas a raça/cor deles não é indígena, então **não foram alterados** (regra do cadastro: etnia só com raça indígena). Conferir com a secretaria.
+- **Membros de equipe:** 64 de 69 (`migrar-equipe-membros.ts`; INE e CNS do profissional); 5 sem usuário correspondente por CNS.
+- **Risco bucal:** formulário agrupado nos quatro blocos do SIGSS (gerais, autocuidado, odontológicas, socioeconômicas, conforme os prefixos das colunas). Os **textos das opções de resposta não constam no backup e não foram achados em fonte pública**; o formulário pede os pontos (0 a 3) e avisa para conferir com a ficha impressa. Não inventei rótulos.

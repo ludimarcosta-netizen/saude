@@ -2,7 +2,7 @@
 import { revalidatePath } from "next/cache";
 import { db } from "@/db/client";
 import { comoAtor, exigirSessao } from "@/server/auth";
-import { agendar, transferirAgendamento, cancelarAgendamento, gerarHorarios, mudarSituacao } from "@/server/agenda";
+import { agendar, bloquearHorarios, liberarHorarios, transferirAgendamento, cancelarAgendamento, gerarHorarios, mudarSituacao } from "@/server/agenda";
 import { avisosDoPaciente } from "@/server/avisos";
 import { buscarCidadaos } from "@/server/cidadao";
 import { pode } from "@/server/rbac";
@@ -50,4 +50,15 @@ export async function situacao(fd: FormData): Promise<void> {
   const s = await exigirSessao();
   await mudarSituacao(db, comoAtor(s), String(fd.get("id")), String(fd.get("acao")) as never, (String(fd.get("risco") ?? "") || undefined) as never, String(fd.get("motivo") ?? ""));
   revalidatePath("/agenda");
+}
+
+export async function bloqueio(_: Estado, fd: FormData): Promise<Estado> {
+  const s = await exigirSessao();
+  try {
+    const dados = Object.fromEntries(fd);
+    if (dados.acao === "liberar") { const r = await liberarHorarios(db, comoAtor(s), dados as never); revalidatePath("/agenda"); return { ok: `${r.liberados} horário(s) liberado(s).` }; }
+    const r = await bloquearHorarios(db, comoAtor(s), dados as never);
+    revalidatePath("/agenda");
+    return { ok: `${r.bloqueados} horário(s) bloqueado(s).${r.ocupados ? ` ${r.ocupados} com paciente marcado não foram bloqueados: remarque antes.` : ""}` };
+  } catch (e) { return { erro: msg(e) }; }
 }

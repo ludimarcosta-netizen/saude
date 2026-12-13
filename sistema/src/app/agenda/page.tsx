@@ -8,7 +8,7 @@ import { redirect } from "next/navigation";
 import { diaDoAgendamentoPorNumero, listarDia, MODELOS_MDC } from "@/server/agenda";
 import { pode } from "@/server/rbac";
 import { situacao, transferir } from "./actions";
-import { FormGerar, FormMarcar } from "./Formularios";
+import { FormBloqueio, FormGerar, FormMarcar } from "./Formularios";
 import { filtrarEOrdenar, ORDENS } from "@/lib/domain/agenda-filtros";
 import { GradeAgenda, type LinhaAgenda } from "./GradeAgenda";
 
@@ -32,7 +32,8 @@ export default async function Agenda({ searchParams }: { searchParams: Promise<{
   const noFiltro = todos.filter((x) => (!prof || x.h.profissionalId === prof) && hora(x.h.inicio) >= de && hora(x.h.inicio) <= ate);
   const todosAg = noFiltro.flatMap((x) => [...(x.agendamento ? [x.agendamento] : []), ...x.encaixes].map((a) => ({ x, a })));
   const marcados = todosAg.filter(({ a }) => listar === "TODOS" || a.a.status === listar).map(({ x, a }) => ({ ...x, agendamento: a }));
-  const livres = noFiltro.filter((x) => !x.agendamento);
+  const livres = noFiltro.filter((x) => !x.agendamento && !x.h.bloqueado);
+  const bloqueados = noFiltro.filter((x) => x.h.bloqueado && !x.agendamento);
   const contagem = (r: string) => todosAg.filter(({ a }) => a.a.risco === r && a.a.status === "CHEGOU").length;
   const linhasTodas: LinhaAgenda[] = marcados.map((x) => ({ id: x.agendamento!.a.id, cidadaoId: x.agendamento!.a.cidadaoId, hora: hora(x.h.inicio), especializada: x.h.especializada, ficha: x.agendamento!.a.ficha, numero: x.agendamento!.a.numero, nome: x.agendamento!.nome, profissional: x.profissional, status: x.agendamento!.a.status, risco: x.agendamento!.a.risco, preparado: x.agendamento!.preparado, urgencia: x.agendamento!.a.urgencia, demandaImediata: x.agendamento!.a.demandaImediata, encaixe: x.agendamento!.a.encaixe, observacao: x.agendamento!.a.observacao, nascimento: x.agendamento!.nascimento, sexo: x.agendamento!.sexo }));
   const nConsulta = /^\d{1,12}$/.test(sp.numero ?? "") ? Number(sp.numero) : null;
@@ -72,6 +73,7 @@ export default async function Agenda({ searchParams }: { searchParams: Promise<{
           <summary className="janela-titulo cursor-pointer">Marcar consulta nos horários livres ({livres.length}) · transferir · gerar horários</summary>
           <div className="space-y-3 p-3 text-[13px]">
             <FormGerar dia={dia} />
+            {escreve && <div className="my-3 rounded-xl bg-black/[.04] p-3"><p className="mb-2 text-[13px] font-semibold">Bloquear ou liberar horários do dia</p><FormBloqueio dia={dia} profissionais={profissionais.map(([id, nome]) => [id, nome] as [string, string])} />{bloqueados.length > 0 && <p className="mt-2 text-[12px] text-muted">{bloqueados.length} horário(s) bloqueado(s) neste filtro: {[...new Set(bloqueados.map((b) => b.h.motivoBloqueio ?? "sem motivo"))].join("; ")}.</p>}</div>}
             <ul className="divide-y divide-hairline">{livres.map(({ h, profissional }) => (
               <li key={h.id} className="flex flex-wrap items-center justify-between gap-2 py-1.5"><span><b className="tabular-nums">{hora(h.inicio)}</b> <span className="text-muted">{profissional} · {h.duracaoMin} min</span></span><FormMarcar horarioId={h.id} /></li>))}</ul>
             {noFiltro.some((x) => x.agendamento) && (

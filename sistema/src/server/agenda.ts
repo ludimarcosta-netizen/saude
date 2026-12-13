@@ -66,6 +66,7 @@ export async function agendar(db: Db, ator: Ator, entrada: z.input<typeof agenda
   return db.transaction(async (tx) => {
     const [h] = await tx.select().from(agendaHorario).where(and(eq(agendaHorario.id, horarioId), eq(agendaHorario.estabelecimentoId, ator.estabelecimentoId), isNull(agendaHorario.excluidoEm)));
     if (!h) throw new Error("Horário inexistente");
+    if (h.bloqueado) throw new Error(`Horário bloqueado: ${h.motivoBloqueio ?? "sem atendimento"}`);
     if (h.inicio.getTime() < Date.now()) throw new Error("Horário no passado");
     const [c] = await tx.select().from(cidadao).where(and(eq(cidadao.id, cidadaoId), isNull(cidadao.excluidoEm)));
     if (!c || !c.ativo) throw new Error("Cidadão inativo ou inexistente: agendamento bloqueado"); // TR: nada para inativos
@@ -127,6 +128,7 @@ export async function transferirAgendamento(db: Db, ator: Ator, id: string, novo
     if (a.horarioId === novoHorarioId) throw new Error("O agendamento já está neste horário");
     const [h] = await tx.select().from(agendaHorario).where(and(eq(agendaHorario.id, novoHorarioId), eq(agendaHorario.estabelecimentoId, ator.estabelecimentoId), isNull(agendaHorario.excluidoEm)));
     if (!h) throw new Error("Horário inexistente");
+    if (h.bloqueado) throw new Error(`Horário bloqueado: ${h.motivoBloqueio ?? "sem atendimento"}`);
     if (h.inicio.getTime() < Date.now()) throw new Error("Horário no passado");
     try {
       await tx.update(agendamento).set({ horarioId: novoHorarioId, encaixe: false, atualizadoEm: new Date() }).where(eq(agendamento.id, id));
@@ -213,7 +215,7 @@ export async function vagasIntegradas(db: Db, ator: Ator, entrada: z.input<typeo
     ocupadas: sql<number>`count(*) filter (where ${ocupado})::int`,
   }).from(agendaHorario)
     .innerJoin(usuario, eq(usuario.id, agendaHorario.profissionalId)).innerJoin(estabelecimento, eq(estabelecimento.id, agendaHorario.estabelecimentoId))
-    .where(and(isNull(agendaHorario.excluidoEm), gte(agendaHorario.inicio, ini), lt(agendaHorario.inicio, fim), eq(agendaHorario.atividade, "CONSULTA"),
+    .where(and(isNull(agendaHorario.excluidoEm), eq(agendaHorario.bloqueado, false), gte(agendaHorario.inicio, ini), lt(agendaHorario.inicio, fim), eq(agendaHorario.atividade, "CONSULTA"),
       f.estabelecimentoId ? eq(agendaHorario.estabelecimentoId, f.estabelecimentoId) : undefined, f.cbo ? eq(usuario.cbo, f.cbo) : undefined, f.profissionalId ? eq(usuario.id, f.profissionalId) : undefined))
     .groupBy(estabelecimento.id, estabelecimento.nome, usuario.id, usuario.nome, usuario.cbo, dia)
     .having(f.somenteComVagas ? sql`count(*) filter (where not ${ocupado} and ${agendaHorario.inicio} > ${agora}) > 0` : undefined)
@@ -227,4 +229,45 @@ export async function diaDoAgendamentoPorNumero(db: Db, ator: Ator, numero: numb
   const [r] = await db.select({ inicio: agendaHorario.inicio }).from(agendamento).innerJoin(agendaHorario, eq(agendaHorario.id, agendamento.horarioId))
     .where(and(eq(agendamento.numero, numero), eq(agendaHorario.estabelecimentoId, ator.estabelecimentoId), isNull(agendamento.excluidoEm)));
   return r ? new Date(r.inicio.getTime() - 3 * 3600000).toISOString().slice(0, 10) : null;
+}
+
+const OCUPADO = ["AGENDADO", "CHEGOU", "CONSULTADO", "FALTOU"];
+const hh = z.preprocess((v) => (v === "" ? undefined : v), z.string().regex(/^\d{2}:\d{2}$/).optional());
+export const bloqueioSchema = z.object({
+  dia: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  profissionalId: z.preprocess((v) => (v === "" ? undefined : v), z.uuid().optional()), // em branco: todos os profissionais da unidade
+  horaInicio: hh, horaFim: hh,
+  motivo: z.string().trim().min(3, "Informe o motivo do bloqueio").max(100),
+});
+const faixaDoDia = (d: { dia: string; horaInicio?: string; horaFim?: string }) => {
+  const ini = new Date(`${d.dia}T${d.horaInicio ?? "00:00"}:00-03:00`), fim = new Date(`${d.dia}T${d.horaFim ?? "23:59"}:00-03:00`);
+  if (!(fim > ini)) throw new Error("Hora final deve ser após a inicial");
+  return { ini, fim: new Date(fim.getTime() + (d.horaFim ? 0 : 60000)) };
+};
+
+/**
+ * Bloqueia horários livres do dia (SIGSS: vagas zeradas com motivo: feriado, férias, recesso, reunião de equipe) de um profissional ou de toda a unidade, no dia inteiro ou numa faixa.
+ * Horário com paciente marcado não é bloqueado: é contado em `ocupados` para o atendente remarcar. Bloqueado não aceita agendamento nem transferência.
+ */
+export async function bloquearHorarios(db: Db, ator: Ator, entrada: z.input<typeof bloqueioSchema>) {
+  exigir(ator.perfil, "agenda:escrever");
+  const d = bloqueioSchema.parse(entrada);
+  const { ini, fim } = faixaDoDia(d);
+  const base = and(eq(agendaHorario.estabelecimentoId, ator.estabelecimentoId), isNull(agendaHorario.excluidoEm), gte(agendaHorario.inicio, ini), lt(agendaHorario.inicio, fim), d.profissionalId ? eq(agendaHorario.profissionalId, d.profissionalId) : undefined);
+  const livre = sql`not exists (select 1 from agendamento a where a.horario_id = ${agendaHorario.id} and a.excluido_em is null and a.status in ('AGENDADO','CHEGOU','CONSULTADO','FALTOU'))`;
+  const bloqueados = await db.update(agendaHorario).set({ bloqueado: true, motivoBloqueio: d.motivo, atualizadoEm: new Date() }).where(and(base, eq(agendaHorario.bloqueado, false), livre)).returning({ id: agendaHorario.id });
+  const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(agendaHorario).where(and(base, sql`not ${livre}`));
+  await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "agenda_horario", entidadeId: ator.estabelecimentoId, acao: "ALTERACAO", depois: { bloqueio: d.motivo, dia: d.dia, profissionalId: d.profissionalId ?? "todos", horarios: bloqueados.length } });
+  return { bloqueados: bloqueados.length, ocupados: n };
+}
+
+/** Libera os horários bloqueados do dia (mesmos filtros de `bloquearHorarios`, sem motivo). */
+export async function liberarHorarios(db: Db, ator: Ator, entrada: Omit<z.input<typeof bloqueioSchema>, "motivo">) {
+  exigir(ator.perfil, "agenda:escrever");
+  const d = bloqueioSchema.omit({ motivo: true }).parse(entrada);
+  const { ini, fim } = faixaDoDia(d);
+  const r = await db.update(agendaHorario).set({ bloqueado: false, motivoBloqueio: null, atualizadoEm: new Date() })
+    .where(and(eq(agendaHorario.estabelecimentoId, ator.estabelecimentoId), isNull(agendaHorario.excluidoEm), eq(agendaHorario.bloqueado, true), gte(agendaHorario.inicio, ini), lt(agendaHorario.inicio, fim), d.profissionalId ? eq(agendaHorario.profissionalId, d.profissionalId) : undefined)).returning({ id: agendaHorario.id });
+  await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "agenda_horario", entidadeId: ator.estabelecimentoId, acao: "ALTERACAO", depois: { desbloqueio: true, dia: d.dia, horarios: r.length } });
+  return { liberados: r.length };
 }

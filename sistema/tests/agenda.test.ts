@@ -59,6 +59,35 @@ describe("agenda (PostgreSQL real)", () => {
     await expect(m.ag.diaDoAgendamentoPorNumero(m.db, { ...ator, perfil: "FARMACEUTICO" as const }, a3.numero)).rejects.toThrow(/negado/);
     await m.ag.cancelarAgendamento(m.db, ator, a2.id, "limpeza"); await m.ag.cancelarAgendamento(m.db, ator, a3.id, "limpeza");
   });
+  it("bloqueia horários livres com motivo (um profissional ou a unidade), não bloqueia os ocupados, recusa agendar e transferir para bloqueado, e libera", async () => {
+    const dia = new Date(Date.parse(`${longe}T12:00:00Z`) + 86400000 * 7).toISOString().slice(0, 10);
+    await m.ag.gerarHorarios(m.db, ator, { profissionalId: profId, dia, horaInicio: "08:00", horaFim: "09:00", duracaoMin: 20 });
+    const hs = () => m.ag.listarDia(m.db, ator, dia).then((l) => l.filter((x) => x.h.profissionalId === profId));
+    const [h1, h2, h3] = (await hs()).map((x) => x.h.id);
+    const ocupante = await m.ag.agendar(m.db, ator, { horarioId: h1, cidadaoId: c1 });
+    await expect(m.ag.bloquearHorarios(m.db, ator, { dia, profissionalId: profId, motivo: "x" })).rejects.toThrow(/motivo do bloqueio/);
+    await expect(m.ag.bloquearHorarios(m.db, ator, { dia, profissionalId: profId, horaInicio: "10:00", horaFim: "09:00", motivo: "Reunião" })).rejects.toThrow(/Hora final/);
+    await expect(m.ag.bloquearHorarios(m.db, { ...ator, perfil: "FARMACEUTICO" as const }, { dia, profissionalId: profId, motivo: "Reunião" })).rejects.toThrow(/negado/);
+    const r = await m.ag.bloquearHorarios(m.db, ator, { dia, profissionalId: profId, motivo: "Reunião de equipe" });
+    expect(r).toEqual({ bloqueados: 2, ocupados: 1 }); // o horário com paciente marcado não é bloqueado
+    const depois = await hs();
+    expect(depois.map((x) => [x.h.bloqueado, x.h.motivoBloqueio])).toEqual([[false, null], [true, "Reunião de equipe"], [true, "Reunião de equipe"]]);
+    await expect(m.ag.agendar(m.db, ator, { horarioId: h2, cidadaoId: c2 })).rejects.toThrow(/Horário bloqueado: Reunião de equipe/);
+    await expect(m.ag.transferirAgendamento(m.db, ator, ocupante.id, h3)).rejects.toThrow(/Horário bloqueado/);
+    expect((await m.ag.bloquearHorarios(m.db, ator, { dia, profissionalId: profId, motivo: "Reunião de equipe" })).bloqueados).toBe(0); // idempotente
+    const v = await m.ag.vagasIntegradas(m.db, ator, { de: dia, ate: dia } as never);
+    const meu = v.find((x) => x.profissionalId === profId)!;
+    expect([meu.total, meu.ocupadas]).toEqual([1, 1]); // bloqueados saem da conta de vagas
+    expect(await m.ag.liberarHorarios(m.db, ator, { dia, profissionalId: profId })).toEqual({ liberados: 2 });
+    const a2 = await m.ag.agendar(m.db, ator, { horarioId: h2, cidadaoId: c2 }); // liberado: agenda
+    expect(a2.horarioId).toBe(h2);
+    // faixa e unidade inteira
+    const r2 = await m.ag.bloquearHorarios(m.db, ator, { dia, horaInicio: "08:40", horaFim: "09:00", motivo: "Feriado" });
+    expect(r2.bloqueados).toBeGreaterThanOrEqual(1);
+    expect((await hs()).find((x) => x.h.id === h3)!.h.motivoBloqueio).toBe("Feriado");
+    await m.ag.liberarHorarios(m.db, ator, { dia });
+    await m.ag.cancelarAgendamento(m.db, ator, ocupante.id, "limpeza"); await m.ag.cancelarAgendamento(m.db, ator, a2.id, "limpeza");
+  });
   it("agenda, impede duplo agendamento e libera após cancelar", async () => {
     const dia = (await m.ag.listarDia(m.db, ator, longe)).filter((x) => x.h.profissionalId === profId);
     const h = dia[0].h.id;

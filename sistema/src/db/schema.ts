@@ -129,6 +129,8 @@ export const agendaHorario = pgTable(
     duracaoMin: integer("duracao_min").notNull(),
     atividade: text("atividade").notNull().default("CONSULTA"),
     especializada: boolean("especializada").notNull().default(false), // SIGSS agco_is_especializada: agenda de atendimento especializado (define o procedimento padrão da consulta)
+    bloqueado: boolean("bloqueado").notNull().default(false), // SIGSS capr_vagas = 0 com capr_motivo_bloqueio: horário fora de atendimento (feriado, férias, recesso, reunião)
+    motivoBloqueio: text("motivo_bloqueio"),
     ...auditoria,
   },
   (t) => [

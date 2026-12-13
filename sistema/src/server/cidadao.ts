@@ -167,3 +167,41 @@ export async function numerosDeProntuario(db: Db, ator: Ator, cidadaoId: string)
     .from(prontuarioNumero).innerJoin(estabelecimento, eq(estabelecimento.id, prontuarioNumero.estabelecimentoId))
     .where(and(eq(prontuarioNumero.cidadaoId, cidadaoId), isNull(prontuarioNumero.excluidoEm))).orderBy(estabelecimento.nome);
 }
+
+export { TIPOS_BLOQUEIO, type TipoBloqueio } from "@/lib/domain/tipos-bloqueio";
+import { TIPOS_BLOQUEIO, type TipoBloqueio } from "@/lib/domain/tipos-bloqueio";
+
+/** Bloqueia o cadastro com o tipo e a observação (SIGSS: bloqueio de paciente). É um alerta exibido ao agendar e na ficha; não impede o agendamento (o SIGSS também não impede). */
+export async function bloquearCidadao(db: Db, ator: Ator, id: string, entrada: { tipo: string; observacao: string }) {
+  exigir(ator.perfil, "cidadao:escrever");
+  z.uuid().parse(id);
+  const d = z.object({ tipo: z.enum(Object.keys(TIPOS_BLOQUEIO) as [TipoBloqueio, ...TipoBloqueio[]]), observacao: z.string().trim().min(3, "Informe a observação do bloqueio").max(300) }).parse(entrada);
+  const [antes] = await db.select({ t: cidadao.bloqueioTipo, o: cidadao.bloqueioObs }).from(cidadao).where(and(eq(cidadao.id, id), isNull(cidadao.excluidoEm)));
+  if (!antes) throw new Error("Paciente não encontrado");
+  await db.update(cidadao).set({ bloqueioTipo: d.tipo, bloqueioObs: d.observacao, atualizadoEm: new Date() }).where(eq(cidadao.id, id));
+  await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "cidadao", entidadeId: id, acao: "ALTERACAO", antes: { bloqueioTipo: antes.t, bloqueioObs: antes.o }, depois: { bloqueioTipo: d.tipo, bloqueioObs: d.observacao } });
+}
+
+/** Remove o bloqueio do cadastro. */
+export async function liberarCidadao(db: Db, ator: Ator, id: string) {
+  exigir(ator.perfil, "cidadao:escrever");
+  z.uuid().parse(id);
+  const [antes] = await db.select({ t: cidadao.bloqueioTipo, o: cidadao.bloqueioObs }).from(cidadao).where(and(eq(cidadao.id, id), isNull(cidadao.excluidoEm)));
+  if (!antes) throw new Error("Paciente não encontrado");
+  if (!antes.t) throw new Error("O cadastro não está bloqueado");
+  await db.update(cidadao).set({ bloqueioTipo: null, bloqueioObs: null, atualizadoEm: new Date() }).where(eq(cidadao.id, id));
+  await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "cidadao", entidadeId: id, acao: "ALTERACAO", antes: { bloqueioTipo: antes.t, bloqueioObs: antes.o }, depois: { bloqueioTipo: null } });
+}
+
+const alerg = z.preprocess((v) => (typeof v === "string" && v.trim() === "" ? null : v), z.string().trim().max(300).nullable().optional());
+/** Registra as alergias (medicamentos, alimentos, outras); texto em branco limpa o campo. Aparecem como alerta na ficha e ao agendar. */
+export async function registrarAlergias(db: Db, ator: Ator, id: string, entrada: { medicamentos?: string | null; alimentos?: string | null; outros?: string | null }) {
+  exigir(ator.perfil, "prontuario:escrever");
+  z.uuid().parse(id);
+  const d = z.object({ medicamentos: alerg, alimentos: alerg, outros: alerg }).parse(entrada);
+  const [antes] = await db.select({ m: cidadao.alergiaMedicamentos, a: cidadao.alergiaAlimentos, o: cidadao.alergiaOutros }).from(cidadao).where(and(eq(cidadao.id, id), isNull(cidadao.excluidoEm)));
+  if (!antes) throw new Error("Paciente não encontrado");
+  const novo = { alergiaMedicamentos: d.medicamentos ?? null, alergiaAlimentos: d.alimentos ?? null, alergiaOutros: d.outros ?? null };
+  await db.update(cidadao).set({ ...novo, atualizadoEm: new Date() }).where(eq(cidadao.id, id));
+  await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "cidadao", entidadeId: id, acao: "ALTERACAO", antes: { alergiaMedicamentos: antes.m, alergiaAlimentos: antes.a, alergiaOutros: antes.o }, depois: novo });
+}

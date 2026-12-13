@@ -3,7 +3,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/db/client";
 import { comoAtor, exigirSessao } from "@/server/auth";
 import { agendar, bloquearHorarios, liberarHorarios, transferirAgendamento, cancelarAgendamento, gerarHorarios, mudarSituacao } from "@/server/agenda";
-import { avisosDoPaciente } from "@/server/avisos";
+import { avisoDeBloqueio, avisosDoPaciente } from "@/server/avisos";
 import { buscarCidadaos } from "@/server/cidadao";
 import { pode } from "@/server/rbac";
 import type { Estado } from "../pacientes/actions";
@@ -29,7 +29,7 @@ export async function marcar(_: Estado, fd: FormData): Promise<Estado> {
     if (achados.length !== 1) return { erro: achados.length === 0 ? "Paciente não encontrado." : "Mais de um paciente: informe CNS ou CPF." };
     await agendar(db, comoAtor(s), { horarioId: String(fd.get("horarioId")), cidadaoId: achados[0].id, urgencia: fd.get("urgencia") === "on", demandaImediata: fd.get("demandaImediata") === "on", encaixe: fd.get("encaixe") === "1", observacao: String(fd.get("observacao") ?? "") });
     revalidatePath("/agenda");
-    const avisos = pode(s.perfil, "prontuario:ler") ? (await avisosDoPaciente(db, comoAtor(s), achados[0].id)).map((x) => x.texto) : [];
+    const avisos = pode(s.perfil, "prontuario:ler") ? (await avisosDoPaciente(db, comoAtor(s), achados[0].id)).map((x) => x.texto) : [await avisoDeBloqueio(db, comoAtor(s), achados[0].id)].flatMap((x) => (x ? [x.texto] : []));
     return { ok: `Agendado: ${achados[0].nome}${avisos.length ? ` — Avisos: ${avisos.join("; ")}` : ""}` };
   } catch (e) { return { erro: msg(e) }; }
 }

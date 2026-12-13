@@ -1,9 +1,10 @@
 "use client";
 import { BLOCOS_BUCAL } from "@/lib/domain/risco-bucal-blocos";
 import { TIPOS_RECEITA } from "@/lib/domain/tipos-receita";
+import { TIPOS_BLOQUEIO } from "@/lib/domain/tipos-bloqueio";
 import { useActionState, useState } from "react";
 import { PERGUNTAS, REFEICOES, RESPOSTA, type Faixa } from "@/lib/integracoes/esus/consumo-alimentar";
-import { numeroProntuario, registrarConsumo, laudarApac, anexar, atender, atestar, planejar, problemar, riscoBucal, cadastrar, receitar, salvarContato, registrarEnf, medicar, planejarOdonto, marcarDente, triar, visitar, vacinar, registrarProcedimento, type Estado } from "./actions";
+import { alergias, bloqueioCadastro, numeroProntuario, registrarConsumo, laudarApac, anexar, atender, atestar, planejar, problemar, riscoBucal, cadastrar, receitar, salvarContato, registrarEnf, medicar, planejarOdonto, marcarDente, triar, visitar, vacinar, registrarProcedimento, type Estado } from "./actions";
 
 const campo = "mt-1 w-full rounded-xl bg-black/[.06] px-4 py-3 text-[17px] text-ink outline-none";
 const rotulo = "block text-[14px] text-muted";
@@ -479,6 +480,35 @@ export function FormProntuario({ cidadaoId, atual }: { cidadaoId: string; atual:
       <label className={rotulo}>Nº do prontuário nesta unidade<input name="numero" defaultValue={atual ?? ""} required maxLength={15} inputMode="numeric" pattern="\d[\d\-]*" title="Só dígitos e hífen" className={`${campo} sm:w-48`} /></label>
       <button disabled={p} className={botao}>{atual ? "Alterar" : "Definir"}</button>
       <Msg e={e} />
+    </form>
+  );
+}
+
+/** Bloqueio do cadastro (alerta ao agendar e na ficha) com tipo e observação. */
+export function FormBloqueioCadastro({ cidadaoId, tipoAtual, obsAtual }: { cidadaoId: string; tipoAtual: string | null; obsAtual: string | null }) {
+  const [e, acao, p] = useActionState<Estado, FormData>(bloqueioCadastro, {});
+  return (
+    <form action={acao} className="mt-3 flex flex-wrap items-end gap-2" aria-label="Bloqueio do cadastro">
+      <input type="hidden" name="cidadaoId" value={cidadaoId} />
+      <label className={rotulo}>Bloqueio do cadastro<select name="tipo" defaultValue={tipoAtual ?? "CADASTRO_INCOMPLETO"} className={`${campo} sm:w-52`}>{Object.entries(TIPOS_BLOQUEIO).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></label>
+      <label className={rotulo}>Observação<input name="observacao" defaultValue={obsAtual ?? ""} maxLength={300} className={`${campo} sm:w-72`} /></label>
+      <button name="acao" value="bloquear" disabled={p} className={botao}>{tipoAtual ? "Alterar bloqueio" : "Bloquear"}</button>
+      {tipoAtual && <button name="acao" value="liberar" disabled={p} className="rounded-full bg-black/[.06] px-5 py-2.5 text-[14px] disabled:opacity-60">Liberar</button>}
+      <Msg e={e} />
+    </form>
+  );
+}
+
+/** Alergias do paciente: medicamentos, alimentos e outras (texto livre); em branco limpa. */
+export function FormAlergias({ cidadaoId, medicamentos, alimentos, outros }: { cidadaoId: string; medicamentos: string | null; alimentos: string | null; outros: string | null }) {
+  const [e, acao, p] = useActionState<Estado, FormData>(alergias, {});
+  return (
+    <form action={acao} className="mt-3 grid gap-2 sm:grid-cols-3" aria-label="Alergias">
+      <input type="hidden" name="cidadaoId" value={cidadaoId} />
+      <label className={rotulo}>Alergia a medicamentos<input name="medicamentos" defaultValue={medicamentos ?? ""} maxLength={300} className={campo} /></label>
+      <label className={rotulo}>Alergia a alimentos<input name="alimentos" defaultValue={alimentos ?? ""} maxLength={300} className={campo} /></label>
+      <label className={rotulo}>Outras alergias<input name="outros" defaultValue={outros ?? ""} maxLength={300} className={campo} /></label>
+      <div className="sm:col-span-3 flex items-center gap-3"><button disabled={p} className={botao}>Salvar alergias</button><Msg e={e} /></div>
     </form>
   );
 }

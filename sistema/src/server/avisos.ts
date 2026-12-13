@@ -2,12 +2,12 @@ import { and, desc, eq, gte, inArray, isNotNull, isNull, lt, sql } from "drizzle
 import { z } from "zod";
 import type { Db } from "@/db/client";
 import { cidadao, exameLab, listaEspera, producaoAmbulatorial, triagem, vacinacao } from "@/db/schema";
-import type { Ator } from "./cidadao";
+import { TIPOS_BLOQUEIO, type Ator, type TipoBloqueio } from "./cidadao";
 import { exigir } from "./rbac";
 
 /** Procedimentos SIGTAP do rastreamento do câncer de colo do útero: coleta e exame citopatológico cérvico-vaginal. */
 export const PROCEDIMENTOS_CITOPATOLOGICO = ["0201020033", "0203010019", "0203010086"] as const;
-export type Aviso = { tipo: "LISTA_ESPERA" | "VACINA" | "CITOPATOLOGICO" | "MEDIDAS"; gravidade: "ALERTA" | "INFO"; texto: string };
+export type Aviso = { tipo: "LISTA_ESPERA" | "VACINA" | "CITOPATOLOGICO" | "MEDIDAS" | "BLOQUEIO" | "ALERGIA"; gravidade: "ALERTA" | "INFO"; texto: string };
 
 const br = (d: string) => d.split("-").reverse().join("/");
 const dia = (d: Date) => new Date(d.getTime() - 3 * 3600000).toISOString().slice(0, 10);
@@ -22,9 +22,13 @@ export async function avisosDoPaciente(db: Db, ator: Ator, cidadaoId: string, ho
   exigir(ator.perfil, "prontuario:ler");
   z.uuid().parse(cidadaoId);
   const hoje = hojeIso ?? dia(new Date());
-  const [c] = await db.select({ nascimento: cidadao.nascimento, sexo: cidadao.sexo }).from(cidadao).where(and(eq(cidadao.id, cidadaoId), isNull(cidadao.excluidoEm)));
+  const [c] = await db.select({ nascimento: cidadao.nascimento, sexo: cidadao.sexo, bloqueioTipo: cidadao.bloqueioTipo, bloqueioObs: cidadao.bloqueioObs, alM: cidadao.alergiaMedicamentos, alA: cidadao.alergiaAlimentos, alO: cidadao.alergiaOutros }).from(cidadao).where(and(eq(cidadao.id, cidadaoId), isNull(cidadao.excluidoEm)));
   if (!c) throw new Error("Paciente não encontrado");
   const avisos: Aviso[] = [];
+  if (c.bloqueioTipo) avisos.push({ tipo: "BLOQUEIO", gravidade: "ALERTA", texto: `Cadastro bloqueado (${TIPOS_BLOQUEIO[c.bloqueioTipo as TipoBloqueio] ?? c.bloqueioTipo}): ${c.bloqueioObs ?? "sem observação"}` });
+  if (c.alM) avisos.push({ tipo: "ALERGIA", gravidade: "ALERTA", texto: `Alergia a medicamentos: ${c.alM}` });
+  if (c.alA) avisos.push({ tipo: "ALERGIA", gravidade: "ALERTA", texto: `Alergia a alimentos: ${c.alA}` });
+  if (c.alO) avisos.push({ tipo: "ALERGIA", gravidade: "ALERTA", texto: `Outras alergias: ${c.alO}` });
 
   const espera = await db.select({ tipo: listaEspera.tipo, cboNome: listaEspera.cboNome, procedimento: listaEspera.procedimento, criadoEm: listaEspera.criadoEm, protocolo: listaEspera.protocolo })
     .from(listaEspera).where(and(eq(listaEspera.cidadaoId, cidadaoId), eq(listaEspera.situacao, "ESP"), isNull(listaEspera.excluidoEm))).orderBy(listaEspera.criadoEm).limit(5);
@@ -49,4 +53,13 @@ export async function avisosDoPaciente(db: Db, ator: Ator, cidadaoId: string, ho
   if (!m) avisos.push({ tipo: "MEDIDAS", gravidade: "INFO", texto: "Nenhum peso e altura registrados" });
   else if (dia(m.em) < corteM.toISOString().slice(0, 10)) avisos.push({ tipo: "MEDIDAS", gravidade: "INFO", texto: `Últimas medidas (peso e altura) de ${br(dia(m.em))}: há mais de 1 ano` });
   return avisos;
+}
+
+/** Só o alerta de bloqueio do cadastro (dado de cadastro, não clínico): vale para a recepção, que não lê o prontuário. */
+export async function avisoDeBloqueio(db: Db, ator: Ator, cidadaoId: string): Promise<Aviso | null> {
+  exigir(ator.perfil, "cidadao:ler");
+  z.uuid().parse(cidadaoId);
+  const [c] = await db.select({ t: cidadao.bloqueioTipo, o: cidadao.bloqueioObs }).from(cidadao).where(and(eq(cidadao.id, cidadaoId), isNull(cidadao.excluidoEm)));
+  if (!c?.t) return null;
+  return { tipo: "BLOQUEIO", gravidade: "ALERTA", texto: `Cadastro bloqueado (${TIPOS_BLOQUEIO[c.t as TipoBloqueio] ?? c.t}): ${c.o ?? "sem observação"}` };
 }

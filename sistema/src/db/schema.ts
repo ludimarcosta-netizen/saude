@@ -63,6 +63,9 @@ export const cidadao = pgTable(
     uf: text("uf"),
     // Identificação complementar (cadastro individual do e-SUS): domínios LEDI.
     racaCor: integer("raca_cor"), // 1 branca, 2 preta, 3 parda, 4 amarela, 5 indígena
+    bloqueioTipo: text("bloqueio_tipo"), // SIGSS isen_is_bloqueado + tb_tipo_bloqueio: OBITO, CADASTRO_INCOMPLETO, OUTRO_MUNICIPIO, FALTA_DOCUMENTACAO, OUTROS_MOTIVOS, ABSENTEISMO; alerta, não impede agendar
+    bloqueioObs: text("bloqueio_obs"),
+    alergiaMedicamentos: text("alergia_medicamentos"), alergiaAlimentos: text("alergia_alimentos"), alergiaOutros: text("alergia_outros"), // SIGSS isen_alerg_*
     etnia: text("etnia"), // código da etnia indígena (tabela `etnia`, 4 caracteres); só com raça/cor indígena
     nacionalidade: integer("nacionalidade"), // 1 brasileira, 2 naturalizada, 3 estrangeira
     nomePai: text("nome_pai"),

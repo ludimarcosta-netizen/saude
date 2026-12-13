@@ -1,28 +1,71 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+
+/** Nota de uma voz pt-BR: neural ("Natural", "Online") e a do Google vencem as vozes antigas; pt-PT perde. */
+export function notaDaVoz(v: { name: string; lang: string }): number {
+  let n = 0;
+  if (/^pt[-_]BR/i.test(v.lang)) n += 50; else if (/^pt/i.test(v.lang)) n += 10; else return -1;
+  if (/natural/i.test(v.name)) n += 100;
+  if (/online/i.test(v.name)) n += 80;
+  if (/google/i.test(v.name)) n += 60;
+  if (/francisca|thalita|antonio|antônio|brenda|giovanna|leila|fernanda|vitoria|vitória/i.test(v.name)) n += 20;
+  if (/maria/i.test(v.name)) n += 10;
+  if (/daniel/i.test(v.name)) n += 5;
+  return n;
+}
 
 /**
  * Atualiza o painel a cada 5 s sem recarregar a página (recarregar perde a permissão de áudio do navegador) e, com a voz ligada,
- * fala só as chamadas novas (SIGSS: textToSpeech). As chamadas já exibidas ao abrir a página não são repetidas.
+ * fala só as chamadas novas (SIGSS: textToSpeech). As chamadas já exibidas ao abrir a página não são repetidas. A voz é a melhor pt-BR instalada
+ * (ou a escolhida no seletor, que fica guardada no navegador); no Edge há vozes neurais ("Natural") bem melhores que as antigas do Windows.
  */
 export function PainelVivo({ chamadas }: { chamadas: { chave: string; fala: string }[] }) {
   const router = useRouter();
   const [voz, setVoz] = useState(false);
+  const [vozes, setVozes] = useState<SpeechSynthesisVoice[]>([]);
+  const [escolhida, setEscolhida] = useState("");
   const vistas = useRef<Set<string> | null>(null);
   useEffect(() => { const t = setInterval(() => router.refresh(), 5000); return () => clearInterval(t); }, [router]);
+  useEffect(() => {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+    const carregar = () => setVozes(window.speechSynthesis.getVoices().filter((v) => notaDaVoz(v) >= 0).sort((a, b) => notaDaVoz(b) - notaDaVoz(a)));
+    const inicio = setTimeout(() => { carregar(); setEscolhida(window.localStorage.getItem("painel.voz") ?? ""); }, 0); // fora do corpo do efeito: o React não aceita setState síncrono aqui
+    window.speechSynthesis.addEventListener("voiceschanged", carregar);
+    return () => { clearTimeout(inicio); window.speechSynthesis.removeEventListener("voiceschanged", carregar); };
+  }, []);
+  const falar = useCallback((texto: string) => {
+    const u = new SpeechSynthesisUtterance(texto);
+    u.lang = "pt-BR"; u.rate = 0.92;
+    const v = vozes.find((x) => x.name === escolhida) ?? vozes[0];
+    if (v) u.voice = v;
+    window.speechSynthesis.speak(u);
+  }, [vozes, escolhida]);
   useEffect(() => {
     if (vistas.current === null) { vistas.current = new Set(chamadas.map((c) => c.chave)); return; }
     const novas = chamadas.filter((c) => !vistas.current!.has(c.chave));
     novas.forEach((c) => vistas.current!.add(c.chave));
     if (!voz || !novas.length || typeof window === "undefined" || !("speechSynthesis" in window)) return;
     window.speechSynthesis.cancel();
-    for (const c of [...novas].reverse()) { const u = new SpeechSynthesisUtterance(c.fala); u.lang = "pt-BR"; u.rate = 0.9; window.speechSynthesis.speak(u); }
-  }, [chamadas, voz]);
+    for (const c of [...novas].reverse()) falar(c.fala);
+  }, [chamadas, voz, falar]);
   function alternar() {
     const ligar = !voz;
     setVoz(ligar);
-    if (ligar && "speechSynthesis" in window) { const u = new SpeechSynthesisUtterance("Voz ativada"); u.lang = "pt-BR"; window.speechSynthesis.speak(u); } // o clique libera o áudio
+    if (ligar && "speechSynthesis" in window) falar("Voz ativada"); // o clique libera o áudio
   }
-  return <button type="button" onClick={alternar} aria-pressed={voz} className="fixed bottom-3 right-3 rounded-full border border-hairline bg-white px-3 py-1 text-[13px] text-muted opacity-60 hover:opacity-100">{voz ? "Voz ligada" : "Ligar voz"}</button>;
+  function escolher(nome: string) {
+    setEscolhida(nome);
+    window.localStorage.setItem("painel.voz", nome);
+    const u = new SpeechSynthesisUtterance("Senha ene, zero, zero, dois. Guichê um.");
+    u.lang = "pt-BR"; u.rate = 0.92;
+    const v = vozes.find((x) => x.name === nome); if (v) u.voice = v;
+    window.speechSynthesis.cancel(); window.speechSynthesis.speak(u);
+  }
+  return (
+    <div className="fixed bottom-3 right-3 flex items-center gap-2 opacity-60 hover:opacity-100">
+      {vozes.length > 1 && <select aria-label="Voz do painel" value={escolhida || vozes[0]?.name} onChange={(e) => escolher(e.target.value)} className="max-w-56 rounded-full border border-hairline bg-white px-2 py-1 text-[12px] text-muted">{vozes.map((v) => <option key={v.name} value={v.name}>{v.name.replace(/ - Portuguese.*$/, "")}</option>)}</select>}
+      <button type="button" onClick={alternar} aria-pressed={voz} className="rounded-full border border-hairline bg-white px-3 py-1 text-[13px] text-muted">{voz ? "Voz ligada" : "Ligar voz"}</button>
+    </div>
+  );
 }

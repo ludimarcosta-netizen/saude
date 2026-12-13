@@ -37,6 +37,35 @@ describe("pré-natal: gestação e painel (PostgreSQL real)", () => {
     await expect(m.g.registrarGestacao(m.db, ator, { cidadaoId: mulher, dum: dias(400) } as never)).rejects.toThrow(/300 dias/);
     await expect(m.g.registrarGestacao(m.db, { ...ator, perfil: "RECEPCAO" }, { cidadaoId: mulher, dum: dias(10) } as never)).rejects.toThrow(/negado/);
   });
+  it("consulta de pré-natal: grava edema, altura uterina, BCF, movimento fetal e vacinação; valida limites, datas, unidade e permissão", async () => {
+    const [g] = await m.db.select().from(m.s.gestacao).where(eq(m.s.gestacao.cidadaoId, mulher));
+    const c = await m.g.registrarConsultaPreNatal(m.db, ator, { gestacaoId: g.id, data: dias(7), edema: "1", alturaUterinaCm: "12,5", bcf: "142", movimentoFetal: "S", vacinaEmDia: "N" } as never);
+    expect([c.edema, c.alturaUterinaCm, c.bcf, c.movimentoFetal, c.vacinaEmDia, c.data]).toEqual([1, "12.5", 142, true, false, dias(7)]);
+    const c2 = await m.g.registrarConsultaPreNatal(m.db, ator, { gestacaoId: g.id, bcf: 150 } as never); // só um dado, data = hoje
+    expect([c2.bcf, c2.edema, c2.movimentoFetal]).toEqual([150, null, null]);
+    expect((await m.g.consultasPreNatal(m.db, ator, g.id)).map((x) => x.bcf)).toEqual([150, 142]); // mais recente primeiro
+    const antes = (await m.g.painelPreNatal(m.db, ator)).linhas.find((x) => x.cidadaoId === mulher)!.consultas;
+    await m.g.registrarConsultaPreNatal(m.db, ator, { gestacaoId: g.id, data: dias(7), bcf: 141 } as never); // mesmo dia da primeira: não conta duas vezes
+    expect((await m.g.painelPreNatal(m.db, ator)).linhas.find((x) => x.cidadaoId === mulher)!.consultas).toBe(antes);
+    expect((await m.g.consultasPreNatal(m.db, ator, g.id)).map((x) => x.bcf)).toEqual([150, 141, 142]); // no mesmo dia, a criada por último vem antes
+    await expect(m.g.registrarConsultaPreNatal(m.db, ator, { gestacaoId: g.id } as never)).rejects.toThrow(/ao menos um dado/);
+    await expect(m.g.registrarConsultaPreNatal(m.db, ator, { gestacaoId: g.id, bcf: 30 } as never)).rejects.toThrow(/BCF/);
+    await expect(m.g.registrarConsultaPreNatal(m.db, ator, { gestacaoId: g.id, edema: 4 } as never)).rejects.toThrow(/Edema/);
+    await expect(m.g.registrarConsultaPreNatal(m.db, ator, { gestacaoId: g.id, alturaUterinaCm: 80 } as never)).rejects.toThrow(/Altura uterina/);
+    await expect(m.g.registrarConsultaPreNatal(m.db, ator, { gestacaoId: g.id, bcf: 140, data: dias(-3) } as never)).rejects.toThrow(/futuro/);
+    await expect(m.g.registrarConsultaPreNatal(m.db, ator, { gestacaoId: g.id, bcf: 140, data: dias(200) } as never)).rejects.toThrow(/anterior à DUM/);
+    await expect(m.g.registrarConsultaPreNatal(m.db, { ...ator, estabelecimentoId: "00000000-0000-4000-8000-000000000000" }, { gestacaoId: g.id, bcf: 140 } as never)).rejects.toThrow(/não encontrada/);
+    await expect(m.g.registrarConsultaPreNatal(m.db, { ...ator, perfil: "RECEPCAO" }, { gestacaoId: g.id, bcf: 140 } as never)).rejects.toThrow(/negado/);
+  });
+  it("gestação guarda planejamento, tipo de gravidez e o histórico obstétrico completo", async () => {
+    const m2 = (await m.cid.criarCidadao(m.db, ator, { nome: `Gestante Hist ${suf}`, nascimento: "1995-04-04", sexo: "F", cns: cns("89806" + "71" + suf) })).id;
+    const g = await m.g.registrarGestacao(m.db, ator, { cidadaoId: m2, dum: dias(30), gravidezPlanejada: "S", tipoGravidez: "GEMELAR", nascidosVivos: "2", nascidosMortos: "1", vivem: "2", rnMaior4500: "1", mortosPrimeiraSemana: "0", mortosAposPrimeiraSemana: "1", partosDomiciliares: "1", desfechoMenosUmAno: "N" } as never);
+    expect([g.gravidezPlanejada, g.tipoGravidez, g.nascidosVivos, g.nascidosMortos, g.vivem, g.rnMaior4500, g.mortosAposPrimeiraSemana, g.partosDomiciliares, g.desfechoMenosUmAno]).toEqual([true, "GEMELAR", 2, 1, 2, 1, 1, 1, false]);
+    const m3 = (await m.cid.criarCidadao(m.db, ator, { nome: `Gestante Sem ${suf}`, nascimento: "1996-04-04", sexo: "F", cns: cns("89806" + "72" + suf) })).id;
+    const g3 = await m.g.registrarGestacao(m.db, ator, { cidadaoId: m3, dum: dias(30) } as never);
+    expect([g3.gravidezPlanejada, g3.tipoGravidez, g3.nascidosVivos, g3.desfechoMenosUmAno]).toEqual([null, null, 0, null]); // não informado
+    await expect(m.g.registrarGestacao(m.db, ator, { cidadaoId: (await m.cid.criarCidadao(m.db, ator, { nome: `Gestante Inv ${suf}`, nascimento: "1997-04-04", sexo: "F", cns: cns("89806" + "73" + suf) })).id, dum: dias(30), tipoGravidez: "QUADRUPLA" } as never)).rejects.toThrow();
+  });
   it("painel conta ativas, risco, consulta no 1º trimestre e faixa etária", async () => {
     // consulta finalizada 60 dias atrás: dentro das 13 semanas e 6 dias da DUM (70 dias atrás)
     await m.db.insert(m.s.atendimento).values({ cidadaoId: mulher, profissionalId: ator.usuarioId, estabelecimentoId: ator.estabelecimentoId, status: "FINALIZADO", finalizadoEm: new Date(Date.now() - 60 * 86400000), avaliacao: "x", plano: "y" } as never);

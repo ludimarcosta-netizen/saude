@@ -1174,12 +1174,33 @@ export const gestacao = pgTable("gestacao", {
   fatoresRisco: text("fatores_risco").array().notNull().default(sql`'{}'::text[]`), // alcool, cigarro, hiv, ciur... (prna_ga_*)
   localParto: text("local_parto"), // HOSPITAL, DOMICILIO, OUTRO
   intercorrenciasParto: text("intercorrencias_parto").array().notNull().default(sql`'{}'::text[]`), // febre, hemorragia, infeccao, problema_mama
+  gravidezPlanejada: boolean("gravidez_planejada"), // SIGSS prna "Gravidez planejada" (nulo = não informado)
+  tipoGravidez: text("tipo_gravidez"), // UNICA, GEMELAR, TRIPLA_OU_MAIS, IGNORADO (SIGSS tb_tipo_gravidez)
+  nascidosVivos: integer("nascidos_vivos").notNull().default(0), nascidosMortos: integer("nascidos_mortos").notNull().default(0), vivem: integer("vivem").notNull().default(0),
+  rnMaior4500: integer("rn_maior_4500").notNull().default(0), mortosPrimeiraSemana: integer("mortos_primeira_semana").notNull().default(0),
+  mortosAposPrimeiraSemana: integer("mortos_apos_primeira_semana").notNull().default(0), partosDomiciliares: integer("partos_domiciliares").notNull().default(0),
+  desfechoMenosUmAno: boolean("desfecho_menos_um_ano"), // "Desfecho da última gestação aconteceu em menos de 1 ano?"
   observacao: text("observacao"),
   ...auditoria,
 }, (t) => [
   uniqueIndex("gestacao_ativa_cidadao").on(t.cidadaoId).where(sql`status = 'ATIVA'`),
   index("gestacao_unidade").on(t.estabelecimentoId, t.status),
 ]);
+
+/** Consulta de pré-natal (SIGSS tb_prna_agco): acompanhamento clínico por consulta. Edema 0 (-), 1 (+), 2 (++), 3 (+++). */
+export const gestacaoConsulta = pgTable("gestacao_consulta", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  gestacaoId: uuid("gestacao_id").notNull().references(() => gestacao.id),
+  estabelecimentoId: uuid("estabelecimento_id").notNull().references(() => estabelecimento.id),
+  profissionalId: uuid("profissional_id").notNull().references(() => usuario.id),
+  data: date("data").notNull(),
+  edema: integer("edema"),
+  alturaUterinaCm: numeric("altura_uterina_cm", { precision: 4, scale: 1 }),
+  bcf: integer("bcf"), // batimentos cardíacos fetais por minuto
+  movimentoFetal: boolean("movimento_fetal"),
+  vacinaEmDia: boolean("vacina_em_dia"),
+  ...auditoria,
+}, (t) => [index("gestacao_consulta_gestacao").on(t.gestacaoId, t.data)]);
 
 /** Estratificação de risco familiar (escala do SIGSS: tb_risco_familiar). Histórico por família. */
 export const riscoFamiliar = pgTable("risco_familiar", {

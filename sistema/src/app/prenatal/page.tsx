@@ -5,7 +5,8 @@ import { comoAtor, exigirSessao } from "@/server/auth";
 import { painelPreNatal } from "@/server/gestacao";
 import { exigir, pode } from "@/server/rbac";
 import { acao } from "./actions";
-import { FormGestacao } from "./Formularios";
+import { hoje as hojeBrasilia } from "@/server/estoque";
+import { FormConsultaPreNatal, FormGestacao } from "./Formularios";
 
 const dm = (d: string) => d.split("-").reverse().join("/");
 const ROTULO: Record<string, string> = { HABITUAL: "Habitual", INTERMEDIARIO: "Intermediário", ALTO: "Alto" };
@@ -27,6 +28,7 @@ export default async function PreNatal() {
       <Card className="mb-6"><h2 className="mb-2 text-[17px] font-semibold">Por faixa etária</h2>
         <p className="text-[14px]">{p.faixas.map((f) => <span key={f.rotulo} className="mr-4">{f.rotulo}: <b>{f.n}</b></span>)}</p></Card>
       {escreve && <Card className="mb-6"><h2 className="mb-3 text-[17px] font-semibold">Registrar gestação</h2><FormGestacao /></Card>}
+      {escreve && <Card className="mb-6"><h2 className="mb-3 text-[17px] font-semibold">Registrar consulta de pré-natal</h2><FormConsultaPreNatal hoje={hojeBrasilia()} /></Card>}
       <Card>
         <h2 className="mb-2 text-[17px] font-semibold">Gestantes em acompanhamento</h2>
         {p.linhas.length === 0 ? <p className="py-6 text-center text-muted">Nenhuma gestação ativa nesta unidade.</p> : (

@@ -514,3 +514,8 @@ As demais áreas (agenda, Consulta Integrada, Recepção, estoque, internação,
 
 ### Cotas gerais/SESA/automáticas (conferido em 13/12/2026, leitura no SIGSS)
 - `tb_cota_geral` (valor por período), `tb_cotas_sesa`, `tb_conf_cota_auto` e `tb_cota_gerada_auto`: **0 registros**, sem uso; não serão criadas. `tb_cotas_convenios` (3.509 registros) é a cota entre unidades, já coberta por `/agenda/cotas`; a importação das cotas antigas fica para a importação real.
+
+### Conferência de 13/12/2026 (leitura no SIGSS)
+- **Serviço Social** (atendimento, agendamento, atividade coletiva, estudo, parecer e encaminhamento social, benefícios): **0 registros** em todas as tabelas (`tb_beneficios` tem 1 cadastro); não será portado. `tb_info_sigi` (144) é cadastro do módulo SIGI, não atendimento social.
+- `tb_isen_info_prontuario` (6.568): é o número de prontuário por unidade, já importado (0080).
+- **Decisão do usuário (13/12/2026):** os impressos sem modelo no backup (FAM5, FAM17, ficha CISA, demais orientações) saem da lista de pendências: sem layout no banco, não eram usados de forma que se possa reproduzir; "a gente vê depois".

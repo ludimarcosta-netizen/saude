@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 process.loadEnvFile(".env");
 const suf = String(Date.now()).slice(-6);
 const ator = { usuarioId: "", estabelecimentoId: "", perfil: "ADMIN" as const };
-const esp = `Cardiologia ${suf}`;
+const esp = `Cardiologia ${Date.now()}`; // relógio inteiro: com 6 dígitos o nome se repetia a cada ~17 min e pedidos abertos de execuções antigas entravam na fila
 const just = "Dor torácica atípica recorrente, ECG alterado";
 
 describe("regulação: encaminhamentos e fila por risco (PostgreSQL real)", () => {

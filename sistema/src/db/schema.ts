@@ -1244,6 +1244,7 @@ export const gestacaoConsulta = pgTable("gestacao_consulta", {
   bcf: integer("bcf"), // batimentos cardíacos fetais por minuto
   movimentoFetal: boolean("movimento_fetal"),
   vacinaEmDia: boolean("vacina_em_dia"),
+  risco: text("risco"), // risco gestacional na data da consulta (SIGSS prag_risco: 1 habitual, 2 intermediário, 3 alto); nulo nas consultas antigas
   ...auditoria,
 }, (t) => [index("gestacao_consulta_gestacao").on(t.gestacaoId, t.data)]);
 

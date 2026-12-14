@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 
 process.loadEnvFile(".env");
 const ator = { usuarioId: "", estabelecimentoId: "", perfil: "ADMIN" as const };
@@ -56,6 +56,23 @@ describe("pré-natal: gestação e painel (PostgreSQL real)", () => {
     await expect(m.g.registrarConsultaPreNatal(m.db, ator, { gestacaoId: g.id, bcf: 140, data: dias(200) } as never)).rejects.toThrow(/anterior à DUM/);
     await expect(m.g.registrarConsultaPreNatal(m.db, { ...ator, estabelecimentoId: "00000000-0000-4000-8000-000000000000" }, { gestacaoId: g.id, bcf: 140 } as never)).rejects.toThrow(/não encontrada/);
     await expect(m.g.registrarConsultaPreNatal(m.db, { ...ator, perfil: "RECEPCAO" }, { gestacaoId: g.id, bcf: 140 } as never)).rejects.toThrow(/negado/);
+  });
+  it("risco por consulta: guarda o risco vigente; informar outro atualiza a gestação com auditoria; o risco sozinho vale; inválido recusa", async () => {
+    const [g] = await m.db.select().from(m.s.gestacao).where(eq(m.s.gestacao.cidadaoId, mulher));
+    const risco = async () => (await m.db.select().from(m.s.gestacao).where(eq(m.s.gestacao.id, g.id)))[0].risco;
+    const inicial = await risco();
+    const novo = inicial === "ALTO" ? "INTERMEDIARIO" : "ALTO"; // sempre diferente do atual
+    const c1 = await m.g.registrarConsultaPreNatal(m.db, ator, { gestacaoId: g.id, bcf: 138 } as never); // sem informar: o da gestação
+    expect(c1.risco).toBe(inicial);
+    const c2 = await m.g.registrarConsultaPreNatal(m.db, ator, { gestacaoId: g.id, risco: novo } as never); // só o risco já é um registro válido
+    expect([c2.risco, await risco()]).toEqual([novo, novo]);
+    const c3 = await m.g.registrarConsultaPreNatal(m.db, ator, { gestacaoId: g.id, bcf: 140 } as never); // não informa: mantém o risco da gestação
+    expect(c3.risco).toBe(novo);
+    const aud = await m.db.select().from(m.s.auditLog).where(and(eq(m.s.auditLog.entidade, "gestacao"), eq(m.s.auditLog.entidadeId, g.id), eq(m.s.auditLog.acao, "ALTERACAO")));
+    expect(aud.some((x) => JSON.stringify(x.depois) === JSON.stringify({ risco: novo, origem: "CONSULTA_PRE_NATAL" }))).toBe(true);
+    await expect(m.g.registrarConsultaPreNatal(m.db, ator, { gestacaoId: g.id, risco: "MEDIO" } as never)).rejects.toThrow();
+    await m.g.alterarRisco(m.db, ator, g.id, inicial); // devolve o risco original: os testes seguintes não dependem deste
+    expect(await risco()).toBe(inicial);
   });
   it("gestação guarda planejamento, tipo de gravidez e o histórico obstétrico completo", async () => {
     const m2 = (await m.cid.criarCidadao(m.db, ator, { nome: `Gestante Hist ${suf}`, nascimento: "1995-04-04", sexo: "F", cns: cns("89806" + "71" + suf) })).id;

@@ -1,0 +1,1 @@
+ALTER TABLE "gestacao_consulta" ADD COLUMN "risco" text;

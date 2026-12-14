@@ -129,22 +129,29 @@ export const consultaPreNatalSchema = z.object({
   alturaUterinaCm: numOpc(1, 60, "Altura uterina: 1 a 60 cm"),
   bcf: z.preprocess(vazio, z.coerce.number().int().min(60, "BCF: 60 a 220 bpm").max(220, "BCF: 60 a 220 bpm").optional()),
   movimentoFetal: simNao, vacinaEmDia: simNao,
+  /** Risco na consulta (SIGSS: seletor da consulta). Sem informar, vale o risco da gestação; informando outro, a gestação passa a ter esse risco. */
+  risco: z.preprocess(vazio, z.enum(RISCOS_GESTACIONAIS).optional()),
 });
 
 /** Registra o acompanhamento de uma consulta de pré-natal (SIGSS tb_prna_agco): edema, altura uterina, BCF, movimento fetal e vacinação em dia. Ao menos um campo; a data não pode ser futura nem anterior à DUM. */
 export async function registrarConsultaPreNatal(db: Db, ator: Ator, entrada: z.input<typeof consultaPreNatalSchema>) {
   exigir(ator.perfil, "prontuario:escrever");
   const d = consultaPreNatalSchema.parse(entrada);
-  if (d.edema === undefined && d.alturaUterinaCm === undefined && d.bcf === undefined && d.movimentoFetal === undefined && d.vacinaEmDia === undefined) throw new Error("Informe ao menos um dado da consulta");
+  if (d.edema === undefined && d.alturaUterinaCm === undefined && d.bcf === undefined && d.movimentoFetal === undefined && d.vacinaEmDia === undefined && d.risco === undefined) throw new Error("Informe ao menos um dado da consulta");
   const [g] = await db.select().from(gestacao).where(and(eq(gestacao.id, d.gestacaoId), eq(gestacao.estabelecimentoId, ator.estabelecimentoId), eq(gestacao.status, "ATIVA"), isNull(gestacao.excluidoEm)));
   if (!g) throw new Error("Gestação ativa não encontrada nesta unidade");
   const data = d.data ?? hojeBr();
+  const risco = d.risco ?? (g.risco as (typeof RISCOS_GESTACIONAIS)[number]);
   if (data > hojeBr()) throw new Error("Data da consulta no futuro");
   if (data < g.dum) throw new Error("Consulta anterior à DUM");
   return db.transaction(async (tx) => {
     const [c] = await tx.insert(gestacaoConsulta).values({ gestacaoId: g.id, estabelecimentoId: ator.estabelecimentoId, profissionalId: ator.usuarioId, data, edema: d.edema ?? null,
-      alturaUterinaCm: d.alturaUterinaCm === undefined ? null : d.alturaUterinaCm.toFixed(1), bcf: d.bcf ?? null, movimentoFetal: d.movimentoFetal ?? null, vacinaEmDia: d.vacinaEmDia ?? null }).returning();
-    await tx.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "gestacao_consulta", entidadeId: c.id, acao: "INCLUSAO", depois: { gestacaoId: g.id, data } });
+      alturaUterinaCm: d.alturaUterinaCm === undefined ? null : d.alturaUterinaCm.toFixed(1), bcf: d.bcf ?? null, movimentoFetal: d.movimentoFetal ?? null, vacinaEmDia: d.vacinaEmDia ?? null, risco }).returning();
+    if (risco !== g.risco) {
+      await tx.update(gestacao).set({ risco, atualizadoEm: new Date() }).where(eq(gestacao.id, g.id));
+      await tx.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "gestacao", entidadeId: g.id, acao: "ALTERACAO", antes: { risco: g.risco }, depois: { risco, origem: "CONSULTA_PRE_NATAL" } });
+    }
+    await tx.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "gestacao_consulta", entidadeId: c.id, acao: "INCLUSAO", depois: { gestacaoId: g.id, data, risco } });
     return c;
   });
 }

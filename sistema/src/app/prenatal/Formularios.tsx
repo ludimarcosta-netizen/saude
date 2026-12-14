@@ -47,6 +47,7 @@ export function FormConsultaPreNatal({ hoje }: { hoje: string }) {
       <label className={rot}>BCF (bpm)<input name="bcf" inputMode="numeric" placeholder="140" className={campo} /></label>
       <label className={rot}>Movimentação fetal<select name="movimentoFetal" defaultValue="" className={campo}><option value="">—</option><option value="S">Sim</option><option value="N">Não</option></select></label>
       <label className={rot}>Vacinação em dia<select name="vacinaEmDia" defaultValue="" className={campo}><option value="">—</option><option value="S">Sim</option><option value="N">Não</option></select></label>
+      <label className={rot}>Risco gestacional<select name="risco" defaultValue="" className={campo}><option value="">Manter o atual</option><option value="HABITUAL">Risco habitual</option><option value="INTERMEDIARIO">Risco intermediário</option><option value="ALTO">Alto risco</option></select></label>
       <div className="flex items-end sm:col-span-4"><button disabled={p} className="rounded-full bg-accent px-5 py-2.5 text-[14px] text-white disabled:opacity-60">Registrar consulta</button></div>
       <div className="sm:col-span-4">{e.erro && <p role="alert" className="text-[13px] text-bad">{e.erro}</p>}{e.ok && <p role="status" className="text-[13px] text-ok">{e.ok}</p>}</div>
     </form>

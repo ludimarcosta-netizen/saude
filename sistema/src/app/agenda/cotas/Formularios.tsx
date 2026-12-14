@@ -1,9 +1,9 @@
-"use client";
+﻿"use client";
 import { useActionState } from "react";
 import type { Estado } from "../../pacientes/actions";
 import { novaCota } from "./actions";
 
-const campo = "mt-0.5 block w-full border border-[#9fb6cc] bg-white px-1 py-0.5 text-[12px]";
+const campo = "mt-0.5 block w-full rounded-lg border border-hairline bg-card bg-white px-1 py-0.5 text-[12px]";
 
 export function FormCota({ unidades, hoje }: { unidades: { id: string; nome: string }[]; hoje: string }) {
   const [e, acao, p] = useActionState<Estado, FormData>(novaCota, {});
@@ -16,7 +16,7 @@ export function FormCota({ unidades, hoje }: { unidades: { id: string; nome: str
       <label>Quantidade *<input name="quantidade" inputMode="numeric" required className={campo} /></label>
       <label className="flex items-end gap-1 pb-1"><input type="checkbox" name="bloqueia" />Bloquear quando esgotar</label>
       <label className="sm:col-span-2">Observação<input name="observacao" maxLength={200} className={campo} /></label>
-      <div className="flex items-end"><button disabled={p} className="border border-[#2f5b87] bg-gradient-to-b from-[#5a8fc2] to-[#3f74a8] px-4 py-1 text-[12px] text-white disabled:opacity-60">Criar cota</button></div>
+      <div className="flex items-end"><button disabled={p} className="rounded-lg bg-accent px-4 py-1.5 text-[13px] font-medium text-white shadow-xs transition hover:bg-accent-hover disabled:opacity-60">Criar cota</button></div>
       <div className="sm:col-span-6">{e.erro && <p role="alert" className="text-bad">{e.erro}</p>}{e.ok && <p role="status" className="text-ok">{e.ok}</p>}</div>
     </form>
   );

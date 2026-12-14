@@ -1,4 +1,4 @@
-import { Shell } from "@/components/Shell";
+﻿import { Shell } from "@/components/Shell";
 import { db } from "@/db/client";
 import { comoAtor, exigirSessao } from "@/server/auth";
 import { listarLocais } from "@/server/locais";
@@ -20,12 +20,12 @@ export default async function Locais() {
         {escreve && <FormLocal />}
         <p className="text-[12px] text-muted">O nome precisa ser igual ao digitado na chamada (maiúsculas não importam). Local sem cadastro aparece com a cor padrão.</p>
         <table className="w-full border-collapse text-[12px]">
-          <thead><tr className="bg-gradient-to-b from-[#f4f8fc] to-[#d5e2ef] text-left"><th className="px-1">Cor</th><th className="px-1">Local</th><th /></tr></thead>
+          <thead><tr className="border-b border-hairline bg-surface-soft text-left text-[12px] font-semibold text-ink-secondary"><th className="px-1">Cor</th><th className="px-1">Local</th><th /></tr></thead>
           <tbody>
             {locais.length === 0 && <tr><td colSpan={3} className="px-3 py-8 text-center text-muted">Nenhum local cadastrado</td></tr>}
             {locais.map((l) => (
-              <tr key={l.id} className="border-b border-[#dfe8f1]">
-                <td className="px-1"><span aria-label={`Cor ${l.cor}`} className="inline-block h-4 w-8 border border-[#9fb6cc]" style={{ background: l.cor }} /></td>
+              <tr key={l.id} className="border-b border-hairline">
+                <td className="px-1"><span aria-label={`Cor ${l.cor}`} className="inline-block h-4 w-8 rounded-lg border border-hairline bg-card" style={{ background: l.cor }} /></td>
                 <td className="px-1">{l.nome}</td>
                 <td className="px-1">{escreve && <form action={removerLocal}><input type="hidden" name="id" value={l.id} /><button className="text-accent">Excluir</button></form>}</td>
               </tr>))}

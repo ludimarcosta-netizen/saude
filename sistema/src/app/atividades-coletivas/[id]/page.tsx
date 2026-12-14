@@ -10,7 +10,7 @@ import { pode } from "@/server/rbac";
 import { excluir, remover } from "../actions";
 import { FormParticipante } from "../Formularios";
 
-const th = "border border-[#b9cadb] px-1";
+const th = "border-b border-hairline px-3 py-2";
 const br = (d: string) => d.split("-").reverse().join("/");
 /** Atividade coletiva: dados da ação, participantes nominais (com medidas) e exclusão. */
 export default async function Atividade({ params }: { params: Promise<{ id: string }> }) {
@@ -35,11 +35,11 @@ export default async function Atividade({ params }: { params: Promise<{ id: stri
         <div className="janela-titulo">Participantes ({d.participantes.length})</div>
         <div className="overflow-x-auto p-3">
           <table className="w-full border-collapse text-[12px]">
-            <thead><tr className="bg-gradient-to-b from-[#f4f8fc] to-[#d5e2ef] text-left"><th className={th}>Nome</th><th className={th}>Nascimento</th><th className={th}>CNS</th><th className={th}>Peso</th><th className={th}>Altura</th><th className={th}>Aval. alterada</th><th className={th}>Cessou fumo</th><th className={th}>Abandonou</th><th className={th}>Sessão</th>{escreve && <th className={th} />}</tr></thead>
+            <thead><tr className="border-b border-hairline bg-surface-soft text-left text-[12px] font-semibold text-ink-secondary"><th className={th}>Nome</th><th className={th}>Nascimento</th><th className={th}>CNS</th><th className={th}>Peso</th><th className={th}>Altura</th><th className={th}>Aval. alterada</th><th className={th}>Cessou fumo</th><th className={th}>Abandonou</th><th className={th}>Sessão</th>{escreve && <th className={th} />}</tr></thead>
             <tbody>
               {d.participantes.length === 0 && <tr><td colSpan={10} className="px-3 py-6 text-center text-muted">Nenhum participante nominal</td></tr>}
               {d.participantes.map(({ p, nome, nascimento, cns }) => (
-                <tr key={p.id} className="border-b border-[#dfe8f1]"><td className="px-1">{nome}</td><td className="px-1 tabular-nums">{br(nascimento)}</td><td className="px-1 tabular-nums">{cns ?? ""}</td><td className="px-1 tabular-nums">{p.pesoKg ?? ""}</td><td className="px-1 tabular-nums">{p.alturaCm ?? ""}</td>
+                <tr key={p.id} className="border-b border-hairline"><td className="px-1">{nome}</td><td className="px-1 tabular-nums">{br(nascimento)}</td><td className="px-1 tabular-nums">{cns ?? ""}</td><td className="px-1 tabular-nums">{p.pesoKg ?? ""}</td><td className="px-1 tabular-nums">{p.alturaCm ?? ""}</td>
                   <td className="px-1 text-center">{p.avaliacaoAlterada ? "✔" : ""}</td><td className="px-1 text-center">{p.cessouFumo ? "✔" : ""}</td><td className="px-1 text-center">{p.abandonouGrupo ? "✔" : ""}</td><td className="px-1">{p.sessao ?? ""}</td>
                   {escreve && <td className="px-1"><form action={remover}><input type="hidden" name="atividadeId" value={a.id} /><input type="hidden" name="id" value={p.id} /><button className="text-bad">Remover</button></form></td>}</tr>))}
             </tbody>

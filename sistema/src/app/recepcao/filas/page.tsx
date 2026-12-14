@@ -1,4 +1,4 @@
-import Link from "next/link";
+﻿import Link from "next/link";
 import { Shell } from "@/components/Shell";
 import { db } from "@/db/client";
 import { comoAtor, exigirSessao } from "@/server/auth";
@@ -21,8 +21,8 @@ export default async function Filas({ searchParams }: { searchParams: Promise<{ 
         {erro && <p role="alert" className="px-3 pt-2 text-[12px] text-bad">{erro}</p>}
         {filas.length === 0 && <p className="p-3 text-[12px] text-muted">Nenhuma fila cadastrada.</p>}
         {filas.map((f) => (
-          <details key={f.id} className="border-b border-[#dfe8f1]">
-            <summary className="flex cursor-pointer items-center gap-2 px-3 py-1.5 text-[12px]"><span className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: f.cor ?? "#8aa3bb" }} /><b>{f.nome}</b><span className="text-muted">{TIPOS_FILA[f.tipo as keyof typeof TIPOS_FILA]}{f.ativo ? "" : " · inativa"}{f.procedimentos.length ? ` · ${f.procedimentos.length} procedimento(s)` : ""}</span></summary>
+          <details key={f.id} className="border-b border-hairline">
+            <summary className="flex cursor-pointer items-center gap-2 px-3 py-1.5 text-[12px]"><span className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: f.cor ?? "#94a3b8" }} /><b>{f.nome}</b><span className="text-muted">{TIPOS_FILA[f.tipo as keyof typeof TIPOS_FILA]}{f.ativo ? "" : " · inativa"}{f.procedimentos.length ? ` · ${f.procedimentos.length} procedimento(s)` : ""}</span></summary>
             <FormFila fila={f} />
             <form action={apagarFila} className="px-3 pb-2"><input type="hidden" name="id" value={f.id} /><button className="text-[12px] text-bad underline">Excluir fila</button></form>
           </details>))}

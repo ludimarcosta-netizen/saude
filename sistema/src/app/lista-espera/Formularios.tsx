@@ -1,10 +1,10 @@
-"use client";
+﻿"use client";
 import { useActionState } from "react";
 import type { Estado } from "../pacientes/actions";
 import { agir, incluir } from "./actions";
 
-const campo = "mt-0.5 block w-full border border-[#8aa3bb] bg-white px-1.5 py-1 text-[13px]";
-const botao = "w-fit border border-[#2f5b87] bg-gradient-to-b from-[#5a8fc2] to-[#3f74a8] px-4 py-1 text-white disabled:opacity-60";
+const campo = "mt-0.5 block w-full rounded-lg border border-hairline bg-card bg-white px-1.5 py-1 text-[13px]";
+const botao = "w-fit rounded-lg bg-accent px-4 py-1.5 text-[13px] font-medium text-white shadow-xs transition hover:bg-accent-hover disabled:opacity-60";
 const Msg = ({ e }: { e: Estado }) => (e.erro ? <p role="alert" className="text-bad">{e.erro}</p> : e.ok ? <p role="status" className="text-ok">{e.ok}</p> : null);
 
 export function FormEspera() {
@@ -38,8 +38,8 @@ export function AcaoEspera({ id, situacao }: { id: string; situacao: string }) {
     <form action={acao} className="flex flex-wrap items-center gap-1">
       <input type="hidden" name="id" value={id} />
       {situacao === "ESP" && <button disabled={p} name="acao" value="agendar" className="text-accent">Agendado</button>}
-      <input name="motivo" placeholder="Motivo" className="w-24 border border-[#8aa3bb] px-1 py-0.5 text-[12px]" aria-label="Motivo" />
-      <input name="justificativa" placeholder="Justificativa" className="w-32 border border-[#8aa3bb] px-1 py-0.5 text-[12px]" aria-label="Justificativa" />
+      <input name="motivo" placeholder="Motivo" className="w-24 rounded-lg border border-hairline bg-card px-1 py-0.5 text-[12px]" aria-label="Motivo" />
+      <input name="justificativa" placeholder="Justificativa" className="w-32 rounded-lg border border-hairline bg-card px-1 py-0.5 text-[12px]" aria-label="Justificativa" />
       <button disabled={p} name="acao" value="finalizar" className="text-accent">Finalizar</button>
       <button disabled={p} name="acao" value="excluir" className="text-bad">Excluir</button>
       <Msg e={e} />

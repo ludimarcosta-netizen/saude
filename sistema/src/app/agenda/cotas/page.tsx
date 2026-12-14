@@ -1,4 +1,4 @@
-import { Shell } from "@/components/Shell";
+﻿import { Shell } from "@/components/Shell";
 import { db } from "@/db/client";
 import { estabelecimento } from "@/db/schema";
 import { comoAtor, exigirSessao } from "@/server/auth";
@@ -25,11 +25,11 @@ export default async function Cotas({ searchParams }: { searchParams: Promise<{ 
         {escreve && <FormCota unidades={unidades} hoje={hojeBrasilia()} />}
         <p className="text-[12px] text-muted">{q.todas === "1" ? "Todas as cotas" : "Cotas vigentes e futuras"} · <a className="text-accent" href={q.todas === "1" ? "/agenda/cotas" : "/agenda/cotas?todas=1"}>{q.todas === "1" ? "só as vigentes" : "ver todas"}</a></p>
         <table className="w-full border-collapse text-[12px]">
-          <thead><tr className="bg-gradient-to-b from-[#f4f8fc] to-[#d5e2ef] text-left">{["Período", "Origem", "Destino", "Profissional", "Cota", "Usadas", "Saldo", "Regra", ""].map((h) => <th key={h} className="border border-[#b9cadb] px-1">{h}</th>)}</tr></thead>
+          <thead><tr className="border-b border-hairline bg-surface-soft text-left text-[12px] font-semibold text-ink-secondary">{["Período", "Origem", "Destino", "Profissional", "Cota", "Usadas", "Saldo", "Regra", ""].map((h) => <th key={h} className="border-b border-hairline px-3 py-2">{h}</th>)}</tr></thead>
           <tbody>
             {cotas.length === 0 && <tr><td colSpan={9} className="px-3 py-8 text-center text-muted">Nenhuma cota</td></tr>}
             {cotas.map((c) => (
-              <tr key={c.id} className={`border-b border-[#dfe8f1] ${c.ativa ? "" : "text-muted line-through"}`}>
+              <tr key={c.id} className={`border-b border-hairline ${c.ativa ? "" : "text-muted line-through"}`}>
                 <td className="px-1 tabular-nums">{br(c.inicio)} a {br(c.fim)}</td><td className="px-1">{c.origem ?? "Qualquer unidade"}</td><td className="px-1">{c.destino}</td><td className="px-1">{c.profissional ?? "Qualquer"}</td>
                 <td className="px-1 text-right tabular-nums">{c.quantidade}</td><td className="px-1 text-right tabular-nums">{c.usado}</td><td className={`px-1 text-right font-semibold tabular-nums ${c.saldo <= 0 ? "text-bad" : "text-ok"}`}>{c.saldo}</td>
                 <td className="px-1">{c.bloqueia ? "Bloqueia" : "Só avisa"}</td>

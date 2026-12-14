@@ -1,12 +1,12 @@
-"use client";
+﻿"use client";
 import { useActionState } from "react";
 import type { Estado } from "../pacientes/actions";
 import { participante, registrar } from "./actions";
 import { PUBLICO_ALVO } from "@/lib/integracoes/esus/dominios";
 import { MARCADOR_TEMA_PRATICA, TEMA_PRATICA } from "@/lib/integracoes/esus/atividade-coletiva";
 
-const campo = "mt-0.5 block w-full border border-[#8aa3bb] bg-white px-1.5 py-1 text-[13px]";
-const botao = "w-fit border border-[#2f5b87] bg-gradient-to-b from-[#5a8fc2] to-[#3f74a8] px-4 py-1 text-white disabled:opacity-60";
+const campo = "mt-0.5 block w-full rounded-lg border border-hairline bg-card bg-white px-1.5 py-1 text-[13px]";
+const botao = "w-fit rounded-lg bg-accent px-4 py-1.5 text-[13px] font-medium text-white shadow-xs transition hover:bg-accent-hover disabled:opacity-60";
 const AGRAVOS: [string, string][] = [["DST_AIDS", "DST/AIDS"], ["DIABETES", "Diabetes"], ["HIPERTENSAO", "Hipertensão"], ["HANSENIASE", "Hanseníase"], ["TUBERCULOSE", "Tuberculose"]];
 
 export function FormAtividade({ profissionais, sugestoes, hoje, padraoProfissional }: { profissionais: { id: string; nome: string }[]; sugestoes: { codigo: string; nome: string }[]; hoje: string; padraoProfissional: string }) {

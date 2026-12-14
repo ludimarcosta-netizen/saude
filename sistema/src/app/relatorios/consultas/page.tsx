@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray } from "drizzle-orm";
+﻿import { and, asc, eq, inArray } from "drizzle-orm";
 import { Card, Shell } from "@/components/Shell";
 import { db } from "@/db/client";
 import { acesso, usuario } from "@/db/schema";
@@ -12,7 +12,7 @@ const br = (d: string) => d.split("-").reverse().join("/");
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 const SIT: Record<string, string> = { AGENDADO: "Agendado", CHEGOU: "Chegou", CONSULTADO: "Consultado", FALTOU: "Faltante", CANCELADO: "Cancelado/desmarcado" };
 const SEXO: Record<string, string> = { M: "Masculino", F: "Feminino" };
-const campo = "mt-0.5 block border border-[#8aa3bb] bg-white px-1 py-0.5 text-[12px]";
+const campo = "mt-0.5 block rounded-lg border border-hairline bg-card bg-white px-1 py-0.5 text-[12px]";
 
 type Q = Record<string, string | undefined>;
 /** Relatório de consultas (SIGSS: Relatórios › Consultas): filtros por período, profissional, especialidade, situação, sexo, idade, urgência, demanda imediata e encaixe; sintético por agrupamento e analítico. */
@@ -43,7 +43,7 @@ export default async function RelatorioConsultas({ searchParams }: { searchParam
           {sn("urgencia", "Urgência")}{sn("demandaImediata", "Demanda imediata (D.I)")}{sn("encaixe", "Encaixe")}
           <label>Agrupar por<select name="agrupar" defaultValue={q.agrupar ?? "PROFISSIONAL"} className={campo}>{Object.entries(AGRUPAMENTOS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
           <label className="flex items-end gap-1 pb-1"><input type="checkbox" name="analitico" value="1" defaultChecked={q.analitico === "1"} />Analítico (lista de agendamentos)</label>
-          <button className="self-end border border-[#2f5b87] bg-gradient-to-b from-[#5a8fc2] to-[#3f74a8] px-4 py-1 text-white">Gerar</button>
+          <button className="self-end rounded-lg bg-accent px-4 py-1.5 text-[13px] font-medium text-white shadow-xs transition hover:bg-accent-hover">Gerar</button>
         </form>
         {erro && <p role="alert" className="px-3 pb-3 text-[13px] text-bad">{erro}</p>}
       </div>

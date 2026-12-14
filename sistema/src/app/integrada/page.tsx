@@ -1,4 +1,4 @@
-import Link from "next/link";
+﻿import Link from "next/link";
 import { Shell } from "@/components/Shell";
 import { db } from "@/db/client";
 import { comoAtor, exigirSessao } from "@/server/auth";
@@ -27,26 +27,26 @@ export default async function Integrada({ searchParams }: { searchParams: Promis
   const cboSel = sp.cbo && /^\d{6}$/.test(sp.cbo) ? sp.cbo : "";
   const linhas = (sp.mostrar === "todos" ? todas : todas.filter((l) => l.situacao !== "ATENDIDO")).filter((l) => !cboSel || l.cbos.includes(cboSel));
   const cont = (r: string) => todas.filter((l) => l.risco === r && l.situacao === "AGUARDANDO").length;
-  const th = "border border-[#b9cadb] px-1";
+  const th = "border-b border-hairline px-3 py-2";
   return (
     <Shell titulo="Agenda De Atendimento De Consulta Integrada">
       <div className="janela">
         <form className="flex flex-wrap items-end gap-3 p-3 text-[12px]" aria-label="Filtros">
-          <label>Data *<input type="date" name="dia" defaultValue={dia} className="mt-0.5 block border border-[#8aa3bb] px-1 py-0.5" /></label>
-          <label>Especialidade (CBO)<select name="cbo" defaultValue={cboSel} className="mt-0.5 block border border-[#8aa3bb] px-1 py-0.5"><option value="">Todas</option>{especialidades.map((c) => <option key={c} value={c}>{c}</option>)}</select></label>
+          <label>Data *<input type="date" name="dia" defaultValue={dia} className="mt-0.5 block rounded-lg border border-hairline bg-card px-1 py-0.5" /></label>
+          <label>Especialidade (CBO)<select name="cbo" defaultValue={cboSel} className="mt-0.5 block rounded-lg border border-hairline bg-card px-1 py-0.5"><option value="">Todas</option>{especialidades.map((c) => <option key={c} value={c}>{c}</option>)}</select></label>
           <label className="flex items-center gap-1 pb-1"><input type="checkbox" name="mostrar" value="todos" defaultChecked={sp.mostrar === "todos"} />Mostrar atendidos</label>
           <label className="flex items-center gap-1 pb-1" title="Exibe quem registrou chegada e foi marcado como faltante"><input type="checkbox" name="faltantes" value="1" defaultChecked={sp.faltantes === "1"} />Mostrar faltantes</label>
           <label className="flex items-center gap-1 pb-1" title="Exibe os agendamentos do dia cancelados ou desmarcados, com o motivo"><input type="checkbox" name="cancelados" value="1" defaultChecked={sp.cancelados === "1"} />Mostrar canc./desm.</label>
-          <button className="border border-[#2f5b87] bg-gradient-to-b from-[#5a8fc2] to-[#3f74a8] px-4 py-1 text-white">Buscar</button>
+          <button className="rounded-lg bg-accent px-4 py-1.5 text-[13px] font-medium text-white shadow-xs transition hover:bg-accent-hover">Buscar</button>
         </form>
         <div className="flex flex-wrap gap-4 border-t border-hairline px-3 py-1.5 text-[12px] font-bold">{ORDEM_RISCO.map((r) => <span key={r} style={{ color: COR[r] }}>{NOME[r]}({cont(r)})</span>)}</div>
         <div className="p-3">
           <table className="w-full border-collapse text-[12px]">
-            <thead><tr className="bg-gradient-to-b from-[#f4f8fc] to-[#d5e2ef] text-left"><th className={th}>Ficha</th><th className={th}>Risco</th><th className={th}>Hora</th><th className={th}>Nome do Usuário do Serviço</th><th className={th}>Obs.</th><th className={th}>Preparado</th><th className={th}>Tempo de espera</th><th className={th}>Situação</th>{chama && <th className={`${th} text-center`}>Chamar</th>}<th className={`${th} text-center`}>Atender</th><th className={`${th} text-center`}>Reclassificar</th></tr></thead>
+            <thead><tr className="border-b border-hairline bg-surface-soft text-left text-[12px] font-semibold text-ink-secondary"><th className={th}>Ficha</th><th className={th}>Risco</th><th className={th}>Hora</th><th className={th}>Nome do Usuário do Serviço</th><th className={th}>Obs.</th><th className={th}>Preparado</th><th className={th}>Tempo de espera</th><th className={th}>Situação</th>{chama && <th className={`${th} text-center`}>Chamar</th>}<th className={`${th} text-center`}>Atender</th><th className={`${th} text-center`}>Reclassificar</th></tr></thead>
             <tbody>
               {linhas.length === 0 && faltantes.length === 0 && cancelados.length === 0 && <tr><td colSpan={11} className="px-3 py-8 text-center text-muted">Nenhum registro</td></tr>}
               {linhas.map((l) => (
-                <tr key={l.cidadaoId} className="border-b border-[#dfe8f1] hover:bg-[#f2f7fc]">
+                <tr key={l.cidadaoId} className="border-b border-hairline hover:bg-surface-soft/50">
                   <td className="px-1 tabular-nums">{l.ficha}</td>
                   <td className="px-1 text-center font-bold text-white" style={{ background: COR[l.risco] }}>{SIGLA[l.risco]}</td>
                   <td className="px-1 tabular-nums">{hora(l.chegada)}</td>
@@ -60,9 +60,9 @@ export default async function Integrada({ searchParams }: { searchParams: Promis
                   <td className="px-1 text-center"><Link className="text-accent" href={`/integrada/reclassificar/${l.cidadaoId}`}>Reclassificar</Link></td>
                 </tr>))}
               {faltantes.map((c) => (
-                <tr key={c.id} className="border-b border-[#dfe8f1] bg-black/[.03] text-muted"><td className="px-1">—</td><td className="px-1">—</td><td className="px-1 tabular-nums">{hora(c.chegouEm)}</td><td className="px-1"><b>{c.nome}</b></td><td className="px-1" /><td className="px-1" /><td className="px-1" /><td className="px-1 font-semibold">FALTANTE</td>{chama && <td className="px-1" />}<td className="px-1" /><td className="px-1" /></tr>))}
+                <tr key={c.id} className="border-b border-hairline bg-black/[.03] text-muted"><td className="px-1">—</td><td className="px-1">—</td><td className="px-1 tabular-nums">{hora(c.chegouEm)}</td><td className="px-1"><b>{c.nome}</b></td><td className="px-1" /><td className="px-1" /><td className="px-1" /><td className="px-1 font-semibold">FALTANTE</td>{chama && <td className="px-1" />}<td className="px-1" /><td className="px-1" /></tr>))}
               {cancelados.map((c) => (
-                <tr key={c.id} className="border-b border-[#dfe8f1] bg-black/[.03] text-muted"><td className="px-1">—</td><td className="px-1">—</td><td className="px-1 tabular-nums">{hora(c.inicio)}</td><td className="px-1"><b>{c.nome}</b><br /><span>{c.profissional}</span></td><td className="px-1">{c.motivo ?? ""}</td><td className="px-1" /><td className="px-1" /><td className="px-1 font-semibold">CANC./DESM.</td>{chama && <td className="px-1" />}<td className="px-1" /><td className="px-1" /></tr>))}
+                <tr key={c.id} className="border-b border-hairline bg-black/[.03] text-muted"><td className="px-1">—</td><td className="px-1">—</td><td className="px-1 tabular-nums">{hora(c.inicio)}</td><td className="px-1"><b>{c.nome}</b><br /><span>{c.profissional}</span></td><td className="px-1">{c.motivo ?? ""}</td><td className="px-1" /><td className="px-1" /><td className="px-1 font-semibold">CANC./DESM.</td>{chama && <td className="px-1" />}<td className="px-1" /><td className="px-1" /></tr>))}
             </tbody>
           </table>
           <p className="mt-1 text-right text-[11px] text-muted">{linhas.length + faltantes.length + cancelados.length} registro(s)</p>

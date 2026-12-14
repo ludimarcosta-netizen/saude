@@ -34,7 +34,7 @@ export default async function Curvas({ params, searchParams }: { params: Promise
           <Link className="ml-auto text-accent" href={`/pacientes/${id}`}>Voltar ao paciente</Link>
         </div>
         <nav className="flex gap-2 border-t border-hairline px-3 py-2 text-[12px]" aria-label="Tipo de gráfico">
-          {(Object.keys(TIPOS_CURVA) as TipoCurva[]).map((k) => <Link key={k} href={`/pacientes/${id}/curvas?tipo=${k}`} className={`border px-3 py-1 ${k === tipo ? "border-[#2f5b87] bg-[#cfe3f7] font-semibold" : "border-[#9fb6cc] bg-white"}`}>{TIPOS_CURVA[k]}</Link>)}
+          {(Object.keys(TIPOS_CURVA) as TipoCurva[]).map((k) => <Link key={k} href={`/pacientes/${id}/curvas?tipo=${k}`} className={`rounded-lg border px-3 py-1 ${k === tipo ? "border-accent bg-accent-soft text-accent-hover font-semibold" : "border-hairline bg-card"}`}>{TIPOS_CURVA[k]}</Link>)}
         </nav>
         <div className="overflow-x-auto p-3">
           <svg viewBox={`0 0 ${W} ${H}`} className="w-full max-w-[820px] bg-white" role="img" aria-label={`Gráfico de ${c.rotulo} de ${c.nome}`}>
@@ -50,8 +50,8 @@ export default async function Curvas({ params, searchParams }: { params: Promise
           {c.pontos.length === 0 && <p className="mt-3 text-[13px] text-muted">Nenhuma medida deste paciente dentro da faixa de idade da referência (até {c.maxMes} meses).</p>}
           {c.pontos.length > 0 && (
             <table className="mt-3 w-full max-w-[820px] border-collapse text-[12px]">
-              <thead><tr className="bg-gradient-to-b from-[#f4f8fc] to-[#d5e2ef] text-left"><th className="border border-[#b9cadb] px-1">Data</th><th className="border border-[#b9cadb] px-1">Idade (meses)</th><th className="border border-[#b9cadb] px-1">Valor</th><th className="border border-[#b9cadb] px-1">Escore Z</th><th className="border border-[#b9cadb] px-1">Classificação</th></tr></thead>
-              <tbody>{[...c.pontos].reverse().map((p, k) => <tr key={k} className="border-b border-[#dfe8f1]"><td className="px-1 tabular-nums">{p.em.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}</td><td className="px-1 tabular-nums">{p.mes}</td><td className="px-1 tabular-nums">{p.valor}</td><td className="px-1 tabular-nums">{p.z}</td><td className="px-1">{p.classe}</td></tr>)}</tbody>
+              <thead><tr className="border-b border-hairline bg-surface-soft text-left text-[12px] font-semibold text-ink-secondary"><th className="border-b border-hairline px-3 py-2">Data</th><th className="border-b border-hairline px-3 py-2">Idade (meses)</th><th className="border-b border-hairline px-3 py-2">Valor</th><th className="border-b border-hairline px-3 py-2">Escore Z</th><th className="border-b border-hairline px-3 py-2">Classificação</th></tr></thead>
+              <tbody>{[...c.pontos].reverse().map((p, k) => <tr key={k} className="border-b border-hairline"><td className="px-1 tabular-nums">{p.em.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}</td><td className="px-1 tabular-nums">{p.mes}</td><td className="px-1 tabular-nums">{p.valor}</td><td className="px-1 tabular-nums">{p.z}</td><td className="px-1">{p.classe}</td></tr>)}</tbody>
             </table>)}
           <p className="mt-3 text-[11px] text-muted">Referência: {c.fonte}. Apoio à avaliação; a interpretação clínica é do profissional.</p>
         </div>

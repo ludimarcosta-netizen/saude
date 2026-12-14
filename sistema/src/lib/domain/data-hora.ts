@@ -59,3 +59,15 @@ export function instanteNoFuso(dia: string, hora = "00:00:00", fuso = fusoPadrao
 export function inicioDoDiaNoFuso(dia = hojeNoFuso(), fuso = fusoPadrao()): Date {
   return instanteNoFuso(dia, "00:00:00", fuso);
 }
+
+export function formatarHoraNoFuso(d: Date, fuso = fusoPadrao()): string {
+  return d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: fuso });
+}
+
+export function formatarDataBr(d: Date, fuso = fusoPadrao()): string {
+  return d.toLocaleDateString("pt-BR", { timeZone: fuso });
+}
+
+export function formatarDataHoraBr(d: Date, fuso = fusoPadrao()): string {
+  return d.toLocaleString("pt-BR", { timeZone: fuso, dateStyle: "short", timeStyle: "short" });
+}

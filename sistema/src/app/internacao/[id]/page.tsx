@@ -29,7 +29,7 @@ export default async function Prontuario({ params }: { params: Promise<{ id: str
         <ul className="divide-y divide-hairline text-[14px]">
           {r.prescricao.map((p) => (
             <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
-              <span className={p.status === "SUSPENSA" ? "text-muted line-through" : ""}>{p.tipo !== "MEDICAMENTO" && <b className={`mr-1 rounded px-1 text-[10px] text-white ${p.tipo === "ALTA" ? "bg-[#2f5b87]" : "bg-[#6b7c93]"}`}>{p.tipo === "ALTA" ? "ALTA" : "CUIDADO"}</b>}<span className="font-medium">{p.descricao}</span>{p.tipo === "CUIDADO" ? "" : ` · ${p.dose} · ${p.via}`} · {p.frequencia}
+              <span className={p.status === "SUSPENSA" ? "text-muted line-through" : ""}>{p.tipo !== "MEDICAMENTO" && <b className={`mr-1 rounded px-1 text-[10px] text-white ${p.tipo === "ALTA" ? "bg-accent" : "bg-[#6b7c93]"}`}>{p.tipo === "ALTA" ? "ALTA" : "CUIDADO"}</b>}<span className="font-medium">{p.descricao}</span>{p.tipo === "CUIDADO" ? "" : ` · ${p.dose} · ${p.via}`} · {p.frequencia}
                 {doses.get(p.id) && <span className="ml-2 text-[13px] text-muted">{doses.get(p.id)!.total} dose(s) · última {dh(doses.get(p.id)!.ultima)}</span>}</span>
               {p.status === "SUSPENSA" ? <span className="text-[13px] text-muted">Suspenso: {p.motivoSuspensao}</span>
                 : ativa && <span className="flex flex-wrap items-center gap-3">{pode(s.perfil, "dose:administrar") && p.tipo !== "ALTA" && <FormDose internacaoId={id} itemId={p.id} />}{pode(s.perfil, "prescricao:escrever") && <FormSuspender internacaoId={id} itemId={p.id} />}</span>}

@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, like } from "drizzle-orm";
+﻿import { and, asc, eq, inArray, like } from "drizzle-orm";
 import { Card, Shell } from "@/components/Shell";
 import { db } from "@/db/client";
 import { acesso, sigtapProcedimento, usuario } from "@/db/schema";
@@ -29,24 +29,24 @@ export default async function Sanitaria({ searchParams }: { searchParams: Promis
     escreve ? db.selectDistinct({ id: usuario.id, nome: usuario.nome }).from(usuario).innerJoin(acesso, eq(acesso.usuarioId, usuario.id)).where(and(eq(usuario.ativo, true), eq(acesso.estabelecimentoId, s.estabelecimentoId), inArray(acesso.perfil, ["MEDICO", "ENFERMEIRO", "ADMIN"]))).orderBy(asc(usuario.nome)) : [],
     escreve ? db.select({ id: sigtapProcedimento.codigo, nome: sigtapProcedimento.nome }).from(sigtapProcedimento).where(like(sigtapProcedimento.codigo, "0102%")).orderBy(asc(sigtapProcedimento.codigo)).limit(120) : [],
   ]);
-  const th = "border border-[#b9cadb] px-1";
+  const th = "border-b border-hairline px-3 py-2";
   return (
     <Shell titulo="Vigilância Sanitária">
       <div className="janela mb-4">
         <div className="janela-titulo">Visitas dos agentes</div>
         <form className="flex flex-wrap items-end gap-3 p-3 text-[12px]" aria-label="Filtros de visitas">
-          <label>De<input type="date" name="de" defaultValue={de} className="mt-0.5 block border border-[#8aa3bb] px-1 py-0.5" /></label>
-          <label>Até<input type="date" name="ate" defaultValue={ate} className="mt-0.5 block border border-[#8aa3bb] px-1 py-0.5" /></label>
-          <label>Situação<select name="situacao" defaultValue={q.situacao ?? ""} className="mt-0.5 block border border-[#8aa3bb] px-1 py-0.5"><option value="">Todas</option>{Object.entries(SIT).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
-          <button className="border border-[#2f5b87] bg-gradient-to-b from-[#5a8fc2] to-[#3f74a8] px-4 py-1 text-white">Buscar</button>
+          <label>De<input type="date" name="de" defaultValue={de} className="mt-0.5 block rounded-lg border border-hairline bg-card px-1 py-0.5" /></label>
+          <label>Até<input type="date" name="ate" defaultValue={ate} className="mt-0.5 block rounded-lg border border-hairline bg-card px-1 py-0.5" /></label>
+          <label>Situação<select name="situacao" defaultValue={q.situacao ?? ""} className="mt-0.5 block rounded-lg border border-hairline bg-card px-1 py-0.5"><option value="">Todas</option>{Object.entries(SIT).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+          <button className="rounded-lg bg-accent px-4 py-1.5 text-[13px] font-medium text-white shadow-xs transition hover:bg-accent-hover">Buscar</button>
         </form>
         <div className="px-3 pb-3">
           <table className="w-full border-collapse text-[12px]">
-            <thead><tr className="bg-gradient-to-b from-[#f4f8fc] to-[#d5e2ef] text-left"><th className={th}>Data</th><th className={th}>Estabelecimento</th><th className={th}>Processo</th><th className={th}>Agentes</th><th className={th}>Procedimentos</th><th className={th}>Situação</th><th className={th} /></tr></thead>
+            <thead><tr className="border-b border-hairline bg-surface-soft text-left text-[12px] font-semibold text-ink-secondary"><th className={th}>Data</th><th className={th}>Estabelecimento</th><th className={th}>Processo</th><th className={th}>Agentes</th><th className={th}>Procedimentos</th><th className={th}>Situação</th><th className={th} /></tr></thead>
             <tbody>
               {visitas.length === 0 && <tr><td colSpan={7} className="px-3 py-8 text-center text-muted">Nenhum registro</td></tr>}
               {visitas.map(({ v, nome, fantasia, itens, nomesAgentes }) => (
-                <tr key={v.id} className="border-b border-[#dfe8f1] align-top">
+                <tr key={v.id} className="border-b border-hairline align-top">
                   <td className="px-1 tabular-nums">{br(v.data)}{v.hora ? ` ${v.hora}` : ""}</td>
                   <td className="px-1"><b>{nome}</b>{fantasia ? <><br /><span className="text-muted">{fantasia}</span></> : null}</td>
                   <td className="px-1">{v.processo ?? ""}</td><td className="px-1">{nomesAgentes.join(", ")}</td>

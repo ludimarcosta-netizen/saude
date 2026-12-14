@@ -13,7 +13,7 @@ export function FormReclassificar({ id, atual }: { id: string; atual: string | n
         {OPCOES.map(([k, nome, cor]) => <label key={k} className="flex items-center gap-2 font-bold" style={{ color: cor }}><input type="radio" name="risco" value={k} defaultChecked={k === atual} />{nome}</label>)}
       </fieldset>
       {e.erro && <p role="alert" className="text-bad">{e.erro}</p>}
-      <div className="flex gap-2"><button disabled={p} className="border border-[#2f5b87] bg-gradient-to-b from-[#5a8fc2] to-[#3f74a8] px-4 py-1 text-white disabled:opacity-60">Reclassificar</button><a href="/integrada" className="border border-[#9fb6cc] bg-white px-4 py-1">Fechar</a></div>
+      <div className="flex gap-2"><button disabled={p} className="rounded-lg bg-accent px-4 py-1.5 text-[13px] font-medium text-white shadow-xs transition hover:bg-accent-hover disabled:opacity-60">Reclassificar</button><a href="/integrada" className="rounded-lg border border-hairline bg-card bg-white px-4 py-1">Fechar</a></div>
     </form>
   );
 }

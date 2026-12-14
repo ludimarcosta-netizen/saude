@@ -29,11 +29,17 @@ services:
       DATABASE_URL: postgres://saude:${DB_PASSWORD}@db:5432/saude
       SESSION_SECRET: ${SESSION_SECRET:?defina SESSION_SECRET}
       INTEGRACOES_MODO: ${INTEGRACOES_MODO:-mock}
+      MUNICIPIO_NOME: ${MUNICIPIO_NOME:-Município}
+      MUNICIPIO_UF: ${MUNICIPIO_UF:-GO}
+      MUNICIPIO_ORGAO: ${MUNICIPIO_ORGAO:-Secretaria Municipal de Saúde}
+      MUNICIPIO_SIGLA: ${MUNICIPIO_SIGLA:-SMS}
+      MUNICIPIO_FUSO: ${MUNICIPIO_FUSO:-America/Sao_Paulo}
       ANEXOS_DIR: /dados/anexos
       TTS_URL: ${TTS_URL:-}
       TTS_MODELO: ${TTS_MODELO:-omnivoice}
       TTS_VOZ: ${TTS_VOZ:-}
       TTS_TOKEN: ${TTS_TOKEN:-}
+      NODE_OPTIONS: ${NODE_OPTIONS:-}
     volumes:
       - ./data/anexos:/dados/anexos
     ports:

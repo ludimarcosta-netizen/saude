@@ -1,14 +1,21 @@
-import { and, eq, gte, inArray, isNull, lt, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNull, lt, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
 import { aih, aihFaixa, aihProcedimento, auditLog, cidadao, estabelecimento, internacao, prontuarioNumero } from "@/db/schema";
+import { cnsValido } from "@/lib/domain/cns";
+import { cpfValido } from "@/lib/domain/cpf";
+import { formatarDataNoFuso } from "@/lib/domain/data-hora";
 import { gerarArquivoAih, gerarRegistroAih } from "@/lib/integracoes/aih/sisaih01";
 import type { Ator } from "./cidadao";
 import { procedimento as buscarProcedimento } from "./sigtap";
 import { exigir } from "./rbac";
 
 const dig = (n: number, msg: string) => z.string().trim().length(n, msg).regex(/^[0-9]+$/, msg);
-const doc = z.string().trim().regex(/^(\d{11}|\d{15})$/, "Documento deve ser CPF (11) ou CNS (15 dígitos)");
+const doc = z
+  .string()
+  .trim()
+  .regex(/^(\d{11}|\d{15})$/, "Documento deve ser CPF (11) ou CNS (15 dígitos)")
+  .refine((v) => (v.length === 11 ? cpfValido(v) : cnsValido(v)), "CPF ou CNS com dígito verificador inválido");
 const texto = (max: number) => z.string().trim().min(1).max(max);
 
 export const dadosAihSchema = z.object({
@@ -49,6 +56,9 @@ export async function salvarDadosAih(db: Db, ator: Ator, internacaoId: string, e
   const parsed = dadosAihSchema.parse({ ...entrada, numeroAih: entrada.numeroAih || undefined });
   const [i] = await db.select().from(internacao).where(and(eq(internacao.id, internacaoId), eq(internacao.estabelecimentoId, ator.estabelecimentoId), isNull(internacao.excluidoEm)));
   if (!i) throw new Error("Internação não encontrada neste estabelecimento");
+  if (parsed.dataEmissao < formatarDataNoFuso(i.admitidoEm)) {
+    throw new Error("Data de emissão/autorização da AIH não pode ser anterior à data da internação");
+  }
   const [pn] = parsed.prontuario ? [] : await db.select({ numero: prontuarioNumero.numero }).from(prontuarioNumero).where(and(eq(prontuarioNumero.cidadaoId, i.cidadaoId), eq(prontuarioNumero.estabelecimentoId, ator.estabelecimentoId), isNull(prontuarioNumero.excluidoEm)));
   const prontuario = parsed.prontuario ?? pn?.numero;
   if (!prontuario) throw new Error("Informe o prontuário (ou defina o número do prontuário do paciente nesta unidade)");
@@ -146,6 +156,24 @@ export async function cadastrarFaixaAih(db: Db, ator: Ator, e: { prefixo: string
   const [f] = await db.insert(aihFaixa).values({ ...d, estabelecimentoId: ator.estabelecimentoId, proximo: d.seqInicio }).returning();
   await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "aih_faixa", entidadeId: f.id, acao: "INCLUSAO", depois: d });
   return f;
+}
+
+export async function listarFaixasAih(db: Db, ator: Ator) {
+  exigir(ator.perfil, "faturamento:gerar");
+  const rows = await db
+    .select()
+    .from(aihFaixa)
+    .where(eq(aihFaixa.estabelecimentoId, ator.estabelecimentoId))
+    .orderBy(desc(aihFaixa.ativa), desc(aihFaixa.criadoEm));
+  return rows.map((f) => ({
+    id: f.id,
+    prefixo: f.prefixo,
+    seqInicio: f.seqInicio,
+    seqFim: f.seqFim,
+    proximo: f.proximo,
+    ativa: f.ativa && f.proximo <= f.seqFim,
+    disponiveis: Math.max(0, f.seqFim - f.proximo + 1),
+  }));
 }
 
 /** Próximo número de AIH da faixa ativa, sem repetir sob concorrência (UPDATE atômico). Sem faixa cadastrada ou esgotada: erro explícito. */

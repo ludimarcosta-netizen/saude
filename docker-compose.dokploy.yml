@@ -1,0 +1,82 @@
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: saude
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?defina DB_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-saude}
+    volumes:
+      - saude_db:/var/lib/postgresql/data
+    networks: [interna]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U saude -d ${POSTGRES_DB:-saude}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  migrate:
+    build: { context: ., target: migrate }
+    profiles: ["tarefas"]
+    environment:
+      DATABASE_URL: postgres://saude:${DB_PASSWORD}@db:5432/${POSTGRES_DB:-saude}
+      SESSION_SECRET: ${SESSION_SECRET:?defina SESSION_SECRET}
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-}
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [interna]
+
+  app:
+    build: { context: ., target: app }
+    restart: unless-stopped
+    expose:
+      - "3000"
+    environment:
+      DATABASE_URL: postgres://saude:${DB_PASSWORD}@db:5432/${POSTGRES_DB:-saude}
+      SESSION_SECRET: ${SESSION_SECRET:?defina SESSION_SECRET}
+      INTEGRACOES_MODO: ${INTEGRACOES_MODO:-mock}
+      MUNICIPIO_NOME: ${MUNICIPIO_NOME:-Município}
+      MUNICIPIO_UF: ${MUNICIPIO_UF:-GO}
+      MUNICIPIO_ORGAO: ${MUNICIPIO_ORGAO:-Secretaria Municipal de Saúde}
+      MUNICIPIO_SIGLA: ${MUNICIPIO_SIGLA:-SMS}
+      MUNICIPIO_FUSO: ${MUNICIPIO_FUSO:-America/Sao_Paulo}
+      BPA_CGC_CPF: ${BPA_CGC_CPF:-}
+      BPA_ORGAO_RESPONSAVEL: ${BPA_ORGAO_RESPONSAVEL:-Secretaria Municipal de Saude}
+      BPA_SIGLA: ${BPA_SIGLA:-SMS}
+      BPA_ORGAO_DESTINO: ${BPA_ORGAO_DESTINO:-Secretaria Estadual de Saude}
+      BPA_DESTINO: ${BPA_DESTINO:-E}
+      ESUS_IBGE: ${ESUS_IBGE:-}
+      ESUS_CNPJ: ${ESUS_CNPJ:-}
+      ESUS_RAZAO_SOCIAL: ${ESUS_RAZAO_SOCIAL:-}
+      RNDS_PFX_CAMINHO: ${RNDS_PFX_CAMINHO:-}
+      RNDS_PFX_SENHA_ARQUIVO: ${RNDS_PFX_SENHA_ARQUIVO:-}
+      RNDS_SOLICITANTE: ${RNDS_SOLICITANTE:-}
+      ANEXOS_DIR: /dados/anexos
+      TTS_URL: ${TTS_URL:-}
+      TTS_MODELO: ${TTS_MODELO:-omnivoice}
+      TTS_VOZ: ${TTS_VOZ:-}
+      TTS_TOKEN: ${TTS_TOKEN:-}
+      NODE_OPTIONS: ${NODE_OPTIONS:-}
+    volumes:
+      - saude_anexos:/dados/anexos
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - interna
+      - dokploy-network
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/api/health >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+volumes:
+  saude_db:
+  saude_anexos:
+
+networks:
+  interna:
+  dokploy-network:
+    external: true

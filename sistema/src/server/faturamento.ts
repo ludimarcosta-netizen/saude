@@ -1,6 +1,6 @@
-import { and, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { cidadao, estabelecimento, producaoAmbulatorial } from "@/db/schema";
+import { auditLog, cidadao, envioIntegracao, estabelecimento, producaoAmbulatorial } from "@/db/schema";
 import { gerarBpaConsolidado, gerarBpaIndividualizado, type CabecalhoBpa, type LinhaBpaC, type LinhaBpaI } from "@/lib/integracoes/bpa/bpai";
 import { cnsValido } from "@/lib/domain/cns";
 import type { Ator } from "./cidadao";
@@ -8,7 +8,7 @@ import { idadeEmMeses, instrumentoDe, type Instrumento } from "./producao";
 import { exigir } from "./rbac";
 import { cboPodeExecutar, procedimento as buscarProcedimento } from "./sigtap";
 
-export interface ProblemaBpa { producaoId: string; referencia: string; motivo: string }
+export interface ProblemaBpa { producaoId: string; cidadaoId: string | null; referencia: string; motivo: string }
 export interface ResumoProducao { total: number; bpaC: number; bpaI: number; fora: Record<"APS" | "OUTRO" | "LOCAL", number>; problemas: number }
 export interface ResultadoBpa { arquivo: string | null; linhas: number; problemas: ProblemaBpa[]; resumo: ResumoProducao }
 
@@ -94,7 +94,7 @@ async function preparar(db: Db, ator: Ator, competencia: string): Promise<Prepar
   for (const { p, c } of rows) {
     const r = await avaliar(ctx, p, c);
     if ("fora" in r) resumo.fora[r.fora] += p.quantidade;
-    else if ("motivo" in r) problemas.push({ producaoId: p.id, referencia: p.chave, motivo: r.motivo });
+    else if ("motivo" in r) problemas.push({ producaoId: p.id, cidadaoId: p.cidadaoId ?? null, referencia: p.chave, motivo: r.motivo });
     else if ("i" in r) linhasI.push(r.i);
     else {
       const k = `${r.c.cbo}|${r.c.procedimento}|${r.c.idade}`;
@@ -145,5 +145,80 @@ export function cabecalhoDoAmbiente(env: Record<string, string | undefined> = pr
     competencia: "", orgaoResponsavel: env.BPA_ORGAO_RESPONSAVEL ?? "Secretaria Municipal de Saude", sigla: env.BPA_SIGLA ?? "SMS", cgcCpf: cgc,
     orgaoDestino: env.BPA_ORGAO_DESTINO ?? "Secretaria Estadual de Saude", destinoIndicador: env.BPA_DESTINO === "M" ? "M" : "E", versao: "0.1.0",
   };
+}
+
+const refFechamento = (competencia: string, estabelecimentoId: string) => `FECHAMENTO:${competencia}:${estabelecimentoId}`;
+
+export async function competenciaBpaFechada(db: Db, ator: Ator, competencia: string) {
+  exigir(ator.perfil, "faturamento:gerar");
+  if (!/^\d{6}$/.test(competencia)) throw new Error("Competência deve ser AAAAMM");
+  const [row] = await db
+    .select()
+    .from(envioIntegracao)
+    .where(and(eq(envioIntegracao.sistema, "BPA"), eq(envioIntegracao.referencia, refFechamento(competencia, ator.estabelecimentoId))))
+    .orderBy(desc(envioIntegracao.criadoEm))
+    .limit(1);
+  return row ?? null;
+}
+
+export async function fecharCompetenciaBpa(db: Db, ator: Ator, competencia: string) {
+  exigir(ator.perfil, "faturamento:gerar");
+  if (!/^\d{6}$/.test(competencia)) throw new Error("Competência deve ser AAAAMM");
+  const ref = refFechamento(competencia, ator.estabelecimentoId);
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`select 1 from estabelecimento where id = ${ator.estabelecimentoId} for update`);
+    const [ja] = await tx
+      .select({ id: envioIntegracao.id })
+      .from(envioIntegracao)
+      .where(and(eq(envioIntegracao.sistema, "BPA"), eq(envioIntegracao.referencia, ref)))
+      .limit(1);
+    if (ja) throw new Error("Esta competência já foi fechada para esta unidade");
+
+    const [{ linhasFechadas }] = await tx
+      .select({ linhasFechadas: sql<number>`count(*)::int` })
+      .from(producaoAmbulatorial)
+      .where(
+        and(
+          eq(producaoAmbulatorial.estabelecimentoId, ator.estabelecimentoId),
+          eq(producaoAmbulatorial.competenciaApresentacao, competencia),
+          isNull(producaoAmbulatorial.loteId),
+          isNull(producaoAmbulatorial.excluidoEm),
+        ),
+      );
+
+    const [env] = await tx
+      .insert(envioIntegracao)
+      .values({
+        sistema: "BPA",
+        modo: process.env.INTEGRACOES_MODO || "mock",
+        referencia: ref,
+        status: "ENVIADO",
+        payload: { competencia, linhasFechadas },
+      })
+      .returning();
+
+    await tx
+      .update(producaoAmbulatorial)
+      .set({ loteId: env.id, atualizadoEm: new Date() })
+      .where(
+        and(
+          eq(producaoAmbulatorial.estabelecimentoId, ator.estabelecimentoId),
+          eq(producaoAmbulatorial.competenciaApresentacao, competencia),
+          isNull(producaoAmbulatorial.loteId),
+          isNull(producaoAmbulatorial.excluidoEm),
+        ),
+      );
+
+    await tx.insert(auditLog).values({
+      usuarioId: ator.usuarioId,
+      estabelecimentoId: ator.estabelecimentoId,
+      perfil: ator.perfil,
+      entidade: "competencia_bpa",
+      entidadeId: env.id,
+      acao: "INCLUSAO",
+      depois: { competencia, linhasFechadas },
+    });
+    return { id: env.id, competencia, linhasFechadas, criadoEm: env.criadoEm };
+  });
 }
 

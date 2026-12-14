@@ -188,4 +188,26 @@ describe("faturamento BPA a partir do livro-razão da produção (PostgreSQL rea
     expect(Number(l.slice(39, 45))).toBeGreaterThanOrEqual(2);
     expect(l + "\r\n").toHaveLength(50);
   });
+  it("fecha a competência BPA marcando loteId na produção e impede fechamento duplicado", async () => {
+    const compTeste = "209901";
+    await m.prod.registrarProducao(m.db, [{
+      chave: `TESTE:fech:${suf}`,
+      estabelecimentoId: ator.estabelecimentoId,
+      cidadaoId: ids.ok,
+      cbo: "225125",
+      cnsProfissional: cns("89806" + "55" + suf),
+      data: "2099-01-15",
+      procedimento: CONSULTA,
+      origem: "ATENDIMENTO",
+      competenciaApresentacao: compTeste,
+    }]);
+    expect(await m.f.competenciaBpaFechada(m.db, ator, compTeste)).toBeNull();
+    const res = await m.f.fecharCompetenciaBpa(m.db, ator, compTeste);
+    expect(res.linhasFechadas).toBeGreaterThanOrEqual(1);
+    const fechada = await m.f.competenciaBpaFechada(m.db, ator, compTeste);
+    expect(fechada?.id).toBe(res.id);
+    const [prod] = await m.db.select().from(m.schema.producaoAmbulatorial).where(eq(m.schema.producaoAmbulatorial.chave, `TESTE:fech:${suf}`));
+    expect(prod.loteId).toBe(res.id);
+    await expect(m.f.fecharCompetenciaBpa(m.db, ator, compTeste)).rejects.toThrow(/já foi fechada/);
+  });
 });

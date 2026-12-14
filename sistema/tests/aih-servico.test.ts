@@ -16,8 +16,9 @@ const comp = `${seguinte.getUTCFullYear()}${String(seguinte.getUTCMonth() + 1).p
 const ator = { usuarioId: "", estabelecimentoId: "", perfil: "ADMIN" as const };
 const CNS1 = cns("89804" + "44" + suf);
 const aihNum = (b: string) => { const b12 = ("5226" + b).slice(0, 4) + "1" + b.padStart(7, "0").slice(-7); const r = Number(b12) % 11; return b12 + String(r === 10 ? 0 : r); };
+const hojeStr = new Date().toISOString().slice(0, 10);
 const dados = (n: string) => ({
-  numeroAih: n, orgaoEmissor: "M520547001", municipioHospital: "520547", especialidade: "03", dataEmissao: "2026-12-01", procedimentoRealizado: "0303010010",
+  numeroAih: n, orgaoEmissor: "M520547001", municipioHospital: "520547", especialidade: "03", dataEmissao: hojeStr, procedimentoRealizado: "0303010010",
   motivoSaida: "12", docMedicoSolicitante: "52998224725", docMedicoResponsavel: "708604155363490", docDiretorClinico: "708604155363490", docAutorizador: "11144477735", telefone: "62991234567", cboProfissional: "225125",
   racaCor: "03" as const, tipoLogradouro: "081", logradouro: "Rua das Flores", numeroEndereco: "10", bairro: "Centro", municipioResidencia: "520547", uf: "go", prontuario: "P1", nomeResponsavel: "Maria Silva",
 });
@@ -128,5 +129,12 @@ describe("AIH a partir da internação (PostgreSQL real)", () => {
     expect(lote2.itens).toHaveLength(0);
     expect(lote2.pendencias).toHaveLength(0);
     expect(m.a.MAX_AIH_LOTE).toBe(999);
+  });
+  it("valida DV de CPF/CNS dos profissionais, recusa emissão anterior à internação e lista faixas da unidade", async () => {
+    await expect(m.a.salvarDadosAih(m.db, ator, ids.i1, { ...dados(aihNum(suf)), docDiretorClinico: "12345678900" })).rejects.toThrow(/inválido/);
+    await expect(m.a.salvarDadosAih(m.db, ator, ids.i1, { ...dados(aihNum(suf)), dataEmissao: "2020-01-01" })).rejects.toThrow(/anterior à data da internação/);
+    await m.a.cadastrarFaixaAih(m.db, ator, { prefixo: "52261", seqInicio: 10, seqFim: 15 });
+    const faixas = await m.a.listarFaixasAih(m.db, ator);
+    expect(faixas.some((f) => f.prefixo === "52261" && f.disponiveis >= 6 && f.ativa)).toBe(true);
   });
 });

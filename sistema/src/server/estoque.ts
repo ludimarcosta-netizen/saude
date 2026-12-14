@@ -176,7 +176,7 @@ export async function movimentacoes(db: Db, ator: Ator, f: { de: string; ate: st
   const cond = [eq(loteEstoque.estabelecimentoId, ator.estabelecimentoId), gte(movimentacaoEstoque.em, ini), lt(movimentacaoEstoque.em, fim)];
   if (d.produtoId) cond.push(eq(loteEstoque.produtoId, d.produtoId));
   if (d.cidadaoId) cond.push(eq(movimentacaoEstoque.cidadaoId, d.cidadaoId)); // saídas por paciente (SIGSS: saidaProdutosAnaliticoPac)
-  const r = await db.select({ id: movimentacaoEstoque.id, em: movimentacaoEstoque.em, tipo: movimentacaoEstoque.tipo, quantidade: movimentacaoEstoque.quantidade, motivo: movimentacaoEstoque.motivo, tipoEntrada: movimentacaoEstoque.tipoEntrada, notaFiscalNumero: movimentacaoEstoque.notaFiscalNumero, fornecedor: movimentacaoEstoque.fornecedor, produto: produto.nome, lote: loteEstoque.lote, responsavel: usuario.nome, paciente: cidadao.nome })
+  const r = await db.select({ id: movimentacaoEstoque.id, valorUnitario: loteEstoque.valorUnitario, em: movimentacaoEstoque.em, tipo: movimentacaoEstoque.tipo, quantidade: movimentacaoEstoque.quantidade, motivo: movimentacaoEstoque.motivo, tipoEntrada: movimentacaoEstoque.tipoEntrada, notaFiscalNumero: movimentacaoEstoque.notaFiscalNumero, fornecedor: movimentacaoEstoque.fornecedor, produto: produto.nome, lote: loteEstoque.lote, responsavel: usuario.nome, paciente: cidadao.nome })
     .from(movimentacaoEstoque).innerJoin(loteEstoque, eq(loteEstoque.id, movimentacaoEstoque.loteId)).innerJoin(produto, eq(produto.id, loteEstoque.produtoId))
     .innerJoin(usuario, eq(usuario.id, movimentacaoEstoque.usuarioId)).leftJoin(cidadao, eq(cidadao.id, movimentacaoEstoque.cidadaoId))
     .where(and(...cond)).orderBy(desc(movimentacaoEstoque.em)).limit(500);

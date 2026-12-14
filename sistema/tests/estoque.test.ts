@@ -58,6 +58,10 @@ describe("estoque e farmácia (PostgreSQL real)", () => {
       expect(Number(x.valor)).toBe(162.5); // 50 x 3,25; o lote D0 não tem custo e não entra
       expect(x.lotesSemCusto).toBe(1);
       await expect(m.e.registrarEntrada(m.db, ator, { produtoId: p2, lote: "V2", validade: dias(90), quantidade: 1, valorUnitario: -1 } as never)).rejects.toThrow(/inválido/);
+      const mv = (await m.e.movimentacoes(m.db, ator, { de: dias(0), ate: dias(0), produtoId: p2 })).filter((x) => x.tipo === "ENTRADA");
+      const comCusto = mv.filter((x) => x.valorUnitario !== null);
+      expect([comCusto.length, comCusto.every((x) => Number(x.valorUnitario) === 3.25)]).toEqual([3, true]); // as 3 entradas do lote V1 trazem o custo atual do lote
+      expect(mv.some((x) => x.valorUnitario === null)).toBe(true); // o lote D0 não tem custo
       await m.e.definirValorEstoque(m.db, ator, false); // desligar guarda os custos
       expect(Number((await lotes()).find((l) => l.lote === "V1")!.valorUnitario)).toBe(3.25);
       const aud = await m.db.select().from(m.schema.auditLog).where(eq(m.schema.auditLog.entidadeId, ator.estabelecimentoId));

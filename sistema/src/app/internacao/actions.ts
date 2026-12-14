@@ -1,16 +1,14 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db/client";
+import { mensagemErroPublica } from "@/lib/domain/erro";
 import { comoAtor, exigirSessao } from "@/server/auth";
 import { buscarCidadaos } from "@/server/cidadao";
 import { criarLeito, darAlta, internar, transferir, transferirResponsavel, MOTIVOS_ALTA } from "@/server/internacao";
 import type { Estado } from "../pacientes/actions";
 
 function msg(e: unknown): string {
-  if (e && typeof e === "object" && "issues" in e) return (e as { issues: { message: string }[] }).issues.map((i) => i.message).join("; ");
-  // Erro do banco (SQL e parâmetros) nunca vai para a tela.
-  if (e instanceof Error && /^Failed query|duplicate key|violates/i.test(e.message)) return "Não foi possível concluir: já existe um registro igual ou os dados são inválidos.";
-  return e instanceof Error ? e.message : "Erro inesperado";
+  return mensagemErroPublica(e, "Não foi possível concluir: já existe um registro igual ou os dados são inválidos.");
 }
 const txt = (fd: FormData, k: string) => String(fd.get(k) ?? "");
 

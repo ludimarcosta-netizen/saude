@@ -95,12 +95,22 @@ export async function salvarRascunho(db: Db, ator: Ator, id: string, entrada: z.
 /** Finaliza: exige avaliação e plano; torna imutável; marca o agendamento como CONSULTADO. */
 export async function finalizarAtendimento(db: Db, ator: Ator, id: string) {
   exigir(ator.perfil, "prontuario:escrever");
+  z.uuid().parse(id);
   return db.transaction(async (tx) => {
-    const [a] = await tx.select().from(atendimento).where(and(eq(atendimento.id, id), eq(atendimento.profissionalId, ator.usuarioId), eq(atendimento.status, "RASCUNHO")));
+    const [a] = await tx
+      .select()
+      .from(atendimento)
+      .where(and(eq(atendimento.id, id), eq(atendimento.profissionalId, ator.usuarioId), eq(atendimento.status, "RASCUNHO"), isNull(atendimento.excluidoEm)))
+      .for("update");
     if (!a) throw new Error("Atendimento não encontrado, de outro profissional ou já finalizado");
     if (!a.avaliacao.trim() || !a.plano.trim()) throw new Error("Avaliação e plano são obrigatórios para finalizar");
     const agora = new Date();
-    const [f] = await tx.update(atendimento).set({ status: "FINALIZADO", finalizadoEm: agora }).where(eq(atendimento.id, id)).returning();
+    const [f] = await tx
+      .update(atendimento)
+      .set({ status: "FINALIZADO", finalizadoEm: agora, atualizadoEm: agora })
+      .where(and(eq(atendimento.id, id), eq(atendimento.status, "RASCUNHO")))
+      .returning();
+    if (!f) throw new Error("Atendimento já finalizado");
     // A produção nasce aqui, com quem executou e em que unidade: é o que o BPA lê (nada é "descoberto" no fim do mês).
     const [prof] = await tx.select({ cns: usuario.cns, cbo: usuario.cbo }).from(usuario).where(eq(usuario.id, a.profissionalId));
     const [est] = await tx.select({ tipo: estabelecimento.tipo }).from(estabelecimento).where(eq(estabelecimento.id, a.estabelecimentoId));

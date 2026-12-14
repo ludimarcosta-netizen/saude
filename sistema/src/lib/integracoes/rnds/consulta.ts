@@ -24,7 +24,7 @@ export function lerPatient(p: Record<string, unknown>): CidadaoRnds {
 }
 
 /** GET /api/fhir/r4/Patient/{CNS ou CPF}: devolve null se a RNDS não encontrar (404). */
-export async function consultarPaciente(modo: Exclude<ModoIntegracao, "mock">, idPaciente: string, cnsProfissional: string, uf = "GO"): Promise<CidadaoRnds | null> {
+export async function consultarPaciente(modo: Exclude<ModoIntegracao, "mock">, idPaciente: string, cnsProfissional: string, uf = process.env.MUNICIPIO_UF || "GO"): Promise<CidadaoRnds | null> {
   if (!/^\d{11}$|^\d{15}$/.test(idPaciente)) throw new Error("Informe CNS (15) ou CPF (11 dígitos)");
   const token = await tokenValido(modo);
   const host = modo === "homologacao" ? RNDS_HOSTS.homologacao.ehr : RNDS_HOSTS.producao.ehr(uf);

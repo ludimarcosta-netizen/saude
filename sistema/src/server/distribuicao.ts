@@ -77,10 +77,14 @@ export async function atenderPedido(db: Db, ator: Ator, pedidoId: string) {
 
 export async function cancelarPedido(db: Db, ator: Ator, pedidoId: string) {
   exigir(ator.perfil, "estoque:escrever");
-  const [p] = await db.update(pedidoDistribuicao).set({ status: "CANCELADO", atualizadoEm: new Date() })
-    .where(and(eq(pedidoDistribuicao.id, pedidoId), eq(pedidoDistribuicao.solicitanteId, ator.estabelecimentoId), eq(pedidoDistribuicao.status, "SOLICITADO"))).returning();
-  if (!p) throw new Error("Pedido não encontrado nesta unidade ou já atendido/cancelado");
-  return p;
+  z.uuid().parse(pedidoId);
+  return db.transaction(async (tx) => {
+    const [p] = await tx.update(pedidoDistribuicao).set({ status: "CANCELADO", atualizadoEm: new Date() })
+      .where(and(eq(pedidoDistribuicao.id, pedidoId), eq(pedidoDistribuicao.solicitanteId, ator.estabelecimentoId), eq(pedidoDistribuicao.status, "SOLICITADO"))).returning();
+    if (!p) throw new Error("Pedido não encontrado nesta unidade ou já atendido/cancelado");
+    await tx.insert(auditLog).values({ usuarioId: ator.usuarioId, estabelecimentoId: ator.estabelecimentoId, perfil: ator.perfil, entidade: "pedido_distribuicao", entidadeId: pedidoId, acao: "ALTERACAO", antes: { status: "SOLICITADO" }, depois: { status: "CANCELADO" } });
+    return p;
+  });
 }
 
 /** Pedidos em que a unidade é solicitante ou fornecedora, com itens e nomes. */

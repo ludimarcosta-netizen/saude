@@ -8,6 +8,7 @@ export default async function Escolher() {
   const pre = await lerPreSessao();
   if (!pre) redirect("/login");
   const acessos = await acessosDoUsuario(pre.usuarioId);
+  if (acessos.length === 0) redirect("/login");
   return (
     <main className="grid min-h-dvh place-items-center px-4">
       <Card className="w-full max-w-sm">

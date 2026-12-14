@@ -42,7 +42,7 @@ describe("pronto-atendimento: enfermagem e medicação (PostgreSQL real)", () =>
     await expect(m.pa.registrarEnfermagem(m.db, ator, { cidadaoId: pac, texto: "a" })).rejects.toThrow();
     await expect(m.pa.prescreverMedicacao(m.db, ator, { cidadaoId: pac, medicamento: "", posologia: "x" })).rejects.toThrow();
     await expect(m.pa.registrarEnfermagem(m.db, { ...ator, perfil: "RECEPCAO" }, { cidadaoId: pac, texto: "teste de acesso" })).rejects.toThrow(/Acesso negado/);
-    await expect(m.pa.prescreverMedicacao(m.db, { ...ator, perfil: "ENFERMEIRO" }, { cidadaoId: pac, medicamento: "Dipirona", posologia: "6/6h" })).resolves.toBeTruthy();
+    await expect(m.pa.prescreverMedicacao(m.db, { ...ator, perfil: "ENFERMEIRO" }, { cidadaoId: pac, medicamento: "Dipirona", posologia: "6/6h" })).rejects.toThrow(/Acesso negado/);
   });
   it("evolução de enfermagem para impressão: cronológica, filtra por período e exige registro", async () => {
     const hoje = new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10);

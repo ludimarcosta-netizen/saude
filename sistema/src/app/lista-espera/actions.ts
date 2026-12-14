@@ -1,6 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db/client";
+import { mensagemErroPublica } from "@/lib/domain/erro";
 import { comoAtor, exigirSessao } from "@/server/auth";
 import { buscarCidadaos } from "@/server/cidadao";
 import { excluirDaLista, finalizarEspera, incluirNaLista, marcarAgendado } from "@/server/lista-espera";
@@ -18,8 +19,7 @@ export async function incluir(_: Estado, fd: FormData): Promise<Estado> {
     revalidatePath("/lista-espera");
     return { ok: "Incluído na lista de espera." };
   } catch (e) {
-    if (e && typeof e === "object" && "issues" in e) return { erro: (e as { issues: { message: string }[] }).issues.map((i) => i.message).join("; ") };
-    return { erro: e instanceof Error ? e.message : "Erro inesperado" };
+    return { erro: mensagemErroPublica(e) };
   }
 }
 export async function agir(_: Estado, fd: FormData): Promise<Estado> {
@@ -32,7 +32,6 @@ export async function agir(_: Estado, fd: FormData): Promise<Estado> {
     revalidatePath("/lista-espera");
     return { ok: "Atualizado." };
   } catch (e) {
-    if (e && typeof e === "object" && "issues" in e) return { erro: (e as { issues: { message: string }[] }).issues.map((i) => i.message).join("; ") };
-    return { erro: e instanceof Error ? e.message : "Erro inesperado" };
+    return { erro: mensagemErroPublica(e) };
   }
 }

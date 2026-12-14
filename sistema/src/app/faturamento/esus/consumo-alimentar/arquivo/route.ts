@@ -1,13 +1,14 @@
 import { db } from "@/db/client";
+import { mensagemErroPublica } from "@/lib/domain/erro";
 import { instalacaoDoAmbiente } from "@/lib/integracoes/esus/instalacao";
-import { comoAtor } from "@/server/auth";
+import { comoAtor, sessaoValidaNoBanco } from "@/server/auth";
 import { gerarLoteConsumoAlimentar } from "@/server/esus";
 import { pode } from "@/server/rbac";
 import { lerSessao } from "@/server/sessao";
 
 export async function GET(req: Request) {
   const s = await lerSessao();
-  if (!s) return new Response("Não autenticado", { status: 401 });
+  if (!s || !(await sessaoValidaNoBanco(db, s))) return new Response("Não autenticado", { status: 401 });
   if (!pode(s.perfil, "faturamento:gerar")) return new Response("Acesso negado", { status: 403 });
   const q = new URL(req.url).searchParams;
   const de = q.get("de") ?? "", ate = q.get("ate") ?? "";
@@ -18,6 +19,6 @@ export async function GET(req: Request) {
     if (!r.arquivo) return new Response("Nenhuma ficha completa neste período", { status: 404 });
     return new Response(Buffer.from(r.arquivo), { headers: { "Content-Type": "application/zip", "Content-Disposition": `attachment; filename="esus-consumo-alimentar-${de}_${ate}.zip"`, "Cache-Control": "no-store" } });
   } catch (e) {
-    return new Response(e instanceof Error ? e.message : "Erro", { status: 400 });
+    return new Response(mensagemErroPublica(e, "Erro ao gerar lote"), { status: 400 });
   }
 }

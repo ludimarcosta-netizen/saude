@@ -1,8 +1,16 @@
+import { randomInt } from "node:crypto";
 import { unzipSync } from "fflate";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 
 process.loadEnvFile(".env");
+function cpfAleat() {
+  const n = Array.from({ length: 9 }, () => randomInt(0, 10));
+  if (n.every((d) => d === n[0])) n[0] = (n[0] + 1) % 10;
+  const d1 = ((n.reduce((a, d, i) => a + d * (10 - i), 0) * 10) % 11) % 10;
+  const d2 = (([...n, d1].reduce((a, d, i) => a + d * (11 - i), 0) * 10) % 11) % 10;
+  return [...n, d1, d2].join("");
+}
 function cns(b13: string) {
   for (let v = 0; v < 10; v++) { const b = b13 + v; const t = [...b].reduce((a, d, i) => a + Number(d) * (15 - i), 0);
     for (let d = 0; d < 10; d++) if ((t + d) % 11 === 0) return b + d; }
@@ -21,7 +29,7 @@ describe("CIAP-2 como diagnóstico do atendimento (PostgreSQL real)", () => {
     const [u] = await db.select().from(s.usuario).where(eq(s.usuario.login, "admin"));
     const [ac] = await db.select().from(s.acesso).where(eq(s.acesso.usuarioId, u.id));
     ator.usuarioId = u.id; ator.estabelecimentoId = ac.estabelecimentoId;
-    pac = (await cid.criarCidadao(db, ator, { nome: `Ciap Pac ${suf}`, nascimento: "1980-05-05", sexo: "F", cpf: "52998224725", cns: cns("89807" + "81" + suf) } as never).catch(async () => (await db.select().from(s.cidadao).where(eq(s.cidadao.cpf, "52998224725")))[0])).id;
+    pac = (await cid.criarCidadao(db, ator, { nome: `Ciap Pac ${suf}`, nascimento: "1980-05-05", sexo: "F", cpf: cpfAleat(), cns: cns("89807" + "81" + suf) } as never)).id;
   });
   afterAll(async () => { (await import("@/db/client")).pool.end(); });
 

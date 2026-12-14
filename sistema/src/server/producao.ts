@@ -1,5 +1,6 @@
 import type { Db } from "@/db/client";
 import { producaoAmbulatorial } from "@/db/schema";
+import { formatarDataNoFuso } from "@/lib/domain/data-hora";
 
 /**
  * Produção ambulatorial: o que o município apresenta ao SIA (BPA). O roteamento abaixo vem da própria SIGTAP e foi conferido
@@ -21,9 +22,9 @@ export function instrumentoDe(codigo: string, p: RegraSigtap | null): Instrument
   return "OUTRO"; // AIH, APAC, RAAS ou só e-SUS: instrumento próprio
 }
 
-/** Competência (AAAAMM) de uma data, no fuso de Brasília. */
-export const competenciaDe = (d: Date): string => new Date(d.getTime() - 3 * 3600000).toISOString().slice(0, 7).replace("-", "");
-export const dataBrasilia = (d: Date): string => new Date(d.getTime() - 3 * 3600000).toISOString().slice(0, 10);
+/** Competência (AAAAMM) e data (AAAA-MM-DD) de uma data, no fuso configurado do município. */
+export const competenciaDe = (d: Date): string => formatarDataNoFuso(d).slice(0, 7).replace("-", "");
+export const dataBrasilia = (d: Date): string => formatarDataNoFuso(d);
 
 export interface NovaProducao {
   chave: string; // identifica o fato gerador (idempotência): ATEND:<id>:<proc>, EXAME:<id>, LEG:<fonte>:<id>

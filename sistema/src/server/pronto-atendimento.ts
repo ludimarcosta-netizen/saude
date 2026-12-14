@@ -30,19 +30,20 @@ const medicacaoSchema = z.object({
   via: z.string().trim().max(50).optional(),
 });
 export async function prescreverMedicacao(db: Db, ator: Ator, entrada: z.input<typeof medicacaoSchema>) {
-  exigir(ator.perfil, "prontuario:escrever");
+  exigir(ator.perfil, "prescricao:escrever");
   const d = medicacaoSchema.parse(entrada);
   await cidadaoAtivo(db, d.cidadaoId);
   return db.transaction(async (tx) => {
     const [m] = await tx.insert(medicacaoAtendimento).values({ ...d, via: d.via || null, prescritorId: ator.usuarioId, estabelecimentoId: ator.estabelecimentoId, prescritaEm: new Date() }).returning();
-    await tx.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "medicacao_atendimento", entidadeId: m.id, acao: "INCLUSAO", depois: { id: m.id, cidadaoId: d.cidadaoId } });
+    await tx.insert(auditLog).values({ usuarioId: ator.usuarioId, estabelecimentoId: ator.estabelecimentoId, perfil: ator.perfil, entidade: "medicacao_atendimento", entidadeId: m.id, acao: "INCLUSAO", depois: { id: m.id, cidadaoId: d.cidadaoId } });
     return m;
   });
 }
 
 /** Registra a administração de uma dose; só em medicação ATIVA e na unidade do operador. */
 export async function administrarDose(db: Db, ator: Ator, medicacaoId: string) {
-  exigir(ator.perfil, "evolucao:escrever");
+  exigir(ator.perfil, "dose:administrar");
+  z.uuid().parse(medicacaoId);
   return db.transaction(async (tx) => {
     const [m] = await tx.select().from(medicacaoAtendimento).where(and(eq(medicacaoAtendimento.id, medicacaoId), eq(medicacaoAtendimento.estabelecimentoId, ator.estabelecimentoId)));
     if (!m) throw new Error("Medicação não encontrada");
@@ -61,11 +62,15 @@ export async function administrarDose(db: Db, ator: Ator, medicacaoId: string) {
 }
 
 export async function suspenderMedicacao(db: Db, ator: Ator, medicacaoId: string) {
-  exigir(ator.perfil, "prontuario:escrever");
-  const [m] = await db.update(medicacaoAtendimento).set({ status: "SUSPENSA", atualizadoEm: new Date() })
-    .where(and(eq(medicacaoAtendimento.id, medicacaoId), eq(medicacaoAtendimento.estabelecimentoId, ator.estabelecimentoId), eq(medicacaoAtendimento.status, "ATIVA"))).returning();
-  if (!m) throw new Error("Medicação não encontrada ou já suspensa");
-  return m;
+  exigir(ator.perfil, "prescricao:escrever");
+  z.uuid().parse(medicacaoId);
+  return db.transaction(async (tx) => {
+    const [m] = await tx.update(medicacaoAtendimento).set({ status: "SUSPENSA", atualizadoEm: new Date() })
+      .where(and(eq(medicacaoAtendimento.id, medicacaoId), eq(medicacaoAtendimento.estabelecimentoId, ator.estabelecimentoId), eq(medicacaoAtendimento.status, "ATIVA"), isNull(medicacaoAtendimento.excluidoEm))).returning();
+    if (!m) throw new Error("Medicação não encontrada ou já suspensa");
+    await tx.insert(auditLog).values({ usuarioId: ator.usuarioId, estabelecimentoId: ator.estabelecimentoId, perfil: ator.perfil, entidade: "medicacao_atendimento", entidadeId: m.id, acao: "ALTERACAO", antes: { status: "ATIVA" }, depois: { status: "SUSPENSA" } });
+    return m;
+  });
 }
 
 export async function prontoAtendimentoDoCidadao(db: Db, ator: Ator, cidadaoId: string) {

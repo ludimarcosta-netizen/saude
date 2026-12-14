@@ -1,3 +1,4 @@
+import { randomInt } from "node:crypto";
 import { unzipSync } from "fflate";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
@@ -5,6 +6,13 @@ import { desserializar } from "@/lib/integracoes/esus/thrift";
 import { ESQ_ATIVIDADE_COLETIVA } from "@/lib/integracoes/esus/atividade-coletiva";
 
 process.loadEnvFile(".env");
+function cpfAleat() {
+  const n = Array.from({ length: 9 }, () => randomInt(0, 10));
+  if (n.every((d) => d === n[0])) n[0] = (n[0] + 1) % 10;
+  const d1 = ((n.reduce((a, d, i) => a + d * (10 - i), 0) * 10) % 11) % 10;
+  const d2 = (([...n, d1].reduce((a, d, i) => a + d * (11 - i), 0) * 10) % 11) % 10;
+  return [...n, d1, d2].join("");
+}
 function cns(b13: string) {
   for (let v = 0; v < 10; v++) { const b = b13 + v; const t = [...b].reduce((a, d, i) => a + Number(d) * (15 - i), 0);
     for (let d = 0; d < 10; d++) if ((t + d) % 11 === 0) return b + d; }
@@ -30,7 +38,7 @@ describe("lote e-SUS de Atividade Coletiva (PostgreSQL real)", () => {
   it("gera ficha completa nos ids do leiaute e transforma cada falta de dado em pendência", async () => {
     const [ok] = await db.insert(s.usuario).values({ login: `ac-ok-${suf}`, senhaHash: "x", nome: "Prof AC OK", cns: cns("70870" + "55" + suf), cbo: "223208" }).returning();
     const [sem] = await db.insert(s.usuario).values({ login: `ac-sem-${suf}`, senhaHash: "x", nome: "Prof AC Sem" }).returning();
-    const [c1] = await db.insert(s.cidadao).values({ nome: `AC Pac Um ${suf}`, chaveFonetica: "AC", nascimento: "2012-05-05", sexo: "F", cpf: "52998224725" }).returning();
+    const [c1] = await db.insert(s.cidadao).values({ nome: `AC Pac Um ${suf}`, chaveFonetica: "AC", nascimento: "2012-05-05", sexo: "F", cpf: cpfAleat() }).returning();
     const [c2] = await db.insert(s.cidadao).values({ nome: `AC Pac Dois ${suf}`, chaveFonetica: "AC", nascimento: "2013-06-06", sexo: "M", cns: cns("89870" + "55" + suf) }).returning(); // só CNS, sem justificativa configurada
     const mk = (extra: Partial<typeof s.atividadeColetiva.$inferInsert>) => ({ estabelecimentoId: ator.estabelecimentoId, registradoPorId: ator.usuarioId, profissionalId: ok.id, data: dia, competencia: dia.slice(0, 7).replace("-", ""), procedimento: PROC, quantidade: 12, publicoAlvo: [5], ...extra });
     const [boa] = await db.insert(s.atividadeColetiva).values(mk({ pse: { setor: "EDUCACAO", inep: "52001234", turno: 1, marcadores: ["outro_procedimento", "pratica_saude_bucal"] } })).returning();

@@ -1,8 +1,16 @@
+import { randomInt } from "node:crypto";
 import { unzipSync } from "fflate";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 
 process.loadEnvFile(".env");
+function cpfAleat() {
+  const n = Array.from({ length: 9 }, () => randomInt(0, 10));
+  if (n.every((d) => d === n[0])) n[0] = (n[0] + 1) % 10;
+  const d1 = ((n.reduce((a, d, i) => a + d * (10 - i), 0) * 10) % 11) % 10;
+  const d2 = (([...n, d1].reduce((a, d, i) => a + d * (11 - i), 0) * 10) % 11) % 10;
+  return [...n, d1, d2].join("");
+}
 function cns(b13: string) {
   for (let v = 0; v < 10; v++) { const b = b13 + v; const t = [...b].reduce((a, d, i) => a + Number(d) * (15 - i), 0);
     for (let d = 0; d < 10; d++) if ((t + d) % 11 === 0) return b + d; }
@@ -26,7 +34,7 @@ describe("lote e-SUS de atendimento individual (PostgreSQL real)", () => {
   it("gera ficha para profissional completo e lista pendências dos incompletos", async () => {
     const [ok] = await db.insert(s.usuario).values({ login: `esus-ok-${suf}`, senhaHash: "x", nome: "Prof OK", cns: cns("70860" + "55" + suf), cbo: "225125" }).returning();
     const [sem] = await db.insert(s.usuario).values({ login: `esus-sem-${suf}`, senhaHash: "x", nome: "Prof Sem" }).returning();
-    const [pac] = await db.insert(s.cidadao).values({ nome: `Pac Esus ${suf}`, chaveFonetica: "PAC", nascimento: "1980-05-05", sexo: "F", cpf: "52998224725", cns: cns("89807" + "66" + suf) }).returning();
+    const [pac] = await db.insert(s.cidadao).values({ nome: `Pac Esus ${suf}`, chaveFonetica: "PAC", nascimento: "1980-05-05", sexo: "F", cpf: cpfAleat(), cns: cns("89807" + "66" + suf) }).returning();
     const [pacSemCpf] = await db.insert(s.cidadao).values({ nome: `Pac SemCpf ${suf}`, chaveFonetica: "PAC", nascimento: "1981-05-05", sexo: "M", cns: cns("89807" + "67" + suf) }).returning();
     const mk = (p: string) => ({ cidadaoId: pac.id, profissionalId: p, estabelecimentoId: ator.estabelecimentoId, status: "FINALIZADO", condutaEsus: 5, finalizadoEm: new Date(t0.getTime() + 600_000), criadoEm: t0, cid10: "J06.9" });
     const [dent] = await db.insert(s.usuario).values({ login: `esus-dent-${suf}`, senhaHash: "x", nome: "Prof Dent", cns: cns("70860" + "56" + suf), cbo: "223293" }).returning();

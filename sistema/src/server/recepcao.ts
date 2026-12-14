@@ -2,6 +2,7 @@ import { and, asc, desc, eq, gte, inArray, isNull, lte, sql } from "drizzle-orm"
 import { z } from "zod";
 import type { Db } from "@/db/client";
 import { acesso, auditLog, cidadao, recepcaoFila, recepcaoHistorico, recepcaoSolicitacao, sigtapProcedimento, usuario } from "@/db/schema";
+import { fusoPadrao } from "@/lib/domain/data-hora";
 import type { Ator } from "./cidadao";
 import { competenciaDe, dataBrasilia, registrarProducao } from "./producao";
 import { exigir } from "./rbac";
@@ -231,9 +232,9 @@ export async function anotar(db: Db, ator: Ator, id: string, textoEntrada: strin
 
 // ---------- Consultas ----------
 
-export type FiltroRecepcao = { de?: string; ate?: string; por?: "solicitacao" | "agendamento"; tipo?: string; filaId?: string; situacao?: string; cidadaoId?: string };
+export type FiltroRecepcao = { de?: string; ate?: string; por?: "solicitacao" | "agendamento"; tipo?: string; filaId?: string; situacao?: string; cidadaoId?: string; pagina?: number; porPagina?: number };
 
-/** Lista da unidade no período (por data de solicitação ou de agendamento), com resumo por situação. Máx. 500 linhas. */
+/** Lista da unidade no período (por data de solicitação ou de agendamento), com resumo por situação e paginação opcional. */
 export async function listarSolicitacoes(db: Db, ator: Ator, f: FiltroRecepcao = {}) {
   exigir(ator.perfil, "agenda:ler");
   const re = /^\d{4}-\d{2}-\d{2}$/;
@@ -242,7 +243,8 @@ export async function listarSolicitacoes(db: Db, ator: Ator, f: FiltroRecepcao =
   if (de > ate) throw new Error("A data inicial não pode ser maior que a final");
   if ((Date.parse(ate) - Date.parse(de)) / 86400000 > 366) throw new Error("Período máximo de 1 ano");
   const porAg = f.por === "agendamento";
-  const dia = porAg ? sql<string>`${recepcaoSolicitacao.agendamentoData}` : sql<string>`(${recepcaoSolicitacao.solicitadoEm} at time zone 'America/Sao_Paulo')::date`;
+  const fuso = fusoPadrao();
+  const dia = porAg ? sql<string>`${recepcaoSolicitacao.agendamentoData}` : sql<string>`(${recepcaoSolicitacao.solicitadoEm} at time zone ${fuso})::date`;
   const cond = and(
     eq(recepcaoSolicitacao.estabelecimentoId, ator.estabelecimentoId), isNull(recepcaoSolicitacao.excluidoEm),
     gte(dia, de), lte(dia, ate),
@@ -251,16 +253,21 @@ export async function listarSolicitacoes(db: Db, ator: Ator, f: FiltroRecepcao =
     f.situacao && f.situacao in SITUACOES ? eq(recepcaoSolicitacao.situacao, f.situacao) : undefined,
     f.cidadaoId && z.uuid().safeParse(f.cidadaoId).success ? eq(recepcaoSolicitacao.cidadaoId, f.cidadaoId) : undefined,
   );
-  const itens = await db.select({
+  const pagina = f.pagina ? Math.max(1, Math.trunc(f.pagina)) : 1;
+  const porPagina = f.porPagina ? Math.min(200, Math.max(1, Math.trunc(f.porPagina))) : 500;
+  const itensRaw = await db.select({
     s: recepcaoSolicitacao, fila: recepcaoFila.nome, tipo: recepcaoFila.tipo, cor: recepcaoFila.cor, paciente: cidadao.nome, proc: sigtapProcedimento.nome,
   }).from(recepcaoSolicitacao)
     .innerJoin(recepcaoFila, eq(recepcaoFila.id, recepcaoSolicitacao.filaId))
     .innerJoin(cidadao, eq(cidadao.id, recepcaoSolicitacao.cidadaoId))
     .leftJoin(sigtapProcedimento, eq(sigtapProcedimento.codigo, recepcaoSolicitacao.procedimento))
-    .where(cond).orderBy(porAg ? asc(recepcaoSolicitacao.agendamentoData) : desc(recepcaoSolicitacao.solicitadoEm), asc(recepcaoSolicitacao.agendamentoHora)).limit(501);
+    .where(cond).orderBy(porAg ? asc(recepcaoSolicitacao.agendamentoData) : desc(recepcaoSolicitacao.solicitadoEm), asc(recepcaoSolicitacao.agendamentoHora))
+    .limit(porPagina + 1)
+    .offset((pagina - 1) * porPagina);
   const resumo = await db.select({ situacao: recepcaoSolicitacao.situacao, n: sql<number>`count(*)::int` }).from(recepcaoSolicitacao)
     .innerJoin(recepcaoFila, eq(recepcaoFila.id, recepcaoSolicitacao.filaId)).where(cond).groupBy(recepcaoSolicitacao.situacao);
-  return { de, ate, truncado: itens.length > 500, itens: itens.slice(0, 500), resumo };
+  const total = resumo.reduce((acc, r) => acc + r.n, 0);
+  return { de, ate, truncado: itensRaw.length > porPagina, itens: itensRaw.slice(0, porPagina), resumo, total, pagina, porPagina };
 }
 
 export async function detalheSolicitacao(db: Db, ator: Ator, id: string) {

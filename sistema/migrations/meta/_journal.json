@@ -722,6 +722,20 @@
       "when": 1797210646250,
       "tag": "0102_gestacao_consulta_risco",
       "breakpoints": true
+    },
+    {
+      "idx": 103,
+      "version": "7",
+      "when": 1797281255073,
+      "tag": "0103_municipio_config_e_seguranca",
+      "breakpoints": true
+    },
+    {
+      "idx": 104,
+      "version": "7",
+      "when": 1797281266484,
+      "tag": "0104_indices_integridade",
+      "breakpoints": true
     }
   ]
 }

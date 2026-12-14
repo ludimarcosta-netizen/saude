@@ -1,7 +1,8 @@
-import { and, eq, ilike, inArray, isNull, or } from "drizzle-orm";
+import { and, eq, ilike, inArray, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
 import { auditLog, cidadao, dominioPessoal, estabelecimento, etnia, prontuarioNumero } from "@/db/schema";
+import { hojeNoFuso } from "@/lib/domain/data-hora";
 import { cnsValido } from "@/lib/domain/cns";
 import { cpfValido, limparDigitos } from "@/lib/domain/cpf";
 import { chaveFonetica } from "@/lib/domain/fonetica";
@@ -88,11 +89,10 @@ export async function cartaoParaImpressao(db: Db, ator: Ator, id: string) {
   return x;
 }
 
-export async function buscarCidadaos(db: Db, ator: Ator, termo: string) {
-  exigir(ator.perfil, "cidadao:ler");
+function filtroBuscaCidadao(db: Db, ator: Ator, termo: string) {
   const q = termo.trim();
   const base = isNull(cidadao.excluidoEm);
-  if (!q) return db.select().from(cidadao).where(base).orderBy(cidadao.nome).limit(50);
+  if (!q) return base;
   const digitos = limparDigitos(q);
   const cond = digitos.length >= 6
     ? or(eq(cidadao.cns, digitos), eq(cidadao.cpf, digitos))
@@ -101,16 +101,34 @@ export async function buscarCidadaos(db: Db, ator: Ator, termo: string) {
   const porProntuario = /^\d[\d-]*$/.test(q)
     ? inArray(cidadao.id, db.select({ id: prontuarioNumero.cidadaoId }).from(prontuarioNumero).where(and(eq(prontuarioNumero.estabelecimentoId, ator.estabelecimentoId), eq(prontuarioNumero.numero, q), isNull(prontuarioNumero.excluidoEm))))
     : undefined;
-  return db.select().from(cidadao).where(and(base, porProntuario ? or(cond, porProntuario) : cond)).orderBy(cidadao.nome).limit(50);
+  return and(base, porProntuario ? or(cond, porProntuario) : cond);
+}
+
+export async function buscarCidadaos(db: Db, ator: Ator, termo: string) {
+  exigir(ator.perfil, "cidadao:ler");
+  return db.select().from(cidadao).where(filtroBuscaCidadao(db, ator, termo)).orderBy(cidadao.nome).limit(50);
+}
+
+export async function buscarCidadaosPaginado(db: Db, ator: Ator, termo: string, pag: { pagina?: number; porPagina?: number } = {}) {
+  exigir(ator.perfil, "cidadao:ler");
+  const pagina = Math.max(1, Math.trunc(pag.pagina ?? 1));
+  const porPagina = Math.min(200, Math.max(1, Math.trunc(pag.porPagina ?? 50)));
+  const where = filtroBuscaCidadao(db, ator, termo);
+  const [itens, [{ total }]] = await Promise.all([
+    db.select().from(cidadao).where(where).orderBy(cidadao.nome).limit(porPagina).offset((pagina - 1) * porPagina),
+    db.select({ total: sql<number>`count(*)::int` }).from(cidadao).where(where),
+  ]);
+  return { itens, total, pagina, porPagina };
 }
 
 export async function excluirCidadao(db: Db, ator: Ator, id: string) {
   exigir(ator.perfil, "cidadao:excluir");
+  z.uuid().parse(id);
   await db.transaction(async (tx) => {
     const [antes] = await tx.select().from(cidadao).where(and(eq(cidadao.id, id), isNull(cidadao.excluidoEm)));
     if (!antes) throw new Error("Cidadão não encontrado");
     await tx.update(cidadao).set({ excluidoEm: new Date(), ativo: false }).where(eq(cidadao.id, id));
-    await tx.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "cidadao", entidadeId: id, acao: "EXCLUSAO", antes });
+    await tx.insert(auditLog).values({ usuarioId: ator.usuarioId, estabelecimentoId: ator.estabelecimentoId, perfil: ator.perfil, entidade: "cidadao", entidadeId: id, acao: "EXCLUSAO", antes });
   });
 }
 
@@ -125,6 +143,7 @@ async function validarEtnia(db: Pick<Db, "select">, racaCor: number | null | und
 /** Atualiza só contato e endereço (campos informados em branco apagam o valor). */
 export async function atualizarContato(db: Db, ator: Ator, id: string, entrada: z.input<typeof contatoSchema>) {
   exigir(ator.perfil, "cidadao:escrever");
+  z.uuid().parse(id);
   const d = contatoSchema.parse(entrada);
   await validarEtnia(db, d.racaCor, d.etnia);
   return db.transaction(async (tx) => {
@@ -177,21 +196,25 @@ export async function bloquearCidadao(db: Db, ator: Ator, id: string, entrada: {
   exigir(ator.perfil, "cidadao:escrever");
   z.uuid().parse(id);
   const d = z.object({ tipo: z.enum(Object.keys(TIPOS_BLOQUEIO) as [TipoBloqueio, ...TipoBloqueio[]]), observacao: z.string().trim().min(3, "Informe a observação do bloqueio").max(300) }).parse(entrada);
-  const [antes] = await db.select({ t: cidadao.bloqueioTipo, o: cidadao.bloqueioObs }).from(cidadao).where(and(eq(cidadao.id, id), isNull(cidadao.excluidoEm)));
-  if (!antes) throw new Error("Paciente não encontrado");
-  await db.update(cidadao).set({ bloqueioTipo: d.tipo, bloqueioObs: d.observacao, atualizadoEm: new Date() }).where(eq(cidadao.id, id));
-  await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "cidadao", entidadeId: id, acao: "ALTERACAO", antes: { bloqueioTipo: antes.t, bloqueioObs: antes.o }, depois: { bloqueioTipo: d.tipo, bloqueioObs: d.observacao } });
+  await db.transaction(async (tx) => {
+    const [antes] = await tx.select({ t: cidadao.bloqueioTipo, o: cidadao.bloqueioObs }).from(cidadao).where(and(eq(cidadao.id, id), isNull(cidadao.excluidoEm)));
+    if (!antes) throw new Error("Paciente não encontrado");
+    await tx.update(cidadao).set({ bloqueioTipo: d.tipo, bloqueioObs: d.observacao, atualizadoEm: new Date() }).where(eq(cidadao.id, id));
+    await tx.insert(auditLog).values({ usuarioId: ator.usuarioId, estabelecimentoId: ator.estabelecimentoId, perfil: ator.perfil, entidade: "cidadao", entidadeId: id, acao: "ALTERACAO", antes: { bloqueioTipo: antes.t, bloqueioObs: antes.o }, depois: { bloqueioTipo: d.tipo, bloqueioObs: d.observacao } });
+  });
 }
 
 /** Remove o bloqueio do cadastro. */
 export async function liberarCidadao(db: Db, ator: Ator, id: string) {
   exigir(ator.perfil, "cidadao:escrever");
   z.uuid().parse(id);
-  const [antes] = await db.select({ t: cidadao.bloqueioTipo, o: cidadao.bloqueioObs }).from(cidadao).where(and(eq(cidadao.id, id), isNull(cidadao.excluidoEm)));
-  if (!antes) throw new Error("Paciente não encontrado");
-  if (!antes.t) throw new Error("O cadastro não está bloqueado");
-  await db.update(cidadao).set({ bloqueioTipo: null, bloqueioObs: null, atualizadoEm: new Date() }).where(eq(cidadao.id, id));
-  await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "cidadao", entidadeId: id, acao: "ALTERACAO", antes: { bloqueioTipo: antes.t, bloqueioObs: antes.o }, depois: { bloqueioTipo: null } });
+  await db.transaction(async (tx) => {
+    const [antes] = await tx.select({ t: cidadao.bloqueioTipo, o: cidadao.bloqueioObs }).from(cidadao).where(and(eq(cidadao.id, id), isNull(cidadao.excluidoEm)));
+    if (!antes) throw new Error("Paciente não encontrado");
+    if (!antes.t) throw new Error("O cadastro não está bloqueado");
+    await tx.update(cidadao).set({ bloqueioTipo: null, bloqueioObs: null, atualizadoEm: new Date() }).where(eq(cidadao.id, id));
+    await tx.insert(auditLog).values({ usuarioId: ator.usuarioId, estabelecimentoId: ator.estabelecimentoId, perfil: ator.perfil, entidade: "cidadao", entidadeId: id, acao: "ALTERACAO", antes: { bloqueioTipo: antes.t, bloqueioObs: antes.o }, depois: { bloqueioTipo: null } });
+  });
 }
 
 const alerg = z.preprocess((v) => (typeof v === "string" && v.trim() === "" ? null : v), z.string().trim().max(300).nullable().optional());
@@ -200,11 +223,13 @@ export async function registrarAlergias(db: Db, ator: Ator, id: string, entrada:
   exigir(ator.perfil, "prontuario:escrever");
   z.uuid().parse(id);
   const d = z.object({ medicamentos: alerg, alimentos: alerg, outros: alerg }).parse(entrada);
-  const [antes] = await db.select({ m: cidadao.alergiaMedicamentos, a: cidadao.alergiaAlimentos, o: cidadao.alergiaOutros }).from(cidadao).where(and(eq(cidadao.id, id), isNull(cidadao.excluidoEm)));
-  if (!antes) throw new Error("Paciente não encontrado");
-  const novo = { alergiaMedicamentos: d.medicamentos ?? null, alergiaAlimentos: d.alimentos ?? null, alergiaOutros: d.outros ?? null };
-  await db.update(cidadao).set({ ...novo, atualizadoEm: new Date() }).where(eq(cidadao.id, id));
-  await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "cidadao", entidadeId: id, acao: "ALTERACAO", antes: { alergiaMedicamentos: antes.m, alergiaAlimentos: antes.a, alergiaOutros: antes.o }, depois: novo });
+  await db.transaction(async (tx) => {
+    const [antes] = await tx.select({ m: cidadao.alergiaMedicamentos, a: cidadao.alergiaAlimentos, o: cidadao.alergiaOutros }).from(cidadao).where(and(eq(cidadao.id, id), isNull(cidadao.excluidoEm)));
+    if (!antes) throw new Error("Paciente não encontrado");
+    const novo = { alergiaMedicamentos: d.medicamentos ?? null, alergiaAlimentos: d.alimentos ?? null, alergiaOutros: d.outros ?? null };
+    await tx.update(cidadao).set({ ...novo, atualizadoEm: new Date() }).where(eq(cidadao.id, id));
+    await tx.insert(auditLog).values({ usuarioId: ator.usuarioId, estabelecimentoId: ator.estabelecimentoId, perfil: ator.perfil, entidade: "cidadao", entidadeId: id, acao: "ALTERACAO", antes: { alergiaMedicamentos: antes.m, alergiaAlimentos: antes.a, alergiaOutros: antes.o }, depois: novo });
+  });
 }
 
 const op = (v: unknown) => (typeof v === "string" && v.trim() === "" ? undefined : v);
@@ -238,7 +263,7 @@ export async function atualizarDadosPessoais(db: Db, ator: Ator, id: string, ent
   exigir(ator.perfil, "cidadao:escrever");
   z.uuid().parse(id);
   const d = dadosPessoaisSchema.parse(entrada);
-  const hoje = new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10);
+  const hoje = hojeNoFuso();
   const doms = await dominiosPessoais(db, ator);
   const conferir = (rot: string, lista: { codigo: string }[], v: string | undefined) => { if (v && lista.length && !lista.some((x) => x.codigo === v)) throw new Error(`${rot} não consta no catálogo`); };
   conferir("Estado civil", doms.estadoCivil, d.estadoCivil); conferir("Grau de instrução", doms.grauInstrucao, d.grauInstrucao); conferir("Órgão emissor", doms.orgaoEmissor, d.rgOrgaoEmissor); conferir("Religião", doms.religiao, d.religiao); conferir("Situação familiar", doms.situacaoFamiliar, d.situacaoFamiliar);

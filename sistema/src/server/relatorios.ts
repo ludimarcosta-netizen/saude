@@ -3,18 +3,19 @@ import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import type { Db } from "@/db/client";
 import { atendimento, auditLog, cidadao, estabelecimento, exameLab, vacinacao, loteEstoque, movimentacaoEstoque, produto, usuario } from "@/db/schema";
+import { hojeNoFuso, inicioDoDiaNoFuso } from "@/lib/domain/data-hora";
 import type { Ator } from "./cidadao";
 import { exigir } from "./rbac";
 
 const periodoSchema = z.object({ de: z.iso.date(), ate: z.iso.date() }).refine((p) => p.de <= p.ate, "Período invertido");
-const janela = (p: { de: string; ate: string }) => ({ ini: new Date(`${p.de}T00:00:00-03:00`), fim: new Date(new Date(`${p.ate}T00:00:00-03:00`).getTime() + 86400000) });
+const janela = (p: { de: string; ate: string }) => ({ ini: inicioDoDiaNoFuso(p.de), fim: new Date(inicioDoDiaNoFuso(p.ate).getTime() + 86400000) });
 
 /** Relatório de Consultas: atendimentos finalizados no período, por profissional (e total). */
 export async function relatorioConsultas(db: Db, ator: Ator, periodo: { de: string; ate: string }) {
   exigir(ator.perfil, "prontuario:ler");
   const { ini, fim } = janela(periodoSchema.parse(periodo));
   const porProfissional = await db.select({ profissional: usuario.nome, total: sql<number>`count(*)::int` }).from(atendimento).innerJoin(usuario, eq(usuario.id, atendimento.profissionalId))
-    .where(and(eq(atendimento.estabelecimentoId, ator.estabelecimentoId), eq(atendimento.status, "FINALIZADO"), gte(atendimento.finalizadoEm, ini), lt(atendimento.finalizadoEm, fim))).groupBy(usuario.nome).orderBy(sql`count(*) desc`);
+    .where(and(eq(atendimento.estabelecimentoId, ator.estabelecimentoId), eq(atendimento.status, "FINALIZADO"), isNull(atendimento.excluidoEm), gte(atendimento.finalizadoEm, ini), lt(atendimento.finalizadoEm, fim))).groupBy(usuario.nome).orderBy(sql`count(*) desc`);
   await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "relatorio", entidadeId: ator.estabelecimentoId, acao: "LEITURA", depois: { relatorio: "consultas" } });
   return { porProfissional, total: porProfissional.reduce((a, x) => a + x.total, 0) };
 }
@@ -53,7 +54,7 @@ export async function termoControlados(db: Db, ator: Ator, tipo: string) {
     .from(produto).leftJoin(loteEstoque, and(eq(loteEstoque.produtoId, produto.id), eq(loteEstoque.estabelecimentoId, ator.estabelecimentoId)))
     .where(eq(produto.controlado, true)).groupBy(produto.id).orderBy(asc(produto.nome));
   await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "relatorio", entidadeId: ator.estabelecimentoId, acao: "LEITURA", depois: { relatorio: `termo_controlados_${t}` } });
-  return { tipo: t, unidade: u, responsavel: resp, itens, data: new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10) };
+  return { tipo: t, unidade: u, responsavel: resp, itens, data: hojeNoFuso() };
 }
 
 /** Vacinação (SI-PNI): doses aplicadas no período por imunobiológico e dose, e total de pessoas vacinadas. */
@@ -80,7 +81,7 @@ export async function relatorioVacinasAprazadas(db: Db, ator: Ator, periodo: { d
       sql`not exists (select 1 from vacinacao v2 where v2.cidadao_id = ${vacinacao.cidadaoId} and v2.imunobiologico = ${vacinacao.imunobiologico} and v2.excluido_em is null and v2.aplicada_em > ${vacinacao.aplicadaEm})`))
     .orderBy(vacinacao.proximaDose).limit(500);
   await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "relatorio", entidadeId: ator.estabelecimentoId, acao: "LEITURA", depois: { relatorio: "vacinas_aprazadas" } });
-  const hojeBr = new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10);
+  const hojeBr = hojeNoFuso();
   return linhas.map((l) => ({ ...l, atrasada: l.proximaDose! < hojeBr }));
 }
 
@@ -91,9 +92,9 @@ export async function relatorioVacinasAprazadas(db: Db, ator: Ator, periodo: { d
 export async function relatorioConsumoMedio(db: Db, ator: Ator, meses: number | string = 3) {
   exigir(ator.perfil, "estoque:ler");
   const m = z.coerce.number().int().min(1).max(24).parse(meses);
-  const hoje = new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10);
+  const hoje = hojeNoFuso();
   const d = new Date(`${hoje}T12:00:00Z`); d.setUTCMonth(d.getUTCMonth() - m);
-  const ini = new Date(`${d.toISOString().slice(0, 10)}T00:00:00-03:00`);
+  const ini = inicioDoDiaNoFuso(d.toISOString().slice(0, 10));
   const saidas = await db.select({ produtoId: produto.id, nome: produto.nome, unidade: produto.unidade, controlado: produto.controlado,
       dispensado: sql<number>`coalesce(sum(${movimentacaoEstoque.quantidade}) filter (where ${movimentacaoEstoque.tipo} = 'DISPENSACAO'), 0)::int`,
       transferido: sql<number>`coalesce(sum(${movimentacaoEstoque.quantidade}) filter (where ${movimentacaoEstoque.tipo} = 'TRANSFERENCIA_SAIDA'), 0)::int` })

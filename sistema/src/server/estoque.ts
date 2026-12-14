@@ -76,6 +76,7 @@ export async function registrarEntrada(db: Db, ator: Ator, e: z.input<typeof ent
       .returning();
     await tx.insert(movimentacaoEstoque).values({ loteId: l.id, tipo: "ENTRADA", quantidade: d.quantidade, valorUnitario: d.valorUnitario === undefined ? null : d.valorUnitario.toFixed(4), usuarioId: ator.usuarioId, tipoEntrada: d.tipoEntrada ?? null, notaFiscalNumero: d.notaFiscalNumero ?? null, notaFiscalSerie: d.notaFiscalSerie ?? null,
       notaFiscalData: d.notaFiscalData ?? null, notaFiscalValor: d.notaFiscalValor === undefined ? null : d.notaFiscalValor.toFixed(2), fornecedor: d.fornecedor ?? null, empenho: d.empenho ?? null, processoLicitatorio: d.processoLicitatorio ?? null, fonteRecurso: d.fonteRecurso ?? null });
+    await tx.insert(auditLog).values({ usuarioId: ator.usuarioId, estabelecimentoId: ator.estabelecimentoId, perfil: ator.perfil, entidade: "lote_estoque", entidadeId: l.id, acao: "INCLUSAO", depois: { produtoId: d.produtoId, lote: d.lote, quantidade: d.quantidade, tipoEntrada: d.tipoEntrada ?? null } });
     return l;
   });
 }
@@ -131,6 +132,41 @@ export async function saldo(db: Db, ator: Ator, filtro: { classeCodigo?: string 
     .leftJoin(loteEstoque, and(eq(loteEstoque.produtoId, produto.id), eq(loteEstoque.estabelecimentoId, ator.estabelecimentoId)))
     .where(and(eq(produto.ativo, true), isNull(produto.excluidoEm), filtro.classeCodigo ? eq(produto.classeCodigo, filtro.classeCodigo) : undefined))
     .groupBy(produto.id).orderBy(asc(produto.nome));
+}
+
+export async function saldoPaginado(
+  db: Db,
+  ator: Ator,
+  filtro: { classeCodigo?: string; q?: string } = {},
+  pag: { pagina?: number; porPagina?: number } = {},
+) {
+  exigir(ator.perfil, "estoque:ler");
+  const pagina = Math.max(1, Math.trunc(pag.pagina ?? 1));
+  const porPagina = Math.min(200, Math.max(1, Math.trunc(pag.porPagina ?? 50)));
+  const q = filtro.q?.trim();
+  const where = and(
+    eq(produto.ativo, true),
+    isNull(produto.excluidoEm),
+    filtro.classeCodigo ? eq(produto.classeCodigo, filtro.classeCodigo) : undefined,
+    q ? sql`lower(${produto.nome}) like ${`%${q.toLowerCase()}%`}` : undefined,
+  );
+  const [itens, [{ total }]] = await Promise.all([
+    db.select({ produtoId: produto.id, nome: produto.nome, unidade: produto.unidade, controlado: produto.controlado, classeCodigo: produto.classeCodigo, concentracao: produto.concentracao,
+        total: sql<number>`coalesce(sum(${loteEstoque.quantidade}) filter (where ${loteEstoque.validade} >= ${hoje()}), 0)::int`,
+        vencido: sql<number>`coalesce(sum(${loteEstoque.quantidade}) filter (where ${loteEstoque.validade} < ${hoje()}), 0)::int`,
+        proxVencimento: sql<string | null>`min(${loteEstoque.validade}) filter (where ${loteEstoque.quantidade} > 0 and ${loteEstoque.validade} >= ${hoje()})`,
+        valor: sql<string | null>`sum(${loteEstoque.quantidade} * ${loteEstoque.valorUnitario}) filter (where ${loteEstoque.validade} >= ${hoje()} and ${loteEstoque.valorUnitario} is not null)`,
+        lotesSemCusto: sql<number>`count(*) filter (where ${loteEstoque.quantidade} > 0 and ${loteEstoque.validade} >= ${hoje()} and ${loteEstoque.valorUnitario} is null)::int` })
+      .from(produto)
+      .leftJoin(loteEstoque, and(eq(loteEstoque.produtoId, produto.id), eq(loteEstoque.estabelecimentoId, ator.estabelecimentoId)))
+      .where(where)
+      .groupBy(produto.id)
+      .orderBy(asc(produto.nome))
+      .limit(porPagina)
+      .offset((pagina - 1) * porPagina),
+    db.select({ total: sql<number>`count(*)::int` }).from(produto).where(where),
+  ]);
+  return { itens, total, pagina, porPagina };
 }
 
 export const MOTIVOS_ACERTO = ["INVENTARIO", "PERDA", "VENCIMENTO", "AVARIA", "DOACAO", "DEVOLUCAO", "ESTORNO_CONTROLADO", "OUTRO"] as const;

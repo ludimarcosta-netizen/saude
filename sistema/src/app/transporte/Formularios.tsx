@@ -1,5 +1,6 @@
 "use client";
 import { useActionState } from "react";
+import { useMunicipio } from "@/components/MunicipioContext";
 import type { Estado } from "../pacientes/actions";
 import { novaViagem, novoVeiculo } from "./actions";
 
@@ -25,12 +26,13 @@ export function FormVeiculo() {
 
 export function FormViagem({ veiculos }: { veiculos: { id: string; rotulo: string }[] }) {
   const [e, acao, p] = useActionState<Estado, FormData>(novaViagem, {});
+  const mun = useMunicipio();
   return (
     <form action={acao} className="grid gap-3 sm:grid-cols-4" aria-label="Nova viagem">
       <label className={`${rotulo} sm:col-span-2`}>Veículo *<select name="veiculoId" required className={campo}>{veiculos.map((v) => <option key={v.id} value={v.id}>{v.rotulo}</option>)}</select></label>
       <label className={rotulo}>Saída *<input name="dataSaida" type="date" required className={campo} /></label>
       <label className={rotulo}>Hora<input name="horaSaida" type="time" className={campo} /></label>
-      <label className={`${rotulo} sm:col-span-2`}>Local de saída *<input name="localSaida" required className={campo} defaultValue="Chapadão do Céu" /></label>
+      <label className={`${rotulo} sm:col-span-2`}>Local de saída *<input name="localSaida" required className={campo} defaultValue={mun.nome} /></label>
       <label className={`${rotulo} sm:col-span-2`}>Destino *<input name="destino" required className={campo} /></label>
       <label className={rotulo}>Retorno<input name="dataRetorno" type="date" className={campo} /></label>
       <label className={rotulo}>Km saída<input name="kmSaida" inputMode="numeric" className={campo} /></label>

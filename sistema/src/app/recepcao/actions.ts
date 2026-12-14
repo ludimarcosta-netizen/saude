@@ -2,12 +2,13 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { db } from "@/db/client";
+import { mensagemErroPublica } from "@/lib/domain/erro";
 import { comoAtor, exigirSessao } from "@/server/auth";
 import { buscarCidadaos } from "@/server/cidadao";
 import { agendar, anotar, cancelarChegada, chamar, concluir, encerrar, excluirFila, excluirSolicitacao, registrarChegada, registrarEvasao, registrarSolicitacao, salvarFila } from "@/server/recepcao";
 import type { Estado } from "../pacientes/actions";
 
-const msg = (e: unknown) => (e && typeof e === "object" && "issues" in e ? (e as { issues: { message: string }[] }).issues.map((i) => i.message).join("; ") : e instanceof Error ? e.message : "Erro inesperado");
+const msg = (e: unknown) => mensagemErroPublica(e);
 const texto = (fd: FormData, k: string) => String(fd.get(k) ?? "");
 const voltaSegura = (v: string) => (v.startsWith("/recepcao") ? v : "/recepcao");
 

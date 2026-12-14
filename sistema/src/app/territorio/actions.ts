@@ -4,14 +4,14 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/db/client";
 import { cidadao } from "@/db/schema";
 import { limparDigitos } from "@/lib/domain/cpf";
+import { mensagemErroPublica } from "@/lib/domain/erro";
 import { comoAtor, exigirSessao } from "@/server/auth";
 import { registrarRiscoFamiliar } from "@/server/risco-familiar";
 import { adicionarMembro, atualizarDomicilio, criarEquipe, criarFamilia, encerrarMembro } from "@/server/territorio";
 import type { Estado } from "../pacientes/actions";
 
 function msg(e: unknown): string {
-  if (e && typeof e === "object" && "issues" in e) return (e as { issues: { message: string }[] }).issues.map((i) => i.message).join("; ");
-  return e instanceof Error ? e.message : "Erro inesperado";
+  return mensagemErroPublica(e);
 }
 
 /** Resolve uma lista de CPF/CNS (separados por vírgula, espaço ou quebra de linha) em ids de cidadão; exige um achado por documento. */

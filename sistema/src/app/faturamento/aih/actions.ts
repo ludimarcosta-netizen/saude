@@ -1,6 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db/client";
+import { mensagemErroPublica } from "@/lib/domain/erro";
 import { cadastrarFaixaAih, definirProcedimentosSecundarios, salvarDadosAih } from "@/server/aih";
 import { comoAtor, exigirSessao } from "@/server/auth";
 import type { Estado } from "../../pacientes/actions";
@@ -23,7 +24,7 @@ export async function salvarAih(_: Estado, fd: FormData): Promise<Estado> {
     return { ok: "Dados da AIH salvos." };
   } catch (e) {
     if (e && typeof e === "object" && "issues" in e) return { erro: (e as { issues: { path: PropertyKey[]; message: string }[] }).issues.map((i) => `${String(i.path[0])}: ${i.message}`).join("; ") };
-    return { erro: e instanceof Error ? e.message : "Erro inesperado" };
+    return { erro: mensagemErroPublica(e) };
   }
 }
 

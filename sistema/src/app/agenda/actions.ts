@@ -1,6 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db/client";
+import { mensagemErroPublica } from "@/lib/domain/erro";
 import { comoAtor, exigirSessao } from "@/server/auth";
 import { agendar, bloquearHorarios, liberarHorarios, transferirAgendamento, cancelarAgendamento, gerarHorarios, mudarSituacao } from "@/server/agenda";
 import { avisoDeBloqueio, avisosDoPaciente } from "@/server/avisos";
@@ -9,8 +10,7 @@ import { pode } from "@/server/rbac";
 import type { Estado } from "../pacientes/actions";
 
 function msg(e: unknown): string {
-  if (e && typeof e === "object" && "issues" in e) return (e as { issues: { message: string }[] }).issues.map((i) => i.message).join("; ");
-  return e instanceof Error ? e.message : "Erro inesperado";
+  return mensagemErroPublica(e);
 }
 
 export async function gerar(_: Estado, fd: FormData): Promise<Estado> {

@@ -6,6 +6,7 @@ import { inePorProfissional } from "./territorio";
 import { atividadeColetiva, atividadeColetivaParticipante, auditLog, consumoAlimentar, atendimento, atendimentoDiagnostico, cidadao, domicilio, visitaDomiciliar, estabelecimento, familia, familiaMembro, triagem, usuario } from "@/db/schema";
 import { cnsValido } from "@/lib/domain/cns";
 import { cpfValido } from "@/lib/domain/cpf";
+import { formatarDataNoFuso, horaNoFuso, instanteNoFuso } from "@/lib/domain/data-hora";
 import { dadoTransporteAtendimentoIndividual, validarFichaAtendimentoIndividual, type AtendimentoIndividualChild, type Medicoes, type FichaAtendimentoIndividual } from "@/lib/integracoes/esus/atendimento-individual";
 import { dadoTransporteVisitaDomiciliar, validarFichaVisitaDomiciliar, type FichaVisitaDomiciliar, type VisitaChild } from "@/lib/integracoes/esus/visita-domiciliar";
 import { MOTIVO_VISITA_LEDI, separarTipoLogradouro, TIPO_ENDERECO_LOGRADOURO, UF_DNE } from "@/lib/integracoes/esus/dominios";
@@ -21,7 +22,7 @@ import { exigir } from "./rbac";
 // Sem CPF o PEC exige um código de justificativa (domínio LEDI). Só é enviado se o gestor configurar explicitamente o código.
 const JUSTIFICATIVA_SEM_CPF = Number(process.env.ESUS_JUSTIFICATIVA_SEM_CPF) || 0;
 /** Instante do atendimento de uma ficha sem hora registrada: meio-dia de Brasília, mas nunca no futuro (o PEC recusa; vale para registros de hoje feitos antes do meio-dia). */
-export const horaAtendimento = (dia: string, agora: Date) => Math.min(Date.parse(`${dia}T12:00:00-03:00`), agora.getTime() - 60_000);
+export const horaAtendimento = (dia: string, agora: Date) => Math.min(instanteNoFuso(dia, "12:00:00").getTime(), agora.getTime() - 60_000);
 
 // PROVISÓRIO: tipo de consulta odontológica (domínio LEDI); 1 = primeira consulta odontológica programática. Confirmar no PEC.
 const TIPO_CONSULTA_ODONTO_PADRAO = 1;
@@ -32,7 +33,7 @@ const ENCAM_ODONTO = Number(process.env.ESUS_ENCAM_ODONTO) || 0;
 const VIGILANCIA_BUCAL = Number(process.env.ESUS_VIGILANCIA_BUCAL) || 0;
 
 const SEXO: Record<string, number> = { M: 0, F: 1, I: 4 }; // codificação do LEDI; conferir no PEC real
-const turno = (d: Date) => { const h = (d.getUTCHours() + 21) % 24; return h < 12 ? 1 : h < 18 ? 2 : 3; }; // hora de Brasília
+const turno = (d: Date) => { const h = horaNoFuso(d); return h < 12 ? 1 : h < 18 ? 2 : 3; };
 
 /** Gera um lote .zip de fichas LEDI com os atendimentos FINALIZADOS do período, uma ficha por profissional/dia: Atendimento Individual e, para cirurgião-dentista (CBO 2232xx), Atendimento Odontológico. */
 export async function gerarLoteAtendimentoIndividual(db: Db, ator: Ator, p: { de: Date; ate: Date; ibge: string; instalacao: InstalacaoLedi; numLote?: number }) {
@@ -93,7 +94,7 @@ export async function gerarLoteAtendimentoIndividual(db: Db, ator: Ator, p: { de
     if (!usaCpf && !(c.cns && cnsValido(c.cns))) { pendencias.push(`${rot}: paciente sem CNS/CPF válido`); continue; }
     if (!usaCpf && !JUSTIFICATIVA_SEM_CPF) { pendencias.push(`${rot}: paciente sem CPF; defina ESUS_JUSTIFICATIVA_SEM_CPF (código LEDI)`); continue; }
     const ini = a.criadoEm.getTime(), fim = Math.max(a.finalizadoEm?.getTime() ?? ini, ini);
-    const dia = new Date(ini - 3 * 3600000).toISOString().slice(0, 10);
+    const dia = formatarDataNoFuso(new Date(ini));
     const identificacao = usaCpf ? { cpfCidadao: c.cpf!, stCidadaoNaoPossuiCpf: false } : { stCidadaoNaoPossuiCpf: true, justificativaCidadaoNaoPossuiCpf: JUSTIFICATIVA_SEM_CPF };
     const cidsDoAtendimento = [...new Set([...(a.cid10 ? [a.cid10.replace(".", "").toUpperCase()] : []), ...(cidsExtras.get(a.id) ?? [])])].slice(0, 20);
     const problemas = [...cidsDoAtendimento.map((cid10) => ({ uuidProblema: randomUUID(), uuidEvolucaoProblema: randomUUID(), coSequencialEvolucao: 1, situacao: 0, cid10, isAvaliado: true })),

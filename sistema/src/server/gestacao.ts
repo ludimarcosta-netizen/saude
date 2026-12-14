@@ -2,6 +2,7 @@ import { and, desc, eq, gte, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
 import { atendimento, auditLog, cidadao, gestacao, gestacaoConsulta } from "@/db/schema";
+import { fusoPadrao, hojeNoFuso, inicioDoDiaNoFuso } from "@/lib/domain/data-hora";
 import type { Ator } from "./cidadao";
 import { exigir } from "./rbac";
 
@@ -28,7 +29,7 @@ export const gestacaoSchema = z.object({
   observacao: z.preprocess(vazio, z.string().trim().max(1000).optional()),
 });
 
-const hojeBr = () => new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10);
+const hojeBr = () => hojeNoFuso();
 const somarDias = (dia: string, n: number) => new Date(new Date(`${dia}T12:00:00Z`).getTime() + n * 86400000).toISOString().slice(0, 10);
 
 export async function registrarGestacao(db: Db, ator: Ator, entrada: z.input<typeof gestacaoSchema>) {
@@ -93,8 +94,9 @@ export async function painelPreNatal(db: Db, ator: Ator) {
   const consultasPor = new Map<string, string[]>();
   if (ativas.length) {
     const desde = ativas.reduce((m, x) => (x.g.dum < m ? x.g.dum : m), ativas[0].g.dum);
-    const todas = await db.select({ cidadaoId: atendimento.cidadaoId, dia: sql<string>`(${atendimento.finalizadoEm} at time zone 'America/Sao_Paulo')::date::text` }).from(atendimento)
-      .where(and(inArray(atendimento.cidadaoId, ativas.map((x) => x.g.cidadaoId)), eq(atendimento.status, "FINALIZADO"), gte(atendimento.finalizadoEm, new Date(`${desde}T00:00:00-03:00`))));
+    const fuso = fusoPadrao();
+    const todas = await db.select({ cidadaoId: atendimento.cidadaoId, dia: sql<string>`(${atendimento.finalizadoEm} at time zone ${fuso})::date::text` }).from(atendimento)
+      .where(and(inArray(atendimento.cidadaoId, ativas.map((x) => x.g.cidadaoId)), eq(atendimento.status, "FINALIZADO"), isNull(atendimento.excluidoEm), gte(atendimento.finalizadoEm, inicioDoDiaNoFuso(desde, fuso))));
     for (const t of todas) consultasPor.set(t.cidadaoId, [...(consultasPor.get(t.cidadaoId) ?? []), t.dia]);
     // consultas de pré-natal registradas (acompanhamento por consulta) também contam; o mesmo dia não conta duas vezes
     const cidPorGestacao = new Map(ativas.map((x) => [x.g.id, x.g.cidadaoId]));

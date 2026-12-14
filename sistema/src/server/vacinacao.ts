@@ -39,13 +39,22 @@ export function conferirCodigos(v: Partial<Record<keyof CodigosVacina, string | 
   }
 }
 
+let cacheCatalogos: { v: CodigosVacina; exp: number } | null = null;
+
 async function codigosDosCatalogos(db: Db): Promise<CodigosVacina> {
+  if (process.env.NODE_ENV !== "test" && cacheCatalogos && cacheCatalogos.exp > Date.now()) {
+    return cacheCatalogos.v;
+  }
   const [imuno, dose, estrategia, grupo, local, via, produtor] = await Promise.all([
     db.select({ c: pniImunobiologico.codigo }).from(pniImunobiologico), db.select({ c: pniDose.codigo }).from(pniDose), db.select({ c: pniEstrategia.codigo }).from(pniEstrategia),
     db.select({ c: pniGrupoAtendimento.codigo }).from(pniGrupoAtendimento), db.select({ c: pniLocalAplicacao.codigo }).from(pniLocalAplicacao),
     db.select({ c: pniViaAdministracao.codigo }).from(pniViaAdministracao), db.select({ c: pniProdutor.codigo }).from(pniProdutor)]);
   const s = (r: { c: string }[]) => new Set(r.map((x) => x.c));
-  return { imunobiologico: s(imuno), dose: s(dose), estrategia: s(estrategia), grupoAtendimento: s(grupo), localAplicacao: s(local), viaAdministracao: s(via), fabricante: s(produtor) };
+  const res = { imunobiologico: s(imuno), dose: s(dose), estrategia: s(estrategia), grupoAtendimento: s(grupo), localAplicacao: s(local), viaAdministracao: s(via), fabricante: s(produtor) };
+  if (process.env.NODE_ENV !== "test") {
+    cacheCatalogos = { v: res, exp: Date.now() + 60_000 };
+  }
+  return res;
 }
 
 /** Catálogos para o formulário de vacina: o vacinador escolhe em vez de digitar códigos. Lotes: só os ativos e dentro da validade. */
@@ -67,37 +76,39 @@ export async function catalogosVacina(db: Db, ator: Ator, hoje: string) {
 export async function registrarVacina(db: Db, ator: Ator, entrada: z.input<typeof vacinaSchema>) {
   exigir(ator.perfil, "vacina:registrar");
   const v = vacinaSchema.parse(entrada);
-  const av = await avaliarDose(db, v);
+  const [pac] = await db.select().from(cidadao).where(and(eq(cidadao.id, v.cidadaoId), isNull(cidadao.excluidoEm)));
+  if (!pac || !pac.ativo) throw new Error("Cidadão inativo ou inexistente: registro bloqueado");
+  const av = await avaliarDose(db, v, pac.nascimento);
   const automatico = !v.proximaDose && av.aprazamento ? av.aprazamento : null;
-  const r = await registrarVacinaSemRegras(db, ator, automatico ? { ...entrada, proximaDose: automatico.data } : entrada);
+  const r = await registrarVacinaSemRegras(db, ator, automatico ? { ...entrada, proximaDose: automatico.data } : entrada, pac);
   return { ...r, avisos: av.avisos, aprazamentoAutomatico: automatico };
 }
 
 /** Avalia as regras vacinais (SIGSS tb_pni_regra_vacinal) para a dose: avisos que não bloqueiam e o aprazamento sugerido. Sem regras carregadas, nada a avisar. */
-async function avaliarDose(db: Db, v: z.output<typeof vacinaSchema>) {
-  const [pac] = await db.select({ nascimento: cidadao.nascimento }).from(cidadao).where(and(eq(cidadao.id, v.cidadaoId), isNull(cidadao.excluidoEm)));
-  if (!pac) return { avisos: [] as string[], aprazamento: null };
+async function avaliarDose(db: Db, v: z.output<typeof vacinaSchema>, nascimento: string) {
   const [regras, anteriores, incomp] = await Promise.all([
     db.select({ dose: pniRegra.dose, diasAprazamento: pniRegra.diasAprazamento, doseAprazamento: pniRegra.doseAprazamento, minDiasDoseAnterior: pniRegra.minDiasDoseAnterior, faixa: pniFaixaEtaria })
       .from(pniRegra).leftJoin(pniFaixaEtaria, eq(pniFaixaEtaria.id, pniRegra.faixaId)).where(eq(pniRegra.imunobiologico, v.imunobiologico)),
-    db.select({ aplicadaEm: vacinacao.aplicadaEm }).from(vacinacao).where(and(eq(vacinacao.cidadaoId, v.cidadaoId), eq(vacinacao.imunobiologico, v.imunobiologico))),
+    db.select({ aplicadaEm: vacinacao.aplicadaEm }).from(vacinacao).where(and(eq(vacinacao.cidadaoId, v.cidadaoId), eq(vacinacao.imunobiologico, v.imunobiologico), isNull(vacinacao.excluidoEm))),
     db.select({ outro: pniIncompatibilidade.incompativel, minDias: pniIncompatibilidade.minDias, nome: pniImunobiologico.nome }).from(pniIncompatibilidade)
       .innerJoin(pniImunobiologico, eq(pniImunobiologico.codigo, pniIncompatibilidade.incompativel)).where(eq(pniIncompatibilidade.imunobiologico, v.imunobiologico)),
   ]);
-  const aplicadas = incomp.length ? await db.select({ imunobiologico: vacinacao.imunobiologico, aplicadaEm: vacinacao.aplicadaEm }).from(vacinacao).where(and(eq(vacinacao.cidadaoId, v.cidadaoId), inArray(vacinacao.imunobiologico, incomp.map((i) => i.outro)))) : [];
+  const aplicadas = incomp.length
+    ? await db.select({ imunobiologico: vacinacao.imunobiologico, aplicadaEm: vacinacao.aplicadaEm }).from(vacinacao).where(and(eq(vacinacao.cidadaoId, v.cidadaoId), inArray(vacinacao.imunobiologico, incomp.map((i) => i.outro)), isNull(vacinacao.excluidoEm)))
+    : [];
   return avaliarRegras({
-    dose: v.dose, aplicadaEm: v.aplicadaEm, nascimento: pac.nascimento,
+    dose: v.dose, aplicadaEm: v.aplicadaEm, nascimento,
     regras: regras.map((r) => ({ dose: r.dose, diasAprazamento: r.diasAprazamento, doseAprazamento: r.doseAprazamento, minDiasDoseAnterior: r.minDiasDoseAnterior, faixa: r.faixa })),
     anterioresMesmoImuno: anteriores.map((a) => a.aplicadaEm),
     incompativeis: aplicadas.flatMap((a) => { const i = incomp.find((x) => x.outro === a.imunobiologico); return i ? [{ nome: i.nome, aplicadaEm: a.aplicadaEm, minDias: i.minDias }] : []; }),
   });
 }
 
-async function registrarVacinaSemRegras(db: Db, ator: Ator, entrada: z.input<typeof vacinaSchema>) {
+async function registrarVacinaSemRegras(db: Db, ator: Ator, entrada: z.input<typeof vacinaSchema>, pacExistente?: typeof cidadao.$inferSelect) {
   exigir(ator.perfil, "vacina:registrar");
   const v = vacinaSchema.parse(entrada);
 
-  const [pac] = await db.select().from(cidadao).where(and(eq(cidadao.id, v.cidadaoId), isNull(cidadao.excluidoEm)));
+  const pac = pacExistente ?? (await db.select().from(cidadao).where(and(eq(cidadao.id, v.cidadaoId), isNull(cidadao.excluidoEm))))[0];
   if (!pac || !pac.ativo) throw new Error("Cidadão inativo ou inexistente: registro bloqueado");
   conferirCodigos(v, await codigosDosCatalogos(db));
   const [est] = await db.select().from(estabelecimento).where(eq(estabelecimento.id, ator.estabelecimentoId));

@@ -38,12 +38,15 @@ export default async function Paciente({ params }: { params: Promise<{ id: strin
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const [p] = await db.select().from(cidadao).where(and(eq(cidadao.id, id), isNull(cidadao.excluidoEm)));
   if (!p) notFound();
-  const doses = await db
-    .select({ d: vacinacao, status: envioIntegracao.status, protocolo: envioIntegracao.protocolo })
-    .from(vacinacao)
-    .leftJoin(envioIntegracao, sql`${envioIntegracao.referencia} = ${vacinacao.id}::text`)
-    .where(and(eq(vacinacao.cidadaoId, id), isNull(vacinacao.excluidoEm)))
-    .orderBy(desc(vacinacao.aplicadaEm));
+  const verVacinas = pode(s.perfil, "prontuario:ler") || pode(s.perfil, "vacina:registrar");
+  const doses = verVacinas
+    ? await db
+        .select({ d: vacinacao, status: envioIntegracao.status, protocolo: envioIntegracao.protocolo })
+        .from(vacinacao)
+        .leftJoin(envioIntegracao, sql`${envioIntegracao.referencia} = ${vacinacao.id}::text`)
+        .where(and(eq(vacinacao.cidadaoId, id), isNull(vacinacao.excluidoEm)))
+        .orderBy(desc(vacinacao.aplicadaEm))
+    : null;
   const medidas = pode(s.perfil, "prontuario:ler") ? await triagensDoCidadao(db, comoAtor(s), id) : null;
   const familiaP = pode(s.perfil, "cidadao:ler") ? await familiaDoCidadao(db, comoAtor(s), id) : null;
   const anexos = pode(s.perfil, "prontuario:ler") ? await anexosDoCidadao(db, comoAtor(s), id) : null;
@@ -106,16 +109,17 @@ export default async function Paciente({ params }: { params: Promise<{ id: strin
           <form action={excluir} className="mt-4"><input type="hidden" name="id" value={p.id} />
             <button className="text-[14px] text-bad hover:underline">Inativar cadastro (exclusão lógica)</button></form>)}
       </Card>
-      <Card className="mb-6">
-        <h2 className="mb-3 text-[21px] font-semibold">Vacinação</h2>
-        {doses.length === 0 ? <p className="text-muted">Nenhuma dose registrada.</p> : (
-          <ul className="divide-y divide-hairline">
-            {doses.map(({ d, status, protocolo }) => (
-              <li key={d.id} className="flex justify-between py-2 text-[15px]">
-                <span>{d.imunobiologico} · dose {d.dose} · lote {d.lote} · {d.aplicadaEm}{d.proximaDose ? ` · próxima dose ${d.proximaDose.split("-").reverse().join("/")}` : ""}</span>
-                <span className="text-muted">RNDS: {status ?? "—"}{protocolo ? ` (${protocolo})` : ""}</span></li>))}
-          </ul>)}
-      </Card>
+      {doses && (
+        <Card className="mb-6">
+          <h2 className="mb-3 text-[21px] font-semibold">Vacinação</h2>
+          {doses.length === 0 ? <p className="text-muted">Nenhuma dose registrada.</p> : (
+            <ul className="divide-y divide-hairline">
+              {doses.map(({ d, status, protocolo }) => (
+                <li key={d.id} className="flex justify-between py-2 text-[15px]">
+                  <span>{d.imunobiologico} · dose {d.dose} · lote {d.lote} · {d.aplicadaEm}{d.proximaDose ? ` · próxima dose ${d.proximaDose.split("-").reverse().join("/")}` : ""}</span>
+                  <span className="text-muted">RNDS: {status ?? "—"}{protocolo ? ` (${protocolo})` : ""}</span></li>))}
+            </ul>)}
+        </Card>)}
       {medidas && (
         <Card className="mb-6">
           <h2 className="mb-3 text-[21px] font-semibold">Sinais vitais e medidas</h2>
@@ -134,10 +138,10 @@ export default async function Paciente({ params }: { params: Promise<{ id: strin
             {pa.medicacoes.map(({ m, doses }) => (
               <li key={m.id} className="flex items-center justify-between gap-3 py-2 text-[15px]">
                 <span><b>{m.medicamento}</b> — {m.posologia}{m.via ? ` (${m.via})` : ""} <span className="text-muted">· {m.status.toLowerCase()} · {doses.length} dose(s){doses[0] ? `, última ${doses[0].administradaEm.toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}` : ""}</span></span>
-                {m.status === "ATIVA" && pode(s.perfil, "evolucao:escrever") && (
+                {m.status === "ATIVA" && (pode(s.perfil, "dose:administrar") || pode(s.perfil, "prescricao:escrever")) && (
                   <span className="flex gap-2">
-                    <form action={darDose}><input type="hidden" name="id" value={m.id} /><input type="hidden" name="cidadaoId" value={p.id} /><button className="rounded-full bg-black/[.06] px-3 py-1 text-[13px]">Dar dose</button></form>
-                    {pode(s.perfil, "prontuario:escrever") && <form action={suspender}><input type="hidden" name="id" value={m.id} /><input type="hidden" name="cidadaoId" value={p.id} /><button className="rounded-full bg-black/[.06] px-3 py-1 text-[13px]">Suspender</button></form>}
+                    {pode(s.perfil, "dose:administrar") && <form action={darDose}><input type="hidden" name="id" value={m.id} /><input type="hidden" name="cidadaoId" value={p.id} /><button className="rounded-full bg-black/[.06] px-3 py-1 text-[13px]">Dar dose</button></form>}
+                    {pode(s.perfil, "prescricao:escrever") && <form action={suspender}><input type="hidden" name="id" value={m.id} /><input type="hidden" name="cidadaoId" value={p.id} /><button className="rounded-full bg-black/[.06] px-3 py-1 text-[13px]">Suspender</button></form>}
                   </span>)}
               </li>))}
             {pa.registros.map((r) => (
@@ -254,7 +258,7 @@ export default async function Paciente({ params }: { params: Promise<{ id: strin
       {pode(s.perfil, "prontuario:escrever") && (<Acao titulo="Registrar medidas" id="medidas"><FormTriagem cidadaoId={p.id} protocolos={protocolos} /></Acao>)}
       {pode(s.perfil, "evolucao:escrever") && (<Acao titulo="Registrar procedimento realizado"><FormProcedimento cidadaoId={p.id} /></Acao>)}
       {pode(s.perfil, "evolucao:escrever") && (<Acao titulo="Registro de enfermagem"><FormRegistroEnfermagem cidadaoId={p.id} /></Acao>)}
-      {pode(s.perfil, "prontuario:escrever") && (<Acao titulo="Prescrever medicação (pronto-atendimento)"><FormMedicacao cidadaoId={p.id} /></Acao>)}
+      {pode(s.perfil, "prescricao:escrever") && (<Acao titulo="Prescrever medicação (pronto-atendimento)"><FormMedicacao cidadaoId={p.id} /></Acao>)}
       {pode(s.perfil, "prontuario:escrever") && (<Acao titulo="Registrar visita domiciliar"><FormVisita cidadaoId={p.id} motivos={Object.entries(MOTIVOS_VISITA)} /></Acao>)}
       {pode(s.perfil, "prontuario:escrever") && (<Acao titulo="Plano de tratamento odontológico"><FormPlanoOdonto cidadaoId={p.id} /></Acao>)}
       {pode(s.perfil, "prontuario:escrever") && planos && planos.some((x) => x.p.estabelecimentoId === s.estabelecimentoId) && (<Acao titulo="Odontograma (marcar dente)"><FormDente cidadaoId={p.id} planos={planos.filter((x) => x.p.estabelecimentoId === s.estabelecimentoId).map((x) => ({ id: x.p.id, rotulo: `Início ${x.p.inicio}` }))} /></Acao>)}
@@ -267,7 +271,7 @@ export default async function Paciente({ params }: { params: Promise<{ id: strin
       {pode(s.perfil, "prontuario:escrever") && (<Acao titulo="Estratificação de risco em saúde bucal"><FormRiscoBucal cidadaoId={p.id} criterios={CRITERIOS_BUCAL} /></Acao>)}
       {pode(s.perfil, "prontuario:escrever") && (<Acao titulo="Registrar problema ou condição"><FormProblema cidadaoId={p.id} /></Acao>)}
       {pode(s.perfil, "prontuario:escrever") && (<Acao titulo="Emitir atestado ou declaração"><FormAtestado cidadaoId={p.id} /></Acao>)}
-      {pode(s.perfil, "prontuario:escrever") && (<Acao titulo="Nova receita"><FormReceita cidadaoId={p.id} produtos={produtosReceita} /></Acao>)}
+      {pode(s.perfil, "prescricao:escrever") && (<Acao titulo="Nova receita"><FormReceita cidadaoId={p.id} produtos={produtosReceita} /></Acao>)}
       {pode(s.perfil, "vacina:registrar") && (<Acao titulo="Registrar dose" className=""><FormVacina cidadaoId={p.id} cat={catalogosVac!} /></Acao>)}
     </Shell>
   );

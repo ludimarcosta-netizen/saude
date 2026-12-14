@@ -2,6 +2,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { db } from "@/db/client";
+import { mensagemErroPublica } from "@/lib/domain/erro";
 import { comoAtor, exigirSessao } from "@/server/auth";
 import { anexarArquivo } from "@/server/anexo";
 import { definirFoto, removerFoto } from "@/server/foto";
@@ -11,8 +12,7 @@ import { registrarVacina } from "@/server/vacinacao";
 export interface Estado { erro?: string; ok?: string }
 
 function mensagem(e: unknown): string {
-  if (e && typeof e === "object" && "issues" in e) return (e as { issues: { message: string }[] }).issues.map((i) => i.message).join("; ");
-  return e instanceof Error ? e.message : "Erro inesperado";
+  return mensagemErroPublica(e);
 }
 
 export async function cadastrar(_: Estado, fd: FormData): Promise<Estado> {

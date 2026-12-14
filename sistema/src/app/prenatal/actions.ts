@@ -1,15 +1,14 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db/client";
+import { mensagemErroPublica } from "@/lib/domain/erro";
 import { comoAtor, exigirSessao } from "@/server/auth";
 import { buscarCidadaos } from "@/server/cidadao";
 import { alterarRisco, encerrarGestacao, gestacoesDoCidadao, registrarConsultaPreNatal, registrarGestacao } from "@/server/gestacao";
 import type { Estado } from "../pacientes/actions";
 
 function msg(e: unknown): string {
-  if (e && typeof e === "object" && "issues" in e) return (e as { issues: { message: string }[] }).issues.map((i) => i.message).join("; ");
-  if (e instanceof Error && /^Failed query|duplicate key|violates/i.test(e.message)) return "Não foi possível concluir: dados inválidos ou registro já existente.";
-  return e instanceof Error ? e.message : "Erro inesperado";
+  return mensagemErroPublica(e, "Não foi possível concluir: dados inválidos ou registro já existente.");
 }
 const txt = (fd: FormData, k: string) => String(fd.get(k) ?? "");
 

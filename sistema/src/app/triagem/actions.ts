@@ -1,6 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db/client";
+import { mensagemErroPublica } from "@/lib/domain/erro";
 import { comoAtor, exigirSessao } from "@/server/auth";
 import { buscarCidadaos } from "@/server/cidadao";
 import { chamarParaTriagem, marcarFaltante, registrarChegada, registrarSaida } from "@/server/chegada-triagem";
@@ -16,8 +17,7 @@ export async function chegada(_: Estado, fd: FormData): Promise<Estado> {
     revalidatePath("/triagem");
     return { ok: "Chegada registrada." };
   } catch (e) {
-    if (e && typeof e === "object" && "issues" in e) return { erro: (e as { issues: { message: string }[] }).issues.map((i) => i.message).join("; ") };
-    return { erro: e instanceof Error ? e.message : "Erro inesperado" };
+    return { erro: mensagemErroPublica(e) };
   }
 }
 export async function acao(fd: FormData): Promise<void> {
@@ -35,7 +35,6 @@ export async function chamarTriagem(_: Estado, fd: FormData): Promise<Estado> {
     revalidatePath("/triagem");
     return { ok: "Chamado." };
   } catch (e) {
-    if (e && typeof e === "object" && "issues" in e) return { erro: (e as { issues: { message: string }[] }).issues.map((i) => i.message).join("; ") };
-    return { erro: e instanceof Error ? e.message : "Erro inesperado" };
+    return { erro: mensagemErroPublica(e) };
   }
 }

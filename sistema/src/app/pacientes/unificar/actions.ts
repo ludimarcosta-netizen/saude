@@ -2,10 +2,11 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { db } from "@/db/client";
+import { mensagemErroPublica } from "@/lib/domain/erro";
 import { comoAtor, exigirSessao } from "@/server/auth";
 import { desfazerUnificacao, unificarCadastros } from "@/server/unificacao";
 
-const msg = (e: unknown) => (e && typeof e === "object" && "issues" in e ? (e as { issues: { message: string }[] }).issues.map((i) => i.message).join("; ") : e instanceof Error ? e.message : "Erro inesperado");
+const msg = (e: unknown) => mensagemErroPublica(e);
 
 export async function unificar(fd: FormData): Promise<void> {
   const s = await exigirSessao();

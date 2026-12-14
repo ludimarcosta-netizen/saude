@@ -62,8 +62,8 @@ export async function unificarCadastros(db: Db, ator: Ator, entrada: z.input<typ
     const copiados: { cpf?: string; cns?: string } = {};
     if (!destino.cpf && origem.cpf) copiados.cpf = origem.cpf;
     if (!destino.cns && origem.cns) copiados.cns = origem.cns;
-    if (copiados.cpf || copiados.cns) await tx.update(cidadao).set({ ...copiados, atualizadoEm: new Date() }).where(eq(cidadao.id, destino.id));
     await tx.update(cidadao).set({ excluidoEm: new Date(), ativo: false, atualizadoEm: new Date() }).where(eq(cidadao.id, origem.id));
+    if (copiados.cpf || copiados.cns) await tx.update(cidadao).set({ ...copiados, atualizadoEm: new Date() }).where(eq(cidadao.id, destino.id));
     const total = movidos.reduce((a, x) => a + x.ids.length, 0);
     const [u] = await tx.insert(unificacaoCidadao).values({ destinoId: destino.id, origemId: origem.id, estabelecimentoId: ator.estabelecimentoId, feitoPorId: ator.usuarioId, motivo: d.motivo, documentosCopiados: copiados, movidos, totalMovidos: total }).returning();
     await tx.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "cidadao", entidadeId: destino.id, acao: "ALTERACAO", depois: { unificacao: u.id, origem: origem.id, registrosMovidos: total } });

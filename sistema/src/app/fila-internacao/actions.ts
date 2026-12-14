@@ -1,6 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db/client";
+import { mensagemErroPublica } from "@/lib/domain/erro";
 import { comoAtor, exigirSessao } from "@/server/auth";
 import { alternarObservacao, excluirDaFila, incluirNaFila, marcarInternado } from "@/server/fila-internacao";
 import { buscarCidadaos } from "@/server/cidadao";
@@ -16,8 +17,7 @@ export async function incluir(_: Estado, fd: FormData): Promise<Estado> {
     revalidatePath("/fila-internacao");
     return { ok: "Paciente incluído na fila." };
   } catch (e) {
-    if (e && typeof e === "object" && "issues" in e) return { erro: (e as { issues: { message: string }[] }).issues.map((i) => i.message).join("; ") };
-    return { erro: e instanceof Error ? e.message : "Erro inesperado" };
+    return { erro: mensagemErroPublica(e) };
   }
 }
 export async function acao(fd: FormData): Promise<void> {

@@ -1,7 +1,8 @@
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
-import { atendimento, auditLog, cidadao, estabelecimento, produto, receita, receitaItem, usuario } from "@/db/schema";
+import { auditLog, cidadao, estabelecimento, produto, receita, receitaItem, usuario, atendimento } from "@/db/schema";
+import { hojeNoFuso } from "@/lib/domain/data-hora";
 import { CODIGOS_TIPO_RECEITA } from "@/lib/domain/tipos-receita";
 import type { Ator } from "./cidadao";
 import { exigir } from "./rbac";
@@ -26,12 +27,12 @@ export const receitaSchema = z.object({
 });
 
 export async function emitirReceita(db: Db, ator: Ator, entrada: z.input<typeof receitaSchema>) {
-  exigir(ator.perfil, "prontuario:escrever");
+  exigir(ator.perfil, "prescricao:escrever");
   const d = receitaSchema.parse(entrada);
   const [c] = await db.select({ ativo: cidadao.ativo }).from(cidadao).where(and(eq(cidadao.id, d.cidadaoId), isNull(cidadao.excluidoEm)));
   if (!c?.ativo) throw new Error("Cidadão inativo ou inexistente");
   if (d.atendimentoId) {
-    const [a] = await db.select({ c: atendimento.cidadaoId }).from(atendimento).where(eq(atendimento.id, d.atendimentoId));
+    const [a] = await db.select({ c: atendimento.cidadaoId }).from(atendimento).where(and(eq(atendimento.id, d.atendimentoId), isNull(atendimento.excluidoEm)));
     if (a?.c !== d.cidadaoId) throw new Error("Atendimento não pertence ao cidadão");
   }
   const itens = await Promise.all(d.itens.map(async (i) => {
@@ -48,9 +49,9 @@ export async function emitirReceita(db: Db, ator: Ator, entrada: z.input<typeof 
   const controlado = idsProduto.length ? (await db.select({ id: produto.id }).from(produto).where(and(inArray(produto.id, idsProduto), eq(produto.controlado, true)))).length > 0 : false;
   const tipo = d.tipo ?? (controlado ? "CONTROLE_ESPECIAL" : "COMUM");
   return db.transaction(async (tx) => {
-    const [r] = await tx.insert(receita).values({ cidadaoId: d.cidadaoId, atendimentoId: d.atendimentoId, validadeDias: d.validadeDias, usoContinuo: d.usoContinuo, tipo, profissionalId: ator.usuarioId, estabelecimentoId: ator.estabelecimentoId, emitidaEm: new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10) }).returning();
+    const [r] = await tx.insert(receita).values({ cidadaoId: d.cidadaoId, atendimentoId: d.atendimentoId, validadeDias: d.validadeDias, usoContinuo: d.usoContinuo, tipo, profissionalId: ator.usuarioId, estabelecimentoId: ator.estabelecimentoId, emitidaEm: hojeNoFuso() }).returning();
     await tx.insert(receitaItem).values(itens.map((i) => ({ ...i, receitaId: r.id })));
-    await tx.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "receita", entidadeId: r.id, acao: "INCLUSAO", depois: { id: r.id, cidadaoId: d.cidadaoId, itens: itens.length, vinculadosAoEstoque: itens.filter((i) => i.produtoId).length } });
+    await tx.insert(auditLog).values({ usuarioId: ator.usuarioId, estabelecimentoId: ator.estabelecimentoId, perfil: ator.perfil, entidade: "receita", entidadeId: r.id, acao: "INCLUSAO", depois: { id: r.id, cidadaoId: d.cidadaoId, itens: itens.length, vinculadosAoEstoque: itens.filter((i) => i.produtoId).length } });
     return r;
   });
 }

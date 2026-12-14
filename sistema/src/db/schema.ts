@@ -1,5 +1,5 @@
-import { sql } from "drizzle-orm";
-import { pgTable, uuid, text, timestamp, date, boolean, jsonb, integer, bigint, numeric, primaryKey, index, uniqueIndex } from "drizzle-orm/pg-core";
+import { isNull, sql } from "drizzle-orm";
+import { pgTable, uuid, text, timestamp, date, boolean, jsonb, integer, bigint, numeric, primaryKey, index, uniqueIndex, check } from "drizzle-orm/pg-core";
 
 const auditoria = {
   criadoEm: timestamp("criado_em", { withTimezone: true }).defaultNow().notNull(),
@@ -7,25 +7,52 @@ const auditoria = {
   excluidoEm: timestamp("excluido_em", { withTimezone: true }), // exclusão lógica (TR)
 };
 
-export const estabelecimento = pgTable("estabelecimento", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  cnes: text("cnes").notNull().unique(),
-  nome: text("nome").notNull(),
-  tipo: text("tipo").notNull(), // UBS, HOSPITAL, VIGILANCIA...
-  valorEstoque: boolean("valor_estoque").notNull().default(false), // controla custo e valor do estoque (R$) nesta unidade; desligado por padrão
-  ...auditoria,
-});
+export const municipioConfig = pgTable(
+  "municipio_config",
+  {
+    id: integer("id").primaryKey().default(1),
+    nome: text("nome").notNull(),
+    uf: text("uf").notNull().default("GO"),
+    ibge: text("ibge"),
+    cnpj: text("cnpj"),
+    orgaoSaude: text("orgao_saude").notNull().default("Secretaria Municipal de Saúde"),
+    siglaOrgao: text("sigla_orgao").notNull().default("SMS"),
+    fusoHorario: text("fuso_horario").notNull().default("America/Sao_Paulo"),
+    telefone: text("telefone"),
+    endereco: text("endereco"),
+    atualizadoEm: timestamp("atualizado_em", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [check("municipio_config_singleton", sql`${t.id} = 1`)],
+);
 
-export const usuario = pgTable("usuario", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  login: text("login").notNull().unique(),
-  senhaHash: text("senha_hash").notNull(),
-  nome: text("nome").notNull(),
-  cns: text("cns"),
-  cbo: text("cbo"), // ocupação (CBO) do profissional, exigida no BPA/e-SUS
-  ativo: boolean("ativo").notNull().default(true),
-  ...auditoria,
-});
+export const estabelecimento = pgTable(
+  "estabelecimento",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    cnes: text("cnes").notNull(),
+    nome: text("nome").notNull(),
+    tipo: text("tipo").notNull(), // UBS, HOSPITAL, VIGILANCIA...
+    valorEstoque: boolean("valor_estoque").notNull().default(false), // controla custo e valor do estoque (R$) nesta unidade; desligado por padrão
+    ...auditoria,
+  },
+  (t) => [uniqueIndex("estabelecimento_cnes_ativo_uniq").on(t.cnes).where(isNull(t.excluidoEm))],
+);
+
+export const usuario = pgTable(
+  "usuario",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    login: text("login").notNull(),
+    senhaHash: text("senha_hash").notNull(),
+    nome: text("nome").notNull(),
+    cns: text("cns"),
+    cbo: text("cbo"), // ocupação (CBO) do profissional, exigida no BPA/e-SUS
+    ativo: boolean("ativo").notNull().default(true),
+    tokenVersao: integer("token_versao").notNull().default(1),
+    ...auditoria,
+  },
+  (t) => [uniqueIndex("usuario_login_ativo_uniq").on(t.login).where(isNull(t.excluidoEm))],
+);
 
 /** Perfil por estabelecimento: o usuário escolhe ambos no login (TR). */
 export const acesso = pgTable(
@@ -121,6 +148,9 @@ export const envioIntegracao = pgTable("envio_integracao", {
 export const auditLog = pgTable("audit_log", {
   id: uuid("id").primaryKey().defaultRandom(),
   usuarioId: uuid("usuario_id"),
+  estabelecimentoId: uuid("estabelecimento_id"),
+  perfil: text("perfil"),
+  ip: text("ip"),
   entidade: text("entidade").notNull(),
   entidadeId: text("entidade_id").notNull(),
   acao: text("acao").notNull(), // INCLUSAO, ALTERACAO, EXCLUSAO, LEITURA

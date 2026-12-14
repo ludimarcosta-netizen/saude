@@ -1,11 +1,12 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db/client";
+import { mensagemErroPublica } from "@/lib/domain/erro";
 import { comoAtor, exigirSessao } from "@/server/auth";
 import { chamarProxima, emitirSenha, encerrarSenha, rotuloSenha } from "@/server/fila";
 import type { Estado } from "../pacientes/actions";
 
-const erro = (e: unknown) => (e instanceof Error ? e.message : "Erro inesperado");
+const erro = (e: unknown) => mensagemErroPublica(e);
 
 export async function emitir(_: Estado, fd: FormData): Promise<Estado> {
   const s = await exigirSessao();

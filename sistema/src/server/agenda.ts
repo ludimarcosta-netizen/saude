@@ -2,6 +2,7 @@ import { and, asc, desc, eq, gte, inArray, isNull, lt, lte, ne, or, sql } from "
 import { z } from "zod";
 import type { Db } from "@/db/client";
 import { agendaHorario, agendamento, auditLog, cidadao, cotaAgenda, estabelecimento, triagem, usuario } from "@/db/schema";
+import { formatarDataNoFuso, fusoPadrao, inicioDoDiaNoFuso, instanteNoFuso } from "@/lib/domain/data-hora";
 import type { Ator } from "./cidadao";
 import { exigir } from "./rbac";
 
@@ -19,7 +20,7 @@ export const gerarSchema = z.object({
 export async function gerarHorarios(db: Db, ator: Ator, entrada: z.input<typeof gerarSchema>): Promise<number> {
   exigir(ator.perfil, "agenda:escrever");
   const d = gerarSchema.parse(entrada);
-  const toMs = (h: string) => new Date(`${d.dia}T${h}:00-03:00`).getTime();
+  const toMs = (h: string) => instanteNoFuso(d.dia, h).getTime();
   const ini = toMs(d.horaInicio), fim = toMs(d.horaFim);
   if (!(fim > ini)) throw new Error("Hora final deve ser após a inicial");
   const [prof] = await db.select({ id: usuario.id }).from(usuario).where(eq(usuario.id, d.profissionalId));
@@ -35,7 +36,7 @@ export async function gerarHorarios(db: Db, ator: Ator, entrada: z.input<typeof 
 
 export async function listarDia(db: Db, ator: Ator, dia: string, profissionalId?: string) {
   exigir(ator.perfil, "agenda:ler");
-  const ini = new Date(`${dia}T00:00:00-03:00`), fim = new Date(ini.getTime() + 86400000);
+  const ini = inicioDoDiaNoFuso(dia), fim = new Date(ini.getTime() + 86400000);
   const horarios = await db.select({ h: agendaHorario, profissional: usuario.nome }).from(agendaHorario)
     .innerJoin(usuario, eq(usuario.id, agendaHorario.profissionalId))
     .where(and(eq(agendaHorario.estabelecimentoId, ator.estabelecimentoId), gte(agendaHorario.inicio, ini), lt(agendaHorario.inicio, fim), isNull(agendaHorario.excluidoEm), profissionalId ? eq(agendaHorario.profissionalId, profissionalId) : undefined))
@@ -83,7 +84,7 @@ export async function agendar(db: Db, ator: Ator, entrada: z.input<typeof agenda
     let novo;
     try {
       // ficha (SIGSS agco_num_ficha): ordem do agendamento na agenda do profissional no dia, sem contar os cancelados
-      const inicioDia = new Date(`${new Date(h.inicio.getTime() - 3 * 3600000).toISOString().slice(0, 10)}T00:00:00-03:00`);
+      const inicioDia = inicioDoDiaNoFuso(formatarDataNoFuso(h.inicio));
       const [{ n }] = await tx.select({ n: sql<number>`count(*)::int` }).from(agendamento).innerJoin(agendaHorario, eq(agendaHorario.id, agendamento.horarioId))
         .where(and(eq(agendaHorario.profissionalId, h.profissionalId), gte(agendaHorario.inicio, inicioDia), lt(agendaHorario.inicio, new Date(inicioDia.getTime() + 86400000)), ne(agendamento.status, "CANCELADO")));
       [novo] = await tx.insert(agendamento).values({ horarioId, cidadaoId, urgencia, demandaImediata, encaixe, observacao: observacao ?? null, ficha: n + 1, origemEstabelecimentoId: ator.estabelecimentoId }).returning();
@@ -97,12 +98,19 @@ export async function agendar(db: Db, ator: Ator, entrada: z.input<typeof agenda
 
 export async function cancelarAgendamento(db: Db, ator: Ator, id: string, motivo?: string) {
   exigir(ator.perfil, "agenda:escrever");
+  z.uuid().parse(id);
   const m = motivoSchema.parse(motivo);
   await db.transaction(async (tx) => {
-    const [a] = await tx.select().from(agendamento).where(and(eq(agendamento.id, id), eq(agendamento.status, "AGENDADO")));
-    if (!a) throw new Error("Agendamento não encontrado ou já finalizado");
+    const [row] = await tx.select({ a: agendamento, estab: agendaHorario.estabelecimentoId })
+      .from(agendamento).innerJoin(agendaHorario, eq(agendaHorario.id, agendamento.horarioId))
+      .where(and(eq(agendamento.id, id), eq(agendamento.status, "AGENDADO")));
+    if (!row) throw new Error("Agendamento não encontrado ou já finalizado");
+    if (ator.perfil !== "ADMIN" && row.estab !== ator.estabelecimentoId && row.a.origemEstabelecimentoId !== ator.estabelecimentoId) {
+      throw new Error("Agendamento pertence a outra unidade");
+    }
+    const a = row.a;
     await tx.update(agendamento).set({ status: "CANCELADO", motivoCancelamento: m ?? null, atualizadoEm: new Date() }).where(eq(agendamento.id, id));
-    await tx.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "agendamento", entidadeId: id, acao: "ALTERACAO", antes: a, depois: { ...a, status: "CANCELADO", motivoCancelamento: m ?? null } });
+    await tx.insert(auditLog).values({ usuarioId: ator.usuarioId, estabelecimentoId: ator.estabelecimentoId, perfil: ator.perfil, entidade: "agendamento", entidadeId: id, acao: "ALTERACAO", antes: a, depois: { ...a, status: "CANCELADO", motivoCancelamento: m ?? null } });
   });
 }
 
@@ -129,8 +137,14 @@ export async function transferirAgendamento(db: Db, ator: Ator, id: string, novo
   exigir(ator.perfil, "agenda:escrever");
   z.object({ id: z.uuid(), novoHorarioId: z.uuid() }).parse({ id, novoHorarioId });
   return db.transaction(async (tx) => {
-    const [a] = await tx.select().from(agendamento).where(and(eq(agendamento.id, id), eq(agendamento.status, "AGENDADO")));
-    if (!a) throw new Error("Agendamento não encontrado ou já finalizado");
+    const [row] = await tx.select({ a: agendamento, estab: agendaHorario.estabelecimentoId })
+      .from(agendamento).innerJoin(agendaHorario, eq(agendaHorario.id, agendamento.horarioId))
+      .where(and(eq(agendamento.id, id), eq(agendamento.status, "AGENDADO")));
+    if (!row) throw new Error("Agendamento não encontrado ou já finalizado");
+    if (ator.perfil !== "ADMIN" && row.estab !== ator.estabelecimentoId) {
+      throw new Error("Agendamento pertence a outra unidade");
+    }
+    const a = row.a;
     if (a.horarioId === novoHorarioId) throw new Error("O agendamento já está neste horário");
     const [h] = await tx.select().from(agendaHorario).where(and(eq(agendaHorario.id, novoHorarioId), eq(agendaHorario.estabelecimentoId, ator.estabelecimentoId), isNull(agendaHorario.excluidoEm)));
     if (!h) throw new Error("Horário inexistente");
@@ -210,9 +224,11 @@ export const vagasSchema = z.object({
 export async function vagasIntegradas(db: Db, ator: Ator, entrada: z.input<typeof vagasSchema>) {
   exigir(ator.perfil, "agenda:ler");
   const f = vagasSchema.parse(entrada);
-  const ini = new Date(`${f.de}T00:00:00-03:00`), fim = new Date(new Date(`${f.ate}T00:00:00-03:00`).getTime() + 86400000);
+  const ini = inicioDoDiaNoFuso(f.de), fim = new Date(inicioDoDiaNoFuso(f.ate).getTime() + 86400000);
   const agora = new Date();
-  const dia = sql<string>`to_char(${agendaHorario.inicio} at time zone 'America/Sao_Paulo', 'YYYY-MM-DD')`;
+  const fuso = fusoPadrao();
+  const fusoSeguro = /^[A-Za-z0-9_+-]+(?:\/[A-Za-z0-9_+-]+)*$/.test(fuso) ? fuso : "America/Sao_Paulo";
+  const dia = sql<string>`to_char(${agendaHorario.inicio} at time zone ${sql.raw(`'${fusoSeguro}'`)}, 'YYYY-MM-DD')`;
   const ocupado = sql`exists (select 1 from agendamento a where a.horario_id = ${agendaHorario.id} and not a.encaixe and a.status in ('AGENDADO','CHEGOU','CONSULTADO','FALTOU'))`;
   const linhas = await db.select({
     estabelecimentoId: estabelecimento.id, unidade: estabelecimento.nome, profissionalId: usuario.id, profissional: usuario.nome, cbo: usuario.cbo, dia,
@@ -234,7 +250,7 @@ export async function diaDoAgendamentoPorNumero(db: Db, ator: Ator, numero: numb
   exigir(ator.perfil, "agenda:ler");
   const [r] = await db.select({ inicio: agendaHorario.inicio }).from(agendamento).innerJoin(agendaHorario, eq(agendaHorario.id, agendamento.horarioId))
     .where(and(eq(agendamento.numero, numero), eq(agendaHorario.estabelecimentoId, ator.estabelecimentoId), isNull(agendamento.excluidoEm)));
-  return r ? new Date(r.inicio.getTime() - 3 * 3600000).toISOString().slice(0, 10) : null;
+  return r ? formatarDataNoFuso(r.inicio) : null;
 }
 
 const hh = z.preprocess((v) => (v === "" ? undefined : v), z.string().regex(/^\d{2}:\d{2}$/).optional());
@@ -245,7 +261,7 @@ export const bloqueioSchema = z.object({
   motivo: z.string().trim().min(3, "Informe o motivo do bloqueio").max(100),
 });
 const faixaDoDia = (d: { dia: string; horaInicio?: string; horaFim?: string }) => {
-  const ini = new Date(`${d.dia}T${d.horaInicio ?? "00:00"}:00-03:00`), fim = new Date(`${d.dia}T${d.horaFim ?? "23:59"}:00-03:00`);
+  const ini = instanteNoFuso(d.dia, d.horaInicio ?? "00:00"), fim = instanteNoFuso(d.dia, d.horaFim ?? "23:59");
   if (!(fim > ini)) throw new Error("Hora final deve ser após a inicial");
   return { ini, fim: new Date(fim.getTime() + (d.horaFim ? 0 : 60000)) };
 };
@@ -278,11 +294,11 @@ export async function liberarHorarios(db: Db, ator: Ator, entrada: Omit<z.input<
 }
 
 // ---- Cotas de agenda (SIGSS tb_cotas_convenios) ----
-const diaBr = (d: Date) => new Date(d.getTime() - 3 * 3600000).toISOString().slice(0, 10);
+const diaBr = (d: Date) => formatarDataNoFuso(d);
 type CotaLinha = typeof cotaAgenda.$inferSelect;
 
 async function usoDaCota(db: Db, c: CotaLinha): Promise<number> {
-  const ini = new Date(`${c.inicio}T00:00:00-03:00`), fim = new Date(new Date(`${c.fim}T00:00:00-03:00`).getTime() + 86400000);
+  const ini = inicioDoDiaNoFuso(c.inicio), fim = new Date(inicioDoDiaNoFuso(c.fim).getTime() + 86400000);
   const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(agendamento).innerJoin(agendaHorario, eq(agendaHorario.id, agendamento.horarioId))
     .where(and(eq(agendaHorario.estabelecimentoId, c.destinoId), gte(agendaHorario.inicio, ini), lt(agendaHorario.inicio, fim), ne(agendamento.status, "CANCELADO"), isNull(agendamento.excluidoEm),
       c.profissionalId ? eq(agendaHorario.profissionalId, c.profissionalId) : undefined, c.origemId ? eq(agendamento.origemEstabelecimentoId, c.origemId) : undefined));
@@ -311,13 +327,16 @@ export const cotaSchema = z.object({
 export async function criarCota(db: Db, ator: Ator, entrada: z.input<typeof cotaSchema>) {
   exigir(ator.perfil, "agenda:escrever");
   const d = cotaSchema.parse(entrada);
+  if (ator.perfil !== "ADMIN" && d.destinoId !== ator.estabelecimentoId) {
+    throw new Error("Sem permissão para criar cota de outra unidade");
+  }
   if (d.fim < d.inicio) throw new Error("O fim do período é anterior ao início");
   const [dest] = await db.select({ id: estabelecimento.id }).from(estabelecimento).where(eq(estabelecimento.id, d.destinoId));
   if (!dest) throw new Error("Unidade de destino inexistente");
   if (d.origemId) { const [o] = await db.select({ id: estabelecimento.id }).from(estabelecimento).where(eq(estabelecimento.id, d.origemId)); if (!o) throw new Error("Unidade de origem inexistente"); }
   if (d.profissionalId) { const [p] = await db.select({ id: usuario.id }).from(usuario).where(eq(usuario.id, d.profissionalId)); if (!p) throw new Error("Profissional inexistente"); }
   const [c] = await db.insert(cotaAgenda).values({ ...d, origemId: d.origemId ?? null, profissionalId: d.profissionalId ?? null, observacao: d.observacao ?? null }).returning();
-  await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "cota_agenda", entidadeId: c.id, acao: "INCLUSAO", depois: c });
+  await db.insert(auditLog).values({ usuarioId: ator.usuarioId, estabelecimentoId: ator.estabelecimentoId, perfil: ator.perfil, entidade: "cota_agenda", entidadeId: c.id, acao: "INCLUSAO", depois: c });
   return c;
 }
 
@@ -329,8 +348,11 @@ export async function alterarCota(db: Db, ator: Ator, id: string, mudanca: { ati
   if (m.ativa === undefined && m.bloqueia === undefined && m.quantidade === undefined) throw new Error("Nada a alterar");
   const [antes] = await db.select().from(cotaAgenda).where(and(eq(cotaAgenda.id, id), isNull(cotaAgenda.excluidoEm)));
   if (!antes) throw new Error("Cota não encontrada");
+  if (ator.perfil !== "ADMIN" && antes.destinoId !== ator.estabelecimentoId) {
+    throw new Error("Sem permissão para alterar cota de outra unidade");
+  }
   const [c] = await db.update(cotaAgenda).set({ ...m, atualizadoEm: new Date() }).where(eq(cotaAgenda.id, id)).returning();
-  await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "cota_agenda", entidadeId: id, acao: "ALTERACAO", antes, depois: c });
+  await db.insert(auditLog).values({ usuarioId: ator.usuarioId, estabelecimentoId: ator.estabelecimentoId, perfil: ator.perfil, entidade: "cota_agenda", entidadeId: id, acao: "ALTERACAO", antes, depois: c });
   return c;
 }
 
@@ -349,7 +371,7 @@ export async function listarCotas(db: Db, ator: Ator, opcoes: { todas?: boolean 
 export async function horariosLivres(db: Db, ator: Ator, f: { estabelecimentoId: string; profissionalId: string; dia: string }) {
   exigir(ator.perfil, "agenda:ler");
   const d = z.object({ estabelecimentoId: z.uuid(), profissionalId: z.uuid(), dia: z.iso.date() }).parse(f);
-  const ini = new Date(`${d.dia}T00:00:00-03:00`);
+  const ini = inicioDoDiaNoFuso(d.dia);
   return db.select({ id: agendaHorario.id, inicio: agendaHorario.inicio, duracaoMin: agendaHorario.duracaoMin }).from(agendaHorario)
     .where(and(eq(agendaHorario.estabelecimentoId, d.estabelecimentoId), eq(agendaHorario.profissionalId, d.profissionalId), eq(agendaHorario.atividade, "CONSULTA"), eq(agendaHorario.bloqueado, false), isNull(agendaHorario.excluidoEm),
       gte(agendaHorario.inicio, new Date(Math.max(ini.getTime(), Date.now()))), lt(agendaHorario.inicio, new Date(ini.getTime() + 86400000)),

@@ -1,13 +1,13 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db/client";
+import { mensagemErroPublica } from "@/lib/domain/erro";
 import { comoAtor, exigirSessao } from "@/server/auth";
 import { cadastrarEstabelecimentoVisa, cancelarVisita, concluirVisita, registrarVisita } from "@/server/vigilancia-sanitaria";
 import type { Estado } from "../../pacientes/actions";
 
 function msg(e: unknown): string {
-  if (e && typeof e === "object" && "issues" in e) return (e as { issues: { message: string }[] }).issues.map((i) => i.message).join("; ");
-  return e instanceof Error ? e.message : "Erro inesperado";
+  return mensagemErroPublica(e);
 }
 const txt = (fd: FormData, k: string) => String(fd.get(k) ?? "").trim();
 const lista = (fd: FormData, k: string) => fd.getAll(k).map(String).filter(Boolean);

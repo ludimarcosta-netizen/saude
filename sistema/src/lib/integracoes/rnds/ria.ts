@@ -111,7 +111,7 @@ export async function tokenValido(modo: "homologacao" | "producao"): Promise<Tok
  * POST /api/fhir/r4/Bundle na RNDS. Sucesso = 201 (Id no cabeçalho location). Rejeição = 4xx com OperationOutcome:
  * as mensagens (EHR-ERRxxx) voltam em `erros` sem alteração. `uf` só é usada em produção.
  */
-export async function enviarRia(modo: Exclude<ModoIntegracao, "mock">, bundle: unknown, cnsProfissional: string, uf = "GO"): Promise<ResultadoEnvio> {
+export async function enviarRia(modo: Exclude<ModoIntegracao, "mock">, bundle: unknown, cnsProfissional: string, uf = process.env.MUNICIPIO_UF || "GO"): Promise<ResultadoEnvio> {
   const token = await tokenValido(modo);
   const host = modo === "homologacao" ? RNDS_HOSTS.homologacao.ehr : RNDS_HOSTS.producao.ehr(uf);
   const body = JSON.stringify(bundle);

@@ -1,7 +1,8 @@
 import { and, desc, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
-import { atestado, auditLog, cidadao, estabelecimento, usuario } from "@/db/schema";
+import { auditLog, atestado, cidadao, estabelecimento, usuario } from "@/db/schema";
+import { hojeNoFuso } from "@/lib/domain/data-hora";
 import type { Ator } from "./cidadao";
 import { exigir } from "./rbac";
 
@@ -28,30 +29,32 @@ export const atestadoSchema = z.object({
 });
 
 const somar = (dia: string, n: number) => new Date(new Date(`${dia}T12:00:00Z`).getTime() + n * 86400000).toISOString().slice(0, 10);
-const hojeBr = () => new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10);
 
 /** Emite atestado/declaração. O fim é calculado como no SIGSS (afastamento/isolamento: retorno = início + dias; maternidade: início + dias - 1); CID só é gravado quando o paciente autoriza a impressão. */
 export async function emitirAtestado(db: Db, ator: Ator, entrada: z.input<typeof atestadoSchema>) {
-  exigir(ator.perfil, "prontuario:escrever");
   const d = atestadoSchema.parse(entrada);
+  if (d.tipo === "COMPARECIMENTO") exigir(ator.perfil, "prontuario:escrever");
+  else exigir(ator.perfil, "prescricao:escrever");
   const precisaDias = d.tipo === "AFASTAMENTO" || d.tipo === "ISOLAMENTO" || d.tipo === "LICENCA_MATERNIDADE";
   if (precisaDias && !d.dias) throw new Error("Informe o número de dias");
   if (d.tipo === "LICENCA_MATERNIDADE" && ![120, 180].includes(d.dias!)) throw new Error("Licença-maternidade: 120 ou 180 dias");
   if (d.tipo === "SANIDADE" && d.apto === undefined) throw new Error("Informe se o paciente está apto");
   if (d.mostrarCid && !d.cid) throw new Error("Informe o CID para imprimi-lo");
   if (d.horaInicial && d.horaFinal && d.horaFinal < d.horaInicial) throw new Error("Hora final antes da inicial");
-  const inicio = d.dataInicial ?? hojeBr();
+  const inicio = d.dataInicial ?? hojeNoFuso();
   const [c] = await db.select().from(cidadao).where(and(eq(cidadao.id, d.cidadaoId), isNull(cidadao.excluidoEm)));
   if (!c || !c.ativo) throw new Error("Paciente inativo ou inexistente");
-  const [a] = await db.insert(atestado).values({
-    cidadaoId: d.cidadaoId, atendimentoId: d.atendimentoId ?? null, profissionalId: ator.usuarioId, estabelecimentoId: ator.estabelecimentoId, tipo: d.tipo,
-    dias: precisaDias ? d.dias : null, dataInicial: inicio, dataFinal: precisaDias ? somar(inicio, d.tipo === "LICENCA_MATERNIDADE" ? d.dias! - 1 : d.dias!) : null, // afastamento/isolamento: data de retorno (como no SIGSS); maternidade: último dia de licença
-    horaInicial: d.tipo === "COMPARECIMENTO" ? d.horaInicial ?? null : null, horaFinal: d.tipo === "COMPARECIMENTO" ? d.horaFinal ?? null : null,
-    cid: d.mostrarCid ? d.cid : null, mostrarCid: d.mostrarCid, apto: d.tipo === "SANIDADE" ? d.apto : null,
-    acompanhante: d.tipo === "COMPARECIMENTO" ? d.acompanhante ?? null : null, observacao: d.observacao ?? null,
-  }).returning();
-  await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "atestado", entidadeId: a.id, acao: "INCLUSAO", depois: { id: a.id, cidadaoId: d.cidadaoId, tipo: d.tipo, dias: a.dias } });
-  return a;
+  return db.transaction(async (tx) => {
+    const [a] = await tx.insert(atestado).values({
+      cidadaoId: d.cidadaoId, atendimentoId: d.atendimentoId ?? null, profissionalId: ator.usuarioId, estabelecimentoId: ator.estabelecimentoId, tipo: d.tipo,
+      dias: precisaDias ? d.dias : null, dataInicial: inicio, dataFinal: precisaDias ? somar(inicio, d.tipo === "LICENCA_MATERNIDADE" ? d.dias! - 1 : d.dias!) : null, // afastamento/isolamento: data de retorno (como no SIGSS); maternidade: último dia de licença
+      horaInicial: d.tipo === "COMPARECIMENTO" ? d.horaInicial ?? null : null, horaFinal: d.tipo === "COMPARECIMENTO" ? d.horaFinal ?? null : null,
+      cid: d.mostrarCid ? d.cid : null, mostrarCid: d.mostrarCid, apto: d.tipo === "SANIDADE" ? d.apto : null,
+      acompanhante: d.tipo === "COMPARECIMENTO" ? d.acompanhante ?? null : null, observacao: d.observacao ?? null,
+    }).returning();
+    await tx.insert(auditLog).values({ usuarioId: ator.usuarioId, estabelecimentoId: ator.estabelecimentoId, perfil: ator.perfil, entidade: "atestado", entidadeId: a.id, acao: "INCLUSAO", depois: { id: a.id, cidadaoId: d.cidadaoId, tipo: d.tipo, dias: a.dias } });
+    return a;
+  });
 }
 
 export async function atestadosDoCidadao(db: Db, ator: Ator, cidadaoId: string) {

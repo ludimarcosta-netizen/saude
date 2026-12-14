@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
 import { acesso, auditLog, cidadao, estabelecimento, internacao, leito, prontuarioNumero, usuario } from "@/db/schema";
@@ -77,7 +77,7 @@ export async function transferir(db: Db, ator: Ator, internacaoId: string, leito
   exigir(ator.perfil, "internacao:gerir");
   z.uuid().parse(leitoDestinoId);
   return db.transaction(async (tx) => {
-    const [i] = await tx.select().from(internacao).where(and(eq(internacao.id, internacaoId), eq(internacao.estabelecimentoId, ator.estabelecimentoId), eq(internacao.status, "INTERNADO")));
+    const [i] = await tx.select().from(internacao).where(and(eq(internacao.id, internacaoId), eq(internacao.estabelecimentoId, ator.estabelecimentoId), eq(internacao.status, "INTERNADO"), isNull(internacao.excluidoEm)));
     if (!i) throw new Error("Internação ativa não encontrada");
     const [l] = await tx.select().from(leito).where(and(eq(leito.id, leitoDestinoId), eq(leito.estabelecimentoId, ator.estabelecimentoId), eq(leito.ativo, true), isNull(leito.excluidoEm)));
     if (!l) throw new Error("Leito de destino inexistente ou inativo");
@@ -127,9 +127,30 @@ export async function darAlta(db: Db, ator: Ator, internacaoId: string, motivo: 
 
 export async function historicoInternacoes(db: Db, ator: Ator, cidadaoId: string) {
   exigir(ator.perfil, "internacao:ler");
-  const itens = await db.select().from(internacao).where(and(eq(internacao.cidadaoId, cidadaoId), eq(internacao.estabelecimentoId, ator.estabelecimentoId))).orderBy(desc(internacao.admitidoEm)).limit(50);
-  await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "internacao", entidadeId: cidadaoId, acao: "LEITURA" });
+  z.uuid().parse(cidadaoId);
+  const itens = await db.select().from(internacao).where(and(eq(internacao.cidadaoId, cidadaoId), eq(internacao.estabelecimentoId, ator.estabelecimentoId), isNull(internacao.excluidoEm))).orderBy(desc(internacao.admitidoEm)).limit(50);
+  await db.insert(auditLog).values({ usuarioId: ator.usuarioId, estabelecimentoId: ator.estabelecimentoId, perfil: ator.perfil, entidade: "internacao", entidadeId: cidadaoId, acao: "LEITURA" });
   return itens;
+}
+
+export async function internacoesPaginadas(db: Db, ator: Ator, pag: { status?: "INTERNADO" | "ALTA"; pagina?: number; porPagina?: number } = {}) {
+  exigir(ator.perfil, "internacao:ler");
+  const pagina = Math.max(1, Math.trunc(pag.pagina ?? 1));
+  const porPagina = Math.min(200, Math.max(1, Math.trunc(pag.porPagina ?? 50)));
+  const where = and(eq(internacao.estabelecimentoId, ator.estabelecimentoId), isNull(internacao.excluidoEm), pag.status ? eq(internacao.status, pag.status) : undefined);
+  const [itens, [{ total }]] = await Promise.all([
+    db.select({ i: internacao, paciente: cidadao.nome, medico: usuario.nome, setor: leito.setor, codigo: leito.codigo })
+      .from(internacao)
+      .innerJoin(cidadao, eq(cidadao.id, internacao.cidadaoId))
+      .innerJoin(usuario, eq(usuario.id, internacao.medicoId))
+      .innerJoin(leito, eq(leito.id, internacao.leitoId))
+      .where(where)
+      .orderBy(desc(internacao.admitidoEm))
+      .limit(porPagina)
+      .offset((pagina - 1) * porPagina),
+    db.select({ total: sql<number>`count(*)::int` }).from(internacao).where(where),
+  ]);
+  return { itens, total, pagina, porPagina };
 }
 
 /** Internados do estabelecimento, como na agenda hospitalar do SIGSS: idade, dias, leito e médico responsável. */
@@ -161,7 +182,7 @@ export async function transferirResponsavel(db: Db, ator: Ator, internacaoId: st
   exigir(ator.perfil, "internacao:gerir");
   z.uuid().parse(internacaoId); z.uuid().parse(novoMedicoId);
   return db.transaction(async (tx) => {
-    const [i] = await tx.select().from(internacao).where(and(eq(internacao.id, internacaoId), eq(internacao.estabelecimentoId, ator.estabelecimentoId), eq(internacao.status, "INTERNADO")));
+    const [i] = await tx.select().from(internacao).where(and(eq(internacao.id, internacaoId), eq(internacao.estabelecimentoId, ator.estabelecimentoId), eq(internacao.status, "INTERNADO"), isNull(internacao.excluidoEm)));
     if (!i) throw new Error("Internação ativa não encontrada");
     const [a] = await tx.select({ id: acesso.id }).from(acesso).where(and(eq(acesso.usuarioId, novoMedicoId), eq(acesso.estabelecimentoId, ator.estabelecimentoId), eq(acesso.perfil, "MEDICO"), isNull(acesso.excluidoEm)));
     if (!a) throw new Error("O profissional escolhido não é médico desta unidade");

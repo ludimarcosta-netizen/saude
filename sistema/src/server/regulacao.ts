@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { Db } from "@/db/client";
 import { auditLog, cidadao, encaminhamento, estabelecimento, usuario } from "@/db/schema";
 import type { Ator } from "./cidadao";
-import { exigir } from "./rbac";
+import { AcessoNegado, exigir, pode } from "./rbac";
 import { procedimento as buscarProcedimento } from "./sigtap";
 
 export const RISCOS = ["VERMELHO", "AMARELO", "VERDE", "AZUL"] as const; // protocolo de classificação de risco
@@ -54,6 +54,10 @@ export async function concluir(db: Db, ator: Ator, id: string) {
 
 /** Cancelamento exige motivo; solicitante ou regulador. */
 export async function cancelar(db: Db, ator: Ator, id: string, motivo: string) {
+  if (!pode(ator.perfil, "regulacao:solicitar") && !pode(ator.perfil, "regulacao:regular")) {
+    throw new AcessoNegado("regulacao:regular");
+  }
+  z.uuid().parse(id);
   const m = z.string().trim().min(5, "Informe o motivo do cancelamento").max(500).parse(motivo);
   return db.transaction(async (tx) => {
     const [a] = await tx.select().from(encaminhamento).where(and(eq(encaminhamento.id, id), inArray(encaminhamento.status, ["PENDENTE", "AGENDADO"]), isNull(encaminhamento.excluidoEm)));

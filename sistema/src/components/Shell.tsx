@@ -5,6 +5,7 @@ import { eq } from "drizzle-orm";
 import { sair, trocarUnidade } from "@/app/login/actions";
 import { db } from "@/db/client";
 import { estabelecimento } from "@/db/schema";
+import { obterConfigMunicipio } from "@/server/municipio";
 import { pode } from "@/server/rbac";
 import { lerSessao } from "@/server/sessao";
 import { MenuLateral, type GrupoMenu } from "./MenuLateral";
@@ -33,13 +34,17 @@ const ICONES: Record<string, string> = { Atendimento: "⚕", Cadastros: "✚", R
 
 export async function Shell({ titulo, children }: { titulo: string; children: ReactNode }) {
   const s = await lerSessao();
-  const [est] = s ? await db.select({ nome: estabelecimento.nome }).from(estabelecimento).where(eq(estabelecimento.id, s.estabelecimentoId)) : [];
+  const [cfg, estRow] = await Promise.all([
+    obterConfigMunicipio(db),
+    s ? db.select({ nome: estabelecimento.nome }).from(estabelecimento).where(eq(estabelecimento.id, s.estabelecimentoId)) : Promise.resolve([]),
+  ]);
+  const [est] = estRow;
   const grupos: GrupoMenu[] = menu.map((g) => ({ rotulo: g.rotulo, icone: ICONES[g.rotulo] ?? "•", secoes: g.secoes.map((x) => ({ ...x, itens: x.itens.filter((i) => !i.so || (s && pode(s.perfil, i.so))) })).filter((x) => x.itens.length) })).filter((g) => g.secoes.length);
   return (
     <div className="min-h-dvh bg-canvas">
       <header className="sticky top-0 z-10 flex h-10 items-center gap-3 bg-accent px-3 text-[12px] text-white shadow">
-        <Link href="/" className="text-[16px] font-bold tracking-wide">Saúde Chapadão</Link>
-        <span className="hidden text-white/80 sm:inline">Fundo Municipal de Saúde de Chapadão do Céu</span>
+        <Link href="/" className="text-[16px] font-bold tracking-wide">{cfg.nome === "Município" ? "Saúde Municipal" : `Saúde ${cfg.nome}`}</Link>
+        <span className="hidden text-white/80 sm:inline">{cfg.orgaoSaude}</span>
         {s && (
           <div className="ml-auto flex items-center gap-3 text-right leading-tight">
             <span className="hidden sm:block"><span className="block">{s.nome} · {s.perfil}</span><span className="block text-white/80">{est?.nome ?? "Unidade"}</span></span>

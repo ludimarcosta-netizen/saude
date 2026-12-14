@@ -1,4 +1,4 @@
-import { and, eq, gte, isNull, lt, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, isNull, lt, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
 import { aih, aihFaixa, aihProcedimento, auditLog, cidadao, estabelecimento, internacao, prontuarioNumero } from "@/db/schema";
@@ -57,14 +57,16 @@ export async function salvarDadosAih(db: Db, ator: Ator, internacaoId: string, e
   const [existente0] = await db.select({ n: aih.numeroAih }).from(aih).where(eq(aih.internacaoId, internacaoId));
   const d = { ...parsed, prontuario, motivoSaida, numeroAih: parsed.numeroAih ?? existente0?.n ?? (await proximoNumeroAih(db, ator)) }; // reedição mantém o número já reservado; só reserva depois de validar tudo
   const [existente] = await db.select().from(aih).where(eq(aih.internacaoId, internacaoId));
-  if (existente) {
-    const [r] = await db.update(aih).set({ ...d, atualizadoEm: new Date() }).where(eq(aih.id, existente.id)).returning();
-    await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "aih", entidadeId: r.id, acao: "ALTERACAO", depois: { numeroAih: d.numeroAih } });
+  return db.transaction(async (tx) => {
+    if (existente) {
+      const [r] = await tx.update(aih).set({ ...d, atualizadoEm: new Date() }).where(eq(aih.id, existente.id)).returning();
+      await tx.insert(auditLog).values({ usuarioId: ator.usuarioId, estabelecimentoId: ator.estabelecimentoId, perfil: ator.perfil, entidade: "aih", entidadeId: r.id, acao: "ALTERACAO", depois: { numeroAih: d.numeroAih } });
+      return r;
+    }
+    const [r] = await tx.insert(aih).values({ ...d, internacaoId }).returning();
+    await tx.insert(auditLog).values({ usuarioId: ator.usuarioId, estabelecimentoId: ator.estabelecimentoId, perfil: ator.perfil, entidade: "aih", entidadeId: r.id, acao: "INCLUSAO", depois: { numeroAih: d.numeroAih } });
     return r;
-  }
-  const [r] = await db.insert(aih).values({ ...d, internacaoId }).returning();
-  await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "aih", entidadeId: r.id, acao: "INCLUSAO", depois: { numeroAih: d.numeroAih } });
-  return r;
+  });
 }
 
 export type ItemAih = { numeroAih: string; internacaoId: string; registro: string };
@@ -81,8 +83,6 @@ export async function gerarLoteAih(db: Db, ator: Ator, competencia: string, nume
   if (mes < 1 || mes > 12) throw new Error("Competência inválida");
   const ini = new Date(Date.UTC(ano, mes - 2, 1)), fim = new Date(Date.UTC(ano, mes - 1, 1));
   const [est] = await db.select().from(estabelecimento).where(eq(estabelecimento.id, ator.estabelecimentoId));
-  const sec = new Map<string, { procedimento: string; quantidade: number }[]>();
-  for (const x of await db.select().from(aihProcedimento).orderBy(aihProcedimento.criadoEm)) sec.set(x.aihId, [...(sec.get(x.aihId) ?? []), x]);
   // O layout do lote tem contador de 3 dígitos (QT_LOTE/SEQ_LOTE): cada lote leva até 999 AIH, em ordem de alta; o excedente sai com o lote seguinte (número do lote 2, 3...).
   const todos = await db.select({ i: internacao, c: cidadao, a: aih }).from(internacao)
     .innerJoin(cidadao, eq(cidadao.id, internacao.cidadaoId))
@@ -90,6 +90,13 @@ export async function gerarLoteAih(db: Db, ator: Ator, competencia: string, nume
     .where(and(eq(internacao.estabelecimentoId, ator.estabelecimentoId), eq(internacao.status, "ALTA"), isNull(internacao.excluidoEm), gte(internacao.altaEm, ini), lt(internacao.altaEm, fim)))
     .orderBy(internacao.altaEm, internacao.id);
   const rows = todos.slice((Math.max(1, numeroLote) - 1) * MAX_AIH_LOTE, Math.max(1, numeroLote) * MAX_AIH_LOTE);
+  const aihIds = rows.flatMap((x) => (x.a ? [x.a.id] : []));
+  const sec = new Map<string, { procedimento: string; quantidade: number }[]>();
+  if (aihIds.length > 0) {
+    for (const x of await db.select().from(aihProcedimento).where(inArray(aihProcedimento.aihId, aihIds)).orderBy(aihProcedimento.criadoEm)) {
+      sec.set(x.aihId, [...(sec.get(x.aihId) ?? []), x]);
+    }
+  }
   const itens: ItemAih[] = []; const pendencias: PendenciaAih[] = [];
   const total = rows.length;
   rows.forEach(({ i, c, a }, idx) => {

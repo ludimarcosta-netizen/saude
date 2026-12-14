@@ -1,14 +1,14 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db/client";
+import { mensagemErroPublica } from "@/lib/domain/erro";
 import { comoAtor, exigirSessao } from "@/server/auth";
 import { buscarCidadaos } from "@/server/cidadao";
 import { cancelarExame, entregarResultado, lancarResultado, lancarResultadoEstruturado, registrarColeta, solicitarExame } from "@/server/laboratorio";
 import type { Estado } from "../pacientes/actions";
 
 function msg(e: unknown): string {
-  if (e && typeof e === "object" && "issues" in e) return (e as { issues: { message: string }[] }).issues.map((i) => i.message).join("; ");
-  return e instanceof Error ? e.message : "Erro inesperado";
+  return mensagemErroPublica(e);
 }
 const txt = (fd: FormData, k: string) => String(fd.get(k) ?? "");
 const opc = (fd: FormData, k: string) => txt(fd, k).trim() || undefined;

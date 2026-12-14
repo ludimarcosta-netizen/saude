@@ -2,6 +2,7 @@ import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
 import { auditLog, cidadao, planoOdonto, planoOdontoDente, planoOdontoProcedimento } from "@/db/schema";
+import { hojeNoFuso } from "@/lib/domain/data-hora";
 import type { Ator } from "./cidadao";
 import { exigir } from "./rbac";
 import { procedimento as buscarProcedimento } from "./sigtap";
@@ -30,7 +31,7 @@ export async function criarPlanoOdonto(db: Db, ator: Ator, entrada: z.input<type
   if (!c?.ativo) throw new Error("Cidadão inativo ou inexistente");
   for (const i of d.itens) if (!(await buscarProcedimento(db, i.procedimento))) throw new Error(`Procedimento ${i.procedimento} não existe na tabela SIGTAP carregada`);
   return db.transaction(async (tx) => {
-    const [p] = await tx.insert(planoOdonto).values({ cidadaoId: d.cidadaoId, profissionalId: ator.usuarioId, estabelecimentoId: ator.estabelecimentoId, inicio: new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10) }).returning();
+    const [p] = await tx.insert(planoOdonto).values({ cidadaoId: d.cidadaoId, profissionalId: ator.usuarioId, estabelecimentoId: ator.estabelecimentoId, inicio: hojeNoFuso() }).returning();
     await tx.insert(planoOdontoProcedimento).values(d.itens.map((i) => ({ ...i, planoId: p.id })));
     await tx.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "plano_odonto", entidadeId: p.id, acao: "INCLUSAO", depois: { id: p.id, cidadaoId: d.cidadaoId, itens: d.itens.length } });
     return p;
@@ -48,12 +49,20 @@ export async function planosOdontoDoCidadao(db: Db, ator: Ator, cidadaoId: strin
 /** Marca o procedimento como realizado; quando todos terminam (ou são cancelados) o plano é finalizado. */
 export async function finalizarProcedimentoOdonto(db: Db, ator: Ator, procedimentoId: string) {
   exigir(ator.perfil, "prontuario:escrever");
+  z.uuid().parse(procedimentoId);
   return db.transaction(async (tx) => {
-    const [i] = await tx.update(planoOdontoProcedimento).set({ situacao: "FINALIZADO" }).where(and(eq(planoOdontoProcedimento.id, procedimentoId), inArray(planoOdontoProcedimento.situacao, ["PREVISTO", "EM_ANDAMENTO"]))).returning();
-    if (!i) throw new Error("Procedimento não encontrado ou já encerrado");
+    const [alvo] = await tx
+      .select({ id: planoOdontoProcedimento.id, planoId: planoOdontoProcedimento.planoId, situacao: planoOdontoProcedimento.situacao, estabelecimentoId: planoOdonto.estabelecimentoId })
+      .from(planoOdontoProcedimento)
+      .innerJoin(planoOdonto, eq(planoOdonto.id, planoOdontoProcedimento.planoId))
+      .where(and(eq(planoOdontoProcedimento.id, procedimentoId), isNull(planoOdonto.excluidoEm)));
+    if (!alvo) throw new Error("Procedimento não encontrado");
+    if (alvo.estabelecimentoId !== ator.estabelecimentoId) throw new Error("Plano de outro estabelecimento");
+    if (!["PREVISTO", "EM_ANDAMENTO"].includes(alvo.situacao)) throw new Error("Procedimento já encerrado");
+    const [i] = await tx.update(planoOdontoProcedimento).set({ situacao: "FINALIZADO" }).where(eq(planoOdontoProcedimento.id, procedimentoId)).returning();
     const abertos = await tx.select({ id: planoOdontoProcedimento.id }).from(planoOdontoProcedimento).where(and(eq(planoOdontoProcedimento.planoId, i.planoId), inArray(planoOdontoProcedimento.situacao, ["PREVISTO", "EM_ANDAMENTO"])));
-    if (!abertos.length) await tx.update(planoOdonto).set({ situacao: "FINALIZADO", fim: new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10), atualizadoEm: new Date() }).where(eq(planoOdonto.id, i.planoId));
-    await tx.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "plano_odonto_procedimento", entidadeId: i.id, acao: "ALTERACAO", antes: { situacao: "PREVISTO" }, depois: { situacao: "FINALIZADO" } });
+    if (!abertos.length) await tx.update(planoOdonto).set({ situacao: "FINALIZADO", fim: hojeNoFuso(), atualizadoEm: new Date() }).where(eq(planoOdonto.id, i.planoId));
+    await tx.insert(auditLog).values({ usuarioId: ator.usuarioId, estabelecimentoId: ator.estabelecimentoId, perfil: ator.perfil, entidade: "plano_odonto_procedimento", entidadeId: i.id, acao: "ALTERACAO", antes: { situacao: alvo.situacao }, depois: { situacao: "FINALIZADO" } });
     return i;
   });
 }

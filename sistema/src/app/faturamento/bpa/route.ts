@@ -1,14 +1,15 @@
 import { createHash } from "node:crypto";
 import { db } from "@/db/client";
 import { envioIntegracao } from "@/db/schema";
-import { comoAtor } from "@/server/auth";
+import { mensagemErroPublica } from "@/lib/domain/erro";
+import { comoAtor, sessaoValidaNoBanco } from "@/server/auth";
 import { cabecalhoDoAmbiente, gerarBpaCompetencia, gerarBpaConsolidadoCompetencia } from "@/server/faturamento";
 import { pode } from "@/server/rbac";
 import { lerSessao } from "@/server/sessao";
 
 export async function GET(req: Request) {
   const s = await lerSessao();
-  if (!s) return new Response("Não autenticado", { status: 401 });
+  if (!s || !(await sessaoValidaNoBanco(db, s))) return new Response("Não autenticado", { status: 401 });
   if (!pode(s.perfil, "faturamento:gerar")) return new Response("Acesso negado", { status: 403 });
   const q = new URL(req.url).searchParams;
   const competencia = q.get("competencia") ?? "";
@@ -24,6 +25,6 @@ export async function GET(req: Request) {
     });
     return new Response(r.arquivo, { headers: { "Content-Type": "text/plain; charset=us-ascii", "Content-Disposition": `attachment; filename="BPA${consolidado ? "C" : "I"}${competencia}.txt"`, "Cache-Control": "no-store" } });
   } catch (e) {
-    return new Response(e instanceof Error ? e.message : "Erro", { status: 400 });
+    return new Response(mensagemErroPublica(e, "Erro ao gerar BPA"), { status: 400 });
   }
 }

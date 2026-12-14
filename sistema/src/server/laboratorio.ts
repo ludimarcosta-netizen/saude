@@ -2,6 +2,7 @@ import { and, asc, desc, eq, gte, inArray, isNull, lt, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
 import { auditLog, cidadao, estabelecimento, exameLab, exameLabLinha, labModeloLinha, labModeloReferencia, usuario } from "@/db/schema";
+import { inicioDoDiaNoFuso } from "@/lib/domain/data-hora";
 import type { Ator } from "./cidadao";
 import { competenciaDe, dataBrasilia, registrarProducao } from "./producao";
 import { exigir } from "./rbac";
@@ -82,32 +83,96 @@ export async function listarExames(db: Db, ator: Ator, filtro: { cidadaoId?: str
   return itens;
 }
 
+export async function listarExamesPaginado(
+  db: Db,
+  ator: Ator,
+  filtro: { cidadaoId?: string; pendentes?: boolean; aEntregar?: boolean } = {},
+  pag: { pagina?: number; porPagina?: number } = {},
+) {
+  exigir(ator.perfil, "lab:ler");
+  const pagina = Math.max(1, Math.trunc(pag.pagina ?? 1));
+  const porPagina = Math.min(200, Math.max(1, Math.trunc(pag.porPagina ?? 50)));
+  const cond = [eq(exameLab.estabelecimentoId, ator.estabelecimentoId), isNull(exameLab.excluidoEm)];
+  if (filtro.cidadaoId) cond.push(eq(exameLab.cidadaoId, filtro.cidadaoId));
+  if (filtro.pendentes) cond.push(inArray(exameLab.status, ["SOLICITADO", "COLETADO"]));
+  if (filtro.aEntregar) cond.push(eq(exameLab.status, "RESULTADO"));
+  const where = and(...cond);
+  const [itens, [{ total }]] = await Promise.all([
+    db
+      .select({ e: exameLab, paciente: cidadao.nome })
+      .from(exameLab)
+      .innerJoin(cidadao, eq(cidadao.id, exameLab.cidadaoId))
+      .where(where)
+      .orderBy(sql`case ${exameLab.criticidade} when 'URGENCIA' then 0 when 'GESTANTE' then 1 else 2 end`, desc(exameLab.criadoEm))
+      .limit(porPagina)
+      .offset((pagina - 1) * porPagina),
+    db.select({ total: sql<number>`count(*)::int` }).from(exameLab).where(where),
+  ]);
+  await db.insert(auditLog).values({ usuarioId: ator.usuarioId, estabelecimentoId: ator.estabelecimentoId, perfil: ator.perfil, entidade: "exame_lab", entidadeId: filtro.cidadaoId ?? ator.estabelecimentoId, acao: "LEITURA" });
+  return { itens, total, pagina, porPagina };
+}
+
 /** Cancela (ou marca como faltante) um exame ainda sem resultado. */
 export async function cancelarExame(db: Db, ator: Ator, id: string, motivo: string) {
   exigir(ator.perfil, "lab:processar");
+  z.uuid().parse(id);
   const m = z.string().trim().min(3, "Informe o motivo").max(200).parse(motivo);
-  const [e] = await db.update(exameLab).set({ status: "CANCELADO", motivoCancelamento: m, atualizadoEm: new Date() })
-    .where(and(eq(exameLab.id, id), eq(exameLab.estabelecimentoId, ator.estabelecimentoId), inArray(exameLab.status, ["SOLICITADO", "COLETADO"]), isNull(exameLab.excluidoEm))).returning();
-  if (!e) throw new Error("Exame não encontrado ou já com resultado");
-  await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "exame_lab", entidadeId: id, acao: "ALTERACAO", antes: { status: e.status }, depois: { status: "CANCELADO", motivo: m } });
-  return e;
+  return db.transaction(async (tx) => {
+    const [antes] = await tx
+      .select({ id: exameLab.id, status: exameLab.status })
+      .from(exameLab)
+      .where(and(eq(exameLab.id, id), eq(exameLab.estabelecimentoId, ator.estabelecimentoId), inArray(exameLab.status, ["SOLICITADO", "COLETADO"]), isNull(exameLab.excluidoEm)))
+      .for("update");
+    if (!antes) throw new Error("Exame não encontrado ou já com resultado");
+    const [e] = await tx
+      .update(exameLab)
+      .set({ status: "CANCELADO", motivoCancelamento: m, atualizadoEm: new Date() })
+      .where(eq(exameLab.id, id))
+      .returning();
+    await tx.insert(auditLog).values({
+      usuarioId: ator.usuarioId,
+      estabelecimentoId: ator.estabelecimentoId,
+      perfil: ator.perfil,
+      entidade: "exame_lab",
+      entidadeId: id,
+      acao: "ALTERACAO",
+      antes: { status: antes.status },
+      depois: { status: "CANCELADO", motivo: m },
+    });
+    return e;
+  });
 }
 
 /** Registra a entrega do resultado ao paciente (botão Entregue do SIGSS). */
 export async function entregarResultado(db: Db, ator: Ator, id: string) {
   exigir(ator.perfil, "lab:processar");
-  const [e] = await db.update(exameLab).set({ status: "ENTREGUE", entregueEm: new Date(), atualizadoEm: new Date() })
-    .where(and(eq(exameLab.id, id), eq(exameLab.estabelecimentoId, ator.estabelecimentoId), eq(exameLab.status, "RESULTADO"), isNull(exameLab.excluidoEm))).returning();
-  if (!e) throw new Error("Exame sem resultado liberado ou já entregue");
-  await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "exame_lab", entidadeId: id, acao: "ALTERACAO", antes: { status: "RESULTADO" }, depois: { status: "ENTREGUE" } });
-  return e;
+  z.uuid().parse(id);
+  return db.transaction(async (tx) => {
+    const [e] = await tx
+      .update(exameLab)
+      .set({ status: "ENTREGUE", entregueEm: new Date(), atualizadoEm: new Date() })
+      .where(and(eq(exameLab.id, id), eq(exameLab.estabelecimentoId, ator.estabelecimentoId), eq(exameLab.status, "RESULTADO"), isNull(exameLab.excluidoEm)))
+      .returning();
+    if (!e) throw new Error("Exame sem resultado liberado ou já entregue");
+    await tx.insert(auditLog).values({
+      usuarioId: ator.usuarioId,
+      estabelecimentoId: ator.estabelecimentoId,
+      perfil: ator.perfil,
+      entidade: "exame_lab",
+      entidadeId: id,
+      acao: "ALTERACAO",
+      antes: { status: "RESULTADO" },
+      depois: { status: "ENTREGUE" },
+    });
+    return e;
+  });
 }
 
 /** Exames do dia por paciente, com totais (qtd, realizados, faltantes, cancelados) como na tela Atendimento de Exame do SIGSS. */
 export async function exameDoDia(db: Db, ator: Ator, dia: string) {
   exigir(ator.perfil, "lab:ler");
   const d = z.iso.date().parse(dia);
-  const ini = new Date(`${d}T00:00:00-03:00`), fim = new Date(ini.getTime() + 86400000);
+  const ini = inicioDoDiaNoFuso(d), fim = new Date(ini.getTime() + 86400000);
   const linhas = await db.select({ e: exameLab, paciente: cidadao.nome }).from(exameLab).innerJoin(cidadao, eq(cidadao.id, exameLab.cidadaoId))
     .where(and(eq(exameLab.estabelecimentoId, ator.estabelecimentoId), isNull(exameLab.excluidoEm), gte(exameLab.criadoEm, ini), lt(exameLab.criadoEm, fim))).orderBy(cidadao.nome);
   const grupos = new Map<string, { cidadaoId: string; paciente: string; total: number; realizados: number; faltantes: number; cancelados: number }>();

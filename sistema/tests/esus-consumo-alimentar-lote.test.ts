@@ -1,8 +1,16 @@
+import { randomInt } from "node:crypto";
 import { unzipSync } from "fflate";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 
 process.loadEnvFile(".env");
+function cpfAleat() {
+  const n = Array.from({ length: 9 }, () => randomInt(0, 10));
+  if (n.every((d) => d === n[0])) n[0] = (n[0] + 1) % 10;
+  const d1 = ((n.reduce((a, d, i) => a + d * (10 - i), 0) * 10) % 11) % 10;
+  const d2 = (([...n, d1].reduce((a, d, i) => a + d * (11 - i), 0) * 10) % 11) % 10;
+  return [...n, d1, d2].join("");
+}
 function cns(b13: string) {
   for (let v = 0; v < 10; v++) { const b = b13 + v; const t = [...b].reduce((a, d, i) => a + Number(d) * (15 - i), 0);
     for (let d = 0; d < 10; d++) if ((t + d) % 11 === 0) return b + d; }
@@ -32,9 +40,9 @@ describe("lote e-SUS de Marcadores de Consumo Alimentar (PostgreSQL real)", () =
     const prof = async (login: string, extra: object) => (await m.db.insert(m.s.usuario).values({ login: `ca-${login}-${suf}`, nome: `Prof ${login} ${suf}`, senhaHash: "x", ...extra } as never).returning())[0];
     const ok = await prof("ok", { cns: cns("70880" + "55" + suf), cbo: "223505" }), cboRuim = await prof("cbo", { cns: cns("70880" + "56" + suf), cbo: "411010" }), semCns = await prof("cns", { cbo: "223505" });
     const pac = async (n: string, extra: object) => (await m.db.insert(m.s.cidadao).values({ nome: `Cons ${n} ${suf}`, chaveFonetica: "CN", nascimento: "1980-01-01", sexo: "F", ...extra } as never).returning())[0];
-    const comCpf = await pac("cpf", { cpf: "52998224725" }), soCns = await pac("cns", { cns: cns("89890" + "55" + suf) }), p2 = await pac("cpf2", { cpf: "39053344705" }), p3 = await pac("cpf3", { cpf: "86288366757" });
+    const comCpf = await pac("cpf", { cpf: cpfAleat() }), soCns = await pac("cns", { cns: cns("89890" + "55" + suf) }), p2 = await pac("cpf2", { cpf: cpfAleat() }), p3 = await pac("cpf3", { cpf: cpfAleat() });
     const ficha = (profissionalId: string, cidadaoId: string, respostas: object = completas) => ({ cidadaoId, estabelecimentoId: ator.estabelecimentoId, profissionalId, data: dia, faixa: "MAIOR_2A", localAtendimento: 1, respostas });
-    await m.db.insert(m.s.consumoAlimentar).values([ficha(ok.id, comCpf.id), ficha(cboRuim.id, p2.id), ficha(semCns.id, p3.id), ficha(ok.id, soCns.id), ficha(ok.id, (await pac("inc", { cpf: "11144477735" })).id, [{ pergunta: 0, resposta: 1 }])] as never);
+    await m.db.insert(m.s.consumoAlimentar).values([ficha(ok.id, comCpf.id), ficha(cboRuim.id, p2.id), ficha(semCns.id, p3.id), ficha(ok.id, soCns.id), ficha(ok.id, (await pac("inc", { cpf: cpfAleat() })).id, [{ pergunta: 0, resposta: 1 }])] as never);
     const r = await m.esus.gerarLoteConsumoAlimentar(m.db, ator, { de: dia, ate: dia, ibge: "5205471", instalacao: inst });
     expect(r.fichas).toBe(1);
     const txt = r.pendencias.join("\n");
@@ -51,7 +59,7 @@ describe("lote e-SUS de Marcadores de Consumo Alimentar (PostgreSQL real)", () =
     const completas = PERGUNTAS.MAIOR_2A.map((q) => (q.multipla ? { pergunta: q.codigo, multipla: [0, 2] } : { pergunta: q.codigo, resposta: 1 }));
     const outroDia = new Date(Date.parse(`${dia}T12:00:00Z`) + 86400000).toISOString().slice(0, 10);
     const [prof] = await m.db.insert(m.s.usuario).values({ login: `ca-ine-${suf}`, nome: `Prof Ine ${suf}`, senhaHash: "x", cns: cns("70881" + "55" + suf), cbo: "223505" } as never).returning();
-    const [pac] = await m.db.insert(m.s.cidadao).values({ nome: `Cons Ine ${suf}`, chaveFonetica: "CI", nascimento: "1980-01-01", sexo: "F", cpf: "52998224725" } as never).returning();
+    const [pac] = await m.db.insert(m.s.cidadao).values({ nome: `Cons Ine ${suf}`, chaveFonetica: "CI", nascimento: "1980-01-01", sexo: "F", cpf: cpfAleat() } as never).returning();
     await m.db.insert(m.s.consumoAlimentar).values({ cidadaoId: pac.id, estabelecimentoId: ator.estabelecimentoId, profissionalId: prof.id, data: outroDia, faixa: "MAIOR_2A", localAtendimento: 1, respostas: completas } as never);
     // o dia remoto do relógio se repete a cada ~10 h; rodadas anteriores podem ter deixado fichas nele, então o zip pode ter vários arquivos: lê todos
     const txtDe = (zip: Uint8Array | null) => Object.values(unzipSync(zip!)).map((u) => Buffer.from(u).toString("latin1")).join("\n");

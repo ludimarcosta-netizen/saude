@@ -1,0 +1,1 @@
+ALTER TABLE "estabelecimento" ADD COLUMN "valor_estoque" boolean DEFAULT false NOT NULL;

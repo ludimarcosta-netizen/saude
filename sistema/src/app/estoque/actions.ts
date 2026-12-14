@@ -3,7 +3,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/db/client";
 import { comoAtor, exigirSessao } from "@/server/auth";
 import { buscarCidadaos } from "@/server/cidadao";
-import { acertarEstoque, corrigirLote, criarProduto, dispensar, registrarEntrada } from "@/server/estoque";
+import { acertarEstoque, corrigirLote, criarProduto, definirValorEstoque, dispensar, registrarEntrada } from "@/server/estoque";
 import type { Estado } from "../pacientes/actions";
 
 function msg(e: unknown): string {
@@ -48,4 +48,11 @@ export async function corrigir(_: Estado, fd: FormData): Promise<Estado> {
     revalidatePath("/estoque");
     return { ok: `Lote corrigido: ${l.lote}, validade ${l.validade.split("-").reverse().join("/")}.` };
   } catch (e) { return { erro: msg(e) }; }
+}
+
+/** Liga ou desliga o controle de valores (R$) do estoque da unidade. */
+export async function alternarValorEstoque(fd: FormData): Promise<void> {
+  const s = await exigirSessao();
+  await definirValorEstoque(db, comoAtor(s), fd.get("ativar") === "1");
+  revalidatePath("/estoque");
 }

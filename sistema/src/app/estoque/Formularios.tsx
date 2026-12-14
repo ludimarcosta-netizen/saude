@@ -28,7 +28,7 @@ export function FormProduto({ classes = [] }: { classes?: { codigo: string; nome
     </form>
   );
 }
-export function FormEntrada({ produtos }: { produtos: Prod[] }) {
+export function FormEntrada({ produtos, comValor = false }: { produtos: Prod[]; comValor?: boolean }) {
   const [e, a, p] = useActionState<Estado, FormData>(entrada, {});
   return (
     <form action={a} className="grid gap-3 sm:grid-cols-4" aria-label="Entrada de estoque">
@@ -36,6 +36,7 @@ export function FormEntrada({ produtos }: { produtos: Prod[] }) {
       <label className={rot}>Lote<input name="lote" required className={campo} /></label>
       <label className={rot}>Validade<input name="validade" type="date" required className={campo} /></label>
       <label className={rot}>Quantidade<input name="quantidade" type="number" min={1} required className={campo} /></label>
+      {comValor && <label className={rot}>Valor unitário (R$)<input name="valorUnitario" inputMode="decimal" placeholder="0,00" className={campo} /></label>}
       <label className={rot}>Tipo de entrada<select name="tipoEntrada" defaultValue="" className={campo}><option value="">—</option>{Object.entries(TIPOS_ENTRADA).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
       <details className="sm:col-span-4 rounded-xl bg-black/[.04] p-3 text-[14px]"><summary className="cursor-pointer text-muted">Documento da entrada (obrigatório na compra: nota fiscal e fornecedor)</summary>
         <div className="mt-3 grid gap-3 sm:grid-cols-4">

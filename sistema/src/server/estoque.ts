@@ -2,7 +2,7 @@ import { TIPOS_ENTRADA, type TipoEntrada } from "@/lib/domain/tipos-entrada";
 import { and, asc, desc, eq, gt, gte, isNull, lt, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
-import { auditLog, cidadao, loteEstoque, movimentacaoEstoque, produto, produtoClasse, usuario } from "@/db/schema";
+import { auditLog, cidadao, estabelecimento, loteEstoque, movimentacaoEstoque, produto, produtoClasse, usuario } from "@/db/schema";
 import type { Ator } from "./cidadao";
 import { exigir } from "./rbac";
 
@@ -36,21 +36,43 @@ const entradaSchema = z.object({
   notaFiscalNumero: txtOpc(20), notaFiscalSerie: txtOpc(5),
   notaFiscalData: z.preprocess(vazioUndef, z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Data da nota inválida").optional()),
   notaFiscalValor: z.preprocess(vazioUndef, z.coerce.number().min(0, "Valor da nota inválido").max(100_000_000).optional()),
+  valorUnitario: z.preprocess((v) => vazioUndef(typeof v === "string" ? v.replace(",", ".") : v), z.coerce.number().min(0, "Valor unitário inválido").max(10_000_000).optional()),
   fornecedor: txtOpc(120), empenho: txtOpc(30), processoLicitatorio: txtOpc(40), fonteRecurso: txtOpc(60),
 }).refine((v) => v.tipoEntrada !== "COMPRA" || (v.notaFiscalNumero && v.fornecedor), { message: "Compra exige número da nota fiscal e fornecedor", path: ["notaFiscalNumero"] })
   .refine((v) => !v.notaFiscalData || v.notaFiscalData <= hoje(), { message: "A data da nota não pode ser futura", path: ["notaFiscalData"] });
+
+/** A unidade controla custo e valor do estoque (R$)? Desligado por padrão (SIGSS valorizava o estoque; aqui é opcional). */
+export async function valorEstoqueAtivo(db: Db, ator: Ator): Promise<boolean> {
+  exigir(ator.perfil, "estoque:ler");
+  const [u] = await db.select({ v: estabelecimento.valorEstoque }).from(estabelecimento).where(eq(estabelecimento.id, ator.estabelecimentoId));
+  return u?.v ?? false;
+}
+
+/** Liga ou desliga o controle de valores da unidade. Os custos já gravados ficam guardados e voltam a aparecer ao religar. Só administrador; auditado. */
+export async function definirValorEstoque(db: Db, ator: Ator, ativo: boolean) {
+  exigir(ator.perfil, "usuario:gerir");
+  const a = z.boolean().parse(ativo);
+  const antes = await valorEstoqueAtivo(db, ator);
+  await db.update(estabelecimento).set({ valorEstoque: a, atualizadoEm: new Date() }).where(eq(estabelecimento.id, ator.estabelecimentoId));
+  await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "estabelecimento", entidadeId: ator.estabelecimentoId, acao: "ALTERACAO", antes: { valorEstoque: antes }, depois: { valorEstoque: a } });
+}
 
 /** Entrada de lote. Com o tipo "Compra" (como no SIGSS) exige nota fiscal e fornecedor; tipo e documento ficam na movimentação, para auditoria. */
 export async function registrarEntrada(db: Db, ator: Ator, e: z.input<typeof entradaSchema>) {
   exigir(ator.perfil, "estoque:escrever");
   const d = entradaSchema.parse(e);
   if (d.validade < hoje()) throw new Error("Lote já vencido: entrada recusada");
+  if (d.valorUnitario !== undefined && !(await valorEstoqueAtivo(db, ator))) d.valorUnitario = undefined; // controle de valores desligado: o custo informado não é guardado
   return db.transaction(async (tx) => {
     const [pr] = await tx.select().from(produto).where(and(eq(produto.id, d.produtoId), eq(produto.ativo, true), isNull(produto.excluidoEm)));
     if (!pr) throw new Error("Produto inexistente ou inativo");
     const [l] = await tx.insert(loteEstoque)
-      .values({ estabelecimentoId: ator.estabelecimentoId, produtoId: d.produtoId, lote: d.lote, validade: d.validade, quantidade: d.quantidade })
-      .onConflictDoUpdate({ target: [loteEstoque.estabelecimentoId, loteEstoque.produtoId, loteEstoque.lote, loteEstoque.validade], set: { quantidade: sql`${loteEstoque.quantidade} + ${d.quantidade}`, atualizadoEm: new Date() } })
+      .values({ estabelecimentoId: ator.estabelecimentoId, produtoId: d.produtoId, lote: d.lote, validade: d.validade, quantidade: d.quantidade, valorUnitario: d.valorUnitario === undefined ? null : d.valorUnitario.toFixed(4) })
+      .onConflictDoUpdate({ target: [loteEstoque.estabelecimentoId, loteEstoque.produtoId, loteEstoque.lote, loteEstoque.validade], set: {
+        quantidade: sql`${loteEstoque.quantidade} + ${d.quantidade}`, atualizadoEm: new Date(),
+        // custo do lote: média ponderada pelas quantidades quando já havia custo; sem custo informado na entrada, mantém o que existia
+        ...(d.valorUnitario === undefined ? {} : { valorUnitario: sql`case when ${loteEstoque.valorUnitario} is null or ${loteEstoque.quantidade} <= 0 then ${d.valorUnitario.toFixed(4)}::numeric else round((${loteEstoque.quantidade} * ${loteEstoque.valorUnitario} + ${d.quantidade} * ${d.valorUnitario.toFixed(4)}::numeric) / (${loteEstoque.quantidade} + ${d.quantidade}), 4) end` }),
+      } })
       .returning();
     await tx.insert(movimentacaoEstoque).values({ loteId: l.id, tipo: "ENTRADA", quantidade: d.quantidade, usuarioId: ator.usuarioId, tipoEntrada: d.tipoEntrada ?? null, notaFiscalNumero: d.notaFiscalNumero ?? null, notaFiscalSerie: d.notaFiscalSerie ?? null,
       notaFiscalData: d.notaFiscalData ?? null, notaFiscalValor: d.notaFiscalValor === undefined ? null : d.notaFiscalValor.toFixed(2), fornecedor: d.fornecedor ?? null, empenho: d.empenho ?? null, processoLicitatorio: d.processoLicitatorio ?? null, fonteRecurso: d.fonteRecurso ?? null });
@@ -101,7 +123,10 @@ export async function saldo(db: Db, ator: Ator, filtro: { classeCodigo?: string 
   return db.select({ produtoId: produto.id, nome: produto.nome, unidade: produto.unidade, controlado: produto.controlado, classeCodigo: produto.classeCodigo, concentracao: produto.concentracao,
       total: sql<number>`coalesce(sum(${loteEstoque.quantidade}) filter (where ${loteEstoque.validade} >= ${hoje()}), 0)::int`,
       vencido: sql<number>`coalesce(sum(${loteEstoque.quantidade}) filter (where ${loteEstoque.validade} < ${hoje()}), 0)::int`,
-      proxVencimento: sql<string | null>`min(${loteEstoque.validade}) filter (where ${loteEstoque.quantidade} > 0 and ${loteEstoque.validade} >= ${hoje()})` })
+      proxVencimento: sql<string | null>`min(${loteEstoque.validade}) filter (where ${loteEstoque.quantidade} > 0 and ${loteEstoque.validade} >= ${hoje()})`,
+      /** Valor em estoque (lotes dentro da validade com custo) e quantos lotes com saldo estão sem custo: a soma não inclui esses. */
+      valor: sql<string | null>`sum(${loteEstoque.quantidade} * ${loteEstoque.valorUnitario}) filter (where ${loteEstoque.validade} >= ${hoje()} and ${loteEstoque.valorUnitario} is not null)`,
+      lotesSemCusto: sql<number>`count(*) filter (where ${loteEstoque.quantidade} > 0 and ${loteEstoque.validade} >= ${hoje()} and ${loteEstoque.valorUnitario} is null)::int` })
     .from(produto)
     .leftJoin(loteEstoque, and(eq(loteEstoque.produtoId, produto.id), eq(loteEstoque.estabelecimentoId, ator.estabelecimentoId)))
     .where(and(eq(produto.ativo, true), isNull(produto.excluidoEm), filtro.classeCodigo ? eq(produto.classeCodigo, filtro.classeCodigo) : undefined))

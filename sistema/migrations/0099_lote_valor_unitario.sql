@@ -1,0 +1,1 @@
+ALTER TABLE "lote_estoque" ADD COLUMN "valor_unitario" numeric(14, 4);

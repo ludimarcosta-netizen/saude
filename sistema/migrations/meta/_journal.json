@@ -694,6 +694,20 @@
       "when": 1797204743067,
       "tag": "0098_local_chamada_cor",
       "breakpoints": true
+    },
+    {
+      "idx": 99,
+      "version": "7",
+      "when": 1797209880776,
+      "tag": "0099_lote_valor_unitario",
+      "breakpoints": true
+    },
+    {
+      "idx": 100,
+      "version": "7",
+      "when": 1797209923324,
+      "tag": "0100_estabelecimento_valor_estoque",
+      "breakpoints": true
     }
   ]
 }

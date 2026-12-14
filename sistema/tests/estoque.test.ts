@@ -37,6 +37,33 @@ describe("estoque e farmácia (PostgreSQL real)", () => {
     const usados = await m.e.dispensar(m.db, ator, { produtoId: prod, cidadaoId: pac, quantidade: 6 });
     expect(usados).toEqual([{ lote: "B1", quantidade: 4 }, { lote: "A1", quantidade: 2 }]);
   });
+  it("valor do estoque: desligado por padrão ignora o custo; ligado guarda, faz média ponderada, soma no saldo e conta lote sem custo", async () => {
+    const original = await m.e.valorEstoqueAtivo(m.db, ator);
+    const p2 = (await m.e.criarProduto(m.db, ator, { nome: `Custo ${suf}`, unidade: "CP" })).id;
+    const lotes = async () => m.db.select().from(m.schema.loteEstoque).where(eq(m.schema.loteEstoque.produtoId, p2));
+    const lin = async () => (await m.e.saldo(m.db, ator)).find((x) => x.produtoId === p2)!;
+    try {
+      await m.e.definirValorEstoque(m.db, ator, false);
+      await m.e.registrarEntrada(m.db, ator, { produtoId: p2, lote: "D0", validade: dias(90), quantidade: 5, valorUnitario: "9,99" } as never);
+      expect((await lotes())[0].valorUnitario).toBeNull(); // desligado: custo informado não é guardado
+      await expect(m.e.definirValorEstoque(m.db, { ...ator, perfil: "FARMACEUTICO" }, true)).rejects.toThrow(/negado/);
+      await m.e.definirValorEstoque(m.db, ator, true);
+      expect(await m.e.valorEstoqueAtivo(m.db, ator)).toBe(true);
+      await m.e.registrarEntrada(m.db, ator, { produtoId: p2, lote: "V1", validade: dias(90), quantidade: 10, valorUnitario: "2,50" } as never); // vírgula
+      await m.e.registrarEntrada(m.db, ator, { produtoId: p2, lote: "V1", validade: dias(90), quantidade: 30, valorUnitario: 3.5 } as never); // média: (10*2,5 + 30*3,5)/40 = 3,25
+      await m.e.registrarEntrada(m.db, ator, { produtoId: p2, lote: "V1", validade: dias(90), quantidade: 10 } as never); // sem custo: mantém
+      const v1 = (await lotes()).find((l) => l.lote === "V1")!;
+      expect([v1.quantidade, Number(v1.valorUnitario)]).toEqual([50, 3.25]);
+      const x = await lin();
+      expect(Number(x.valor)).toBe(162.5); // 50 x 3,25; o lote D0 não tem custo e não entra
+      expect(x.lotesSemCusto).toBe(1);
+      await expect(m.e.registrarEntrada(m.db, ator, { produtoId: p2, lote: "V2", validade: dias(90), quantidade: 1, valorUnitario: -1 } as never)).rejects.toThrow(/inválido/);
+      await m.e.definirValorEstoque(m.db, ator, false); // desligar guarda os custos
+      expect(Number((await lotes()).find((l) => l.lote === "V1")!.valorUnitario)).toBe(3.25);
+      const aud = await m.db.select().from(m.schema.auditLog).where(eq(m.schema.auditLog.entidadeId, ator.estabelecimentoId));
+      expect(aud.some((r) => r.entidade === "estabelecimento" && JSON.stringify(r.depois) === JSON.stringify({ valorEstoque: true }))).toBe(true);
+    } finally { await m.e.definirValorEstoque(m.db, ator, original); }
+  });
   it("estoque insuficiente desfaz tudo (nada é baixado)", async () => {
     const antes = (await m.e.saldo(m.db, ator)).find((x) => x.produtoId === prod)!.total;
     await expect(m.e.dispensar(m.db, ator, { produtoId: prod, cidadaoId: pac, quantidade: antes + 1 })).rejects.toThrow(/insuficiente/);

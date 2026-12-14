@@ -7,8 +7,11 @@ import { acesso, usuario } from "@/db/schema";
 import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import { comoAtor, exigirSessao } from "@/server/auth";
 import { pode } from "@/server/rbac";
-import { classesDeProduto, hoje as hojeBr, lotesDoEstabelecimento, movimentacoes, saldo } from "@/server/estoque";
+import { classesDeProduto, hoje as hojeBr, lotesDoEstabelecimento, movimentacoes, saldo, valorEstoqueAtivo } from "@/server/estoque";
+import { alternarValorEstoque } from "./actions";
 import { FormAcerto, FormCorrigirLote, FormDispensa, FormEntrada, FormProduto } from "./Formularios";
+
+const reais = (v: number | string) => Number(v).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
 export default async function Estoque({ searchParams }: { searchParams: Promise<{ q?: string; de?: string; ate?: string; classe?: string; pac?: string }> }) {
   const s = await exigirSessao();
@@ -20,6 +23,7 @@ export default async function Estoque({ searchParams }: { searchParams: Promise<
   const pacienteId = achadosPac.length === 1 ? achadosPac[0].id : undefined;
   const [movs, lotes, prescritores] = await Promise.all([movimentacoes(db, comoAtor(s), { de, ate, cidadaoId: pacienteId }), lotesDoEstabelecimento(db, comoAtor(s)), db.selectDistinct({ id: usuario.id, nome: usuario.nome }).from(usuario).innerJoin(acesso, eq(acesso.usuarioId, usuario.id)).where(and(eq(usuario.ativo, true), isNull(usuario.excluidoEm), eq(acesso.estabelecimentoId, s.estabelecimentoId), inArray(acesso.perfil, ["MEDICO", "ENFERMEIRO"]))).orderBy(asc(usuario.nome))]);
   const classes = await classesDeProduto(db, comoAtor(s));
+  const comValor = await valorEstoqueAtivo(db, comoAtor(s));
   const classeSel = classes.some((c) => c.codigo === sp.classe) ? sp.classe : undefined;
   const todos = await saldo(db, comoAtor(s), { classeCodigo: classeSel });
   const nomeClasse = new Map(classes.map((c) => [c.codigo, c.nome]));
@@ -30,18 +34,21 @@ export default async function Estoque({ searchParams }: { searchParams: Promise<
   return (
     <Shell titulo="Estoque e farmácia">
       <p className="mb-4 text-[15px]"><Link href="/estoque/pedidos" className="text-accent">Pedidos de distribuição →</Link></p>
+      {pode(s.perfil, "usuario:gerir") && <form action={alternarValorEstoque} className="mb-4 flex items-center gap-3 text-[14px]"><span className="text-muted">Controle de valores (R$) do estoque: <b>{comValor ? "ativado" : "desativado"}</b></span><input type="hidden" name="ativar" value={comValor ? "0" : "1"} /><button className="rounded-full bg-black/[.06] px-3 py-1">{comValor ? "Desativar" : "Ativar"}</button></form>}
       <form className="mb-4 flex flex-wrap gap-2"><input name="q" defaultValue={q} placeholder="Buscar produto" aria-label="Buscar produto" className="min-w-60 flex-1 rounded-xl bg-black/[.06] px-4 py-2.5 outline-none focus:bg-black/[.08]" /><select name="classe" defaultValue={classeSel ?? ""} aria-label="Classe do produto" className="rounded-xl bg-black/[.06] px-3 py-2.5 outline-none"><option value="">Todas as classes</option>{classes.map((c) => <option key={c.codigo} value={c.codigo}>{c.nome}</option>)}</select><button className="rounded-full bg-black/[.06] px-4 py-2.5 text-[14px]">Filtrar</button></form>
       <Card className="mb-6">
         {itens.length === 0 ? <p className="py-6 text-center text-muted">{q ? "Nenhum produto encontrado." : "Nenhum produto cadastrado."}</p> : (
           <table className="w-full text-left text-[15px]">
-            <thead className="text-[13px] text-muted"><tr><th className="pb-2 font-normal">Produto</th><th className="pb-2 text-right font-normal">Saldo</th><th className="pb-2 text-right font-normal">Vencido</th><th className="pb-2 text-right font-normal">Próx. validade</th></tr></thead>
+            <thead className="text-[13px] text-muted"><tr><th className="pb-2 font-normal">Produto</th><th className="pb-2 text-right font-normal">Saldo</th><th className="pb-2 text-right font-normal">Vencido</th><th className="pb-2 text-right font-normal">Próx. validade</th>{comValor && <th className="pb-2 text-right font-normal">Valor (R$)</th>}</tr></thead>
             <tbody className="divide-y divide-hairline">
               {itens.map((i) => (
                 <tr key={i.produtoId}><td className="py-2">{i.nome}{i.concentracao ? ` ${i.concentracao}` : ""}{i.classeCodigo && nomeClasse.get(i.classeCodigo) ? <span className="ml-2 text-[12px] text-muted">{nomeClasse.get(i.classeCodigo)}</span> : null}{i.controlado && <span className="ml-2 rounded-full bg-warn/20 px-2 py-0.5 text-[12px]">controlado</span>}</td>
                   <td className="py-2 text-right tabular-nums">{i.total} {i.unidade}</td>
                   <td className={`py-2 text-right tabular-nums ${i.vencido ? "text-bad" : "text-muted"}`}>{i.vencido}</td>
-                  <td className="py-2 text-right text-muted">{i.proxVencimento ?? "—"}</td></tr>))}
+                  <td className="py-2 text-right text-muted">{i.proxVencimento ?? "—"}</td>
+                  {comValor && <td className="py-2 text-right tabular-nums">{i.valor === null ? <span className="text-muted">—</span> : reais(i.valor)}{i.lotesSemCusto > 0 && i.valor !== null && <span title={`${i.lotesSemCusto} lote(s) sem custo informado`} className="ml-1 text-[12px] text-muted">*</span>}</td>}</tr>))}
             </tbody>
+            {comValor && <tfoot><tr className="border-t border-hairline font-semibold"><td className="py-2">Valor em estoque{itens.some((i) => i.lotesSemCusto > 0) ? <span className="ml-2 text-[12px] font-normal text-muted">sem os lotes sem custo informado (*)</span> : null}</td><td colSpan={3} /><td className="py-2 text-right tabular-nums">{reais(itens.reduce((t, i) => t + Number(i.valor ?? 0), 0))}</td></tr></tfoot>}
           </table>)}
       </Card>
       <Card className="mb-6">
@@ -55,7 +62,7 @@ export default async function Estoque({ searchParams }: { searchParams: Promise<
       </Card>
       {escreve && (<>
         {produtos.length > 0 && <Card className="mb-6"><h2 className="mb-3 text-[17px] font-semibold">Dispensação (primeiro a vencer, primeiro a sair)</h2><FormDispensa prescritores={prescritores} produtos={produtos} /></Card>}
-        {produtos.length > 0 && <Card className="mb-6"><h2 className="mb-3 text-[17px] font-semibold">Entrada de lote</h2><FormEntrada produtos={produtos} /></Card>}
+        {produtos.length > 0 && <Card className="mb-6"><h2 className="mb-3 text-[17px] font-semibold">Entrada de lote</h2><FormEntrada produtos={produtos} comValor={comValor} /></Card>}
         {lotes.length > 0 && <Card className="mb-6"><h2 className="mb-3 text-[17px] font-semibold">Acerto de estoque</h2><FormAcerto lotes={lotes.map((l) => ({ id: l.id, rotulo: `${l.produto} · lote ${l.lote} · val. ${l.validade} · saldo ${l.quantidade}` }))} /></Card>}
         {lotes.length > 0 && <Card className="mb-6"><h2 className="mb-3 text-[17px] font-semibold">Corrigir validade ou nome do lote</h2><FormCorrigirLote lotes={lotes.map((l) => ({ id: l.id, rotulo: `${l.produto} · lote ${l.lote} · val. ${l.validade} · saldo ${l.quantidade}` }))} /></Card>}
         <Card><h2 className="mb-3 text-[17px] font-semibold">Novo produto</h2><FormProduto classes={classes} /></Card>

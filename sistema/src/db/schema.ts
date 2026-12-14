@@ -12,6 +12,7 @@ export const estabelecimento = pgTable("estabelecimento", {
   cnes: text("cnes").notNull().unique(),
   nome: text("nome").notNull(),
   tipo: text("tipo").notNull(), // UBS, HOSPITAL, VIGILANCIA...
+  valorEstoque: boolean("valor_estoque").notNull().default(false), // controla custo e valor do estoque (R$) nesta unidade; desligado por padrão
   ...auditoria,
 });
 
@@ -251,6 +252,7 @@ export const loteEstoque = pgTable(
     validade: date("validade").notNull(),
     quantidade: integer("quantidade").notNull(),
     cnpjFabricante: text("cnpj_fabricante"), // 14 dígitos (BNAFAR)
+    valorUnitario: numeric("valor_unitario", { precision: 14, scale: 4 }), // custo por unidade do lote (SIGSS: eeit_valor_unit_lote); nulo = desconhecido, não zero
     ...auditoria,
   },
   (t) => [uniqueIndex("lote_unico").on(t.estabelecimentoId, t.produtoId, t.lote, t.validade), index("lote_produto").on(t.estabelecimentoId, t.produtoId, t.validade)],

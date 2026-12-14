@@ -35,12 +35,19 @@ export function PainelVivo({ chamadas, servidorDeVoz = false }: { chamadas: { ch
     window.speechSynthesis.addEventListener("voiceschanged", carregar);
     return () => { clearTimeout(inicio); window.speechSynthesis.removeEventListener("voiceschanged", carregar); };
   }, []);
-  /** Aviso sonoro antes da fala (o SIGSS toca um som e fala 2,8 s depois): dois tons curtos. */
+  /** Aviso "tim-dom" antes da fala (o SIGSS toca um som e fala 2,8 s depois): duas notas de sino, a segunda mais grave, cada uma com decaimento e um harmônico. */
   const aviso = useCallback(() => {
     try {
       const ctx = new AudioContext();
-      [880, 660].forEach((f, i) => { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = f; g.gain.value = 0.25; o.connect(g); g.connect(ctx.destination); o.start(ctx.currentTime + i * 0.28); o.stop(ctx.currentTime + i * 0.28 + 0.22); });
-      setTimeout(() => void ctx.close(), 900);
+      [[784, 0], [587, 0.55]].forEach(([f, inicio]) => {
+        [[1, 0.3], [2, 0.08]].forEach(([mult, vol]) => {
+          const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime + inicio;
+          o.type = "sine"; o.frequency.value = f * mult;
+          g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.1);
+          o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t + 1.15);
+        });
+      });
+      setTimeout(() => void ctx.close(), 2000);
     } catch { /* sem áudio: a fala segue */ }
   }, []);
   const falar = useCallback((texto: string) => {
@@ -67,7 +74,7 @@ export function PainelVivo({ chamadas, servidorDeVoz = false }: { chamadas: { ch
     if (!voz || !novas.length || typeof window === "undefined" || !("speechSynthesis" in window)) return;
     if (!servidorDeVoz) window.speechSynthesis.cancel();
     aviso();
-    for (const c of [...novas].reverse()) setTimeout(() => tocar(c.fala), 900);
+    for (const c of [...novas].reverse()) setTimeout(() => tocar(c.fala), 1700);
   }, [chamadas, voz, tocar, aviso, servidorDeVoz]);
   function alternar() {
     const ligar = !voz;

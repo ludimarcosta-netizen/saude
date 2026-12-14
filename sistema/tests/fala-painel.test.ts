@@ -13,12 +13,15 @@ describe("fala das chamadas do painel", () => {
     expect(falaSenha("P120", "12")).toBe("Senha pê, um, dois, zero. Guichê 12.");
     expect(falaSenha("N001", "Triagem")).toBe("Senha ene, zero, zero, um. Guichê Triagem.");
   });
-  it("paciente por nome e destino: sem ler a inicial; triagem sempre com o destino da triagem", () => {
-    expect(falaPaciente("Maria S.", "Consultório 2")).toBe("Maria, Consultório 2.");
-    expect(falaPaciente("João", "Sala 3")).toBe("João, Sala 3.");
-    expect(falaPaciente("Ana P.", "1", "TRIAGEM")).toBe("Ana, Triagem 1.");
-    expect(falaPaciente("Ana P.", "Triagem 2", "TRIAGEM")).toBe("Ana, Triagem 2.");
-    expect(falaPaciente("Ana P.", "triagem", "TRIAGEM")).toBe("Ana, triagem.");
+  it("paciente por nome e destino: sem ler a inicial; no/na conforme o local; triagem sempre com o destino da triagem", () => {
+    expect(falaPaciente("Maria S.", "Consultório 2")).toBe("Chamando Maria no Consultório 2.");
+    expect(falaPaciente("João", "Sala 3")).toBe("Chamando João na Sala 3.");
+    expect(falaPaciente("Ana P.", "1", "TRIAGEM")).toBe("Chamando Ana na Triagem 1.");
+    expect(falaPaciente("Ana P.", "Triagem 2", "TRIAGEM")).toBe("Chamando Ana na Triagem 2.");
+    expect(falaPaciente("Ana P.", "triagem", "TRIAGEM")).toBe("Chamando Ana na triagem.");
+    expect(falaPaciente("José R.", "2")).toBe("Chamando José no Consultório 2."); // só número
+    expect(falaPaciente("Rita", "Recepção")).toBe("Chamando Rita na Recepção.");
+    expect(falaPaciente("Rita", "Ambulatório 1")).toBe("Chamando Rita no Ambulatório 1.");
   });
   it("escolha da voz: neural e Google vencem as antigas; pt-PT e outros idiomas perdem", () => {
     const v = (name: string, lang: string) => ({ name, lang });

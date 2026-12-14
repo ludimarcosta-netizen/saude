@@ -1032,3 +1032,6 @@ Das 413 telas ativas do menu antigo, 326 não têm o nome da tela no código nov
 
 ### Internação: receita de alta para imprimir
 - Antes, o item de "Prescrição de alta" só ficava registrado. Agora a tela da internação mostra **"Gerar receita de alta (imprimir)"** quando há item de alta ativo: `receitaDeAlta` (`src/server/hospitalar.ts`) junta só os itens de alta ativos (sem medicamento do hospital, cuidado ou item suspenso) em uma receita do paciente, no nome de quem emite, e abre a impressão da receita existente. Vale também depois da alta registrada. Exige `prescricao:escrever` e `prontuario:escrever` e a internação da própria unidade; segue as regras da receita comum (tipo, controlado, ligação ao estoque) e grava auditoria com a origem. 1 teste novo.
+
+### Painéis: teste de escuta do usuário e ajuste (13/12/2026)
+- Resultado: o aviso tocou e a voz do Kokoro (`pf_dora`) ficou boa; a fala saiu só "Teste, Consultório 3". Pedido: aviso no estilo **"tim-dom"** e a fala **"Chamando <nome> no <local>"**. Feito: aviso de duas notas de sino (a segunda mais grave, com decaimento e harmônico), fala 1,7 s depois; `falaPaciente` agora diz "Chamando Maria no Consultório 2." / "Chamando Ana na Triagem 1.", com "no/na" conforme o local ("na" para sala, triagem, recepção, enfermaria, farmácia etc.) e local só com número virando "Consultório N". Testes atualizados.

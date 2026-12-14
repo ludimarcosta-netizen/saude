@@ -13,13 +13,16 @@ export function falaSenha(senha: string, guiche: string): string {
   return `Senha ${senhaPorExtenso(senha)}. Guichê ${/^\d$/.test(g) ? DIGITOS[Number(g)] : g}.`;
 }
 
+const FEMININOS = /^(sala|triagem|recepção|recepcao|enfermaria|farmácia|farmacia|emergência|emergencia|observação|observacao|clínica|clinica|ala|unidade|ultrassonografia|radiologia)\b/i;
+
 /**
- * Chamada de paciente por nome: "Maria, consultório 2." O painel mostra "Maria S."; a voz diria "Maria esse", então a inicial do sobrenome não é falada.
- * Na triagem o destino sempre começa por "Triagem" ("Triagem 1" / "Triagem").
+ * Chamada de paciente por nome: "Chamando Maria no Consultório 2." / "Chamando Maria na Triagem 1." O painel mostra "Maria S."; a voz diria "Maria esse", então a inicial do sobrenome não é falada.
+ * Na triagem o destino sempre começa por "Triagem"; local só com número vira "Consultório N". A preposição (no/na) acompanha o gênero do local.
  */
 export function falaPaciente(nomePublico: string, local: string, etapa: "CONSULTA" | "TRIAGEM" = "CONSULTA"): string {
   const primeiro = nomePublico.trim().split(/\s+/)[0] ?? "";
-  const destino = local.trim();
-  const dest = etapa === "TRIAGEM" && !/^triagem/i.test(destino) ? `Triagem ${destino}`.trim() : destino;
-  return `${primeiro}, ${dest}.`;
+  let destino = local.trim();
+  if (etapa === "TRIAGEM" && !/^triagem/i.test(destino)) destino = `Triagem ${destino}`.trim();
+  else if (etapa === "CONSULTA" && /^\d+$/.test(destino)) destino = `Consultório ${destino}`;
+  return `Chamando ${primeiro} ${FEMININOS.test(destino) ? "na" : "no"} ${destino}.`;
 }

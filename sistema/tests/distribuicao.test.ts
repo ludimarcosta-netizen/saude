@@ -25,12 +25,14 @@ describe("pedido de distribuição entre unidades (PostgreSQL real)", () => {
 
   it("atende por FEFO entre unidades, mantém o total e registra as movimentações", async () => {
     const p = await m.d.solicitarPedido(m.db, sol, { fornecedorId: forn.estabelecimentoId, itens: [{ produtoId: prod, quantidade: 8 }] });
+    await m.db.update(m.s.loteEstoque).set({ valorUnitario: "2.5000" }).where(and(eq(m.s.loteEstoque.estabelecimentoId, forn.estabelecimentoId), eq(m.s.loteEstoque.produtoId, prod), eq(m.s.loteEstoque.lote, "A"))); // só o lote A tem custo
     const r = await m.d.atenderPedido(m.db, forn, p.id);
     expect(r.status).toBe("ATENDIDO");
     expect(await saldoLote(forn.estabelecimentoId)).toBe(7);
     expect(await saldoLote(sol.estabelecimentoId)).toBe(8);
     const lotes = await m.db.select().from(m.s.loteEstoque).where(and(eq(m.s.loteEstoque.estabelecimentoId, sol.estabelecimentoId), eq(m.s.loteEstoque.produtoId, prod)));
     expect(lotes.map((l) => `${l.lote}:${l.quantidade}`).sort()).toEqual(["A:5", "B:3"]); // lote que vence primeiro sai primeiro
+    expect(lotes.map((l) => `${l.lote}:${l.valorUnitario === null ? "-" : Number(l.valorUnitario)}`).sort()).toEqual(["A:2.5", "B:-"]); // o custo do lote acompanha a transferência (sem custo continua sem custo)
     await expect(m.d.atenderPedido(m.db, forn, p.id)).rejects.toThrow(/já atendido/);
     // guia de transferência: lista o que saiu por lote, para as duas unidades; terceiros não veem
     const g = await m.d.guiaTransferenciaParaImpressao(m.db, forn, p.id);

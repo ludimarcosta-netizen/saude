@@ -58,12 +58,16 @@ describe("estoque e farmácia (PostgreSQL real)", () => {
       expect(Number(x.valor)).toBe(162.5); // 50 x 3,25; o lote D0 não tem custo e não entra
       expect(x.lotesSemCusto).toBe(1);
       await expect(m.e.registrarEntrada(m.db, ator, { produtoId: p2, lote: "V2", validade: dias(90), quantidade: 1, valorUnitario: -1 } as never)).rejects.toThrow(/inválido/);
-      const mv = (await m.e.movimentacoes(m.db, ator, { de: dias(0), ate: dias(0), produtoId: p2 })).filter((x) => x.tipo === "ENTRADA");
-      const comCusto = mv.filter((x) => x.valorUnitario !== null);
-      expect([comCusto.length, comCusto.every((x) => Number(x.valorUnitario) === 3.25)]).toEqual([3, true]); // as 3 entradas do lote V1 trazem o custo atual do lote
-      expect(mv.some((x) => x.valorUnitario === null)).toBe(true); // o lote D0 não tem custo
+      const movs = async () => (await m.e.movimentacoes(m.db, ator, { de: dias(0), ate: dias(0), produtoId: p2 }));
+      const entradas = (await movs()).filter((x) => x.tipo === "ENTRADA").map((x) => (x.valorUnitario === null ? null : Number(x.valorUnitario))).sort();
+      expect(entradas).toEqual([2.5, 3.5, null, null]); // custo informado em cada entrada; D0 (controle desligado) e a entrada sem custo ficam nulos
+      await m.e.dispensar(m.db, ator, { produtoId: p2, cidadaoId: pac, quantidade: 8 }); // FEFO: 5 do D0 (sem custo) e 3 do V1 (3,25)
+      await m.e.registrarEntrada(m.db, ator, { produtoId: p2, lote: "V1", validade: dias(90), quantidade: 7, valorUnitario: 5 } as never); // o custo do lote muda para (47x3,25 + 7x5)/54
+      const saidas = (await movs()).filter((x) => x.tipo === "DISPENSACAO").map((x) => [x.quantidade, x.valorUnitario === null ? null : Number(x.valorUnitario)]).sort();
+      expect(saidas).toEqual([[3, 3.25], [5, null]]); // o custo da saída é o da data, não o atual do lote
+      expect(Number((await lotes()).find((l) => l.lote === "V1")!.valorUnitario)).toBeCloseTo(3.4769, 4);
       await m.e.definirValorEstoque(m.db, ator, false); // desligar guarda os custos
-      expect(Number((await lotes()).find((l) => l.lote === "V1")!.valorUnitario)).toBe(3.25);
+      expect(Number((await lotes()).find((l) => l.lote === "V1")!.valorUnitario)).toBeCloseTo(3.4769, 4);
       const aud = await m.db.select().from(m.schema.auditLog).where(eq(m.schema.auditLog.entidadeId, ator.estabelecimentoId));
       expect(aud.some((r) => r.entidade === "estabelecimento" && JSON.stringify(r.depois) === JSON.stringify({ valorEstoque: true }))).toBe(true);
     } finally { await m.e.definirValorEstoque(m.db, ator, original); }

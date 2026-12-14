@@ -74,7 +74,7 @@ export async function registrarEntrada(db: Db, ator: Ator, e: z.input<typeof ent
         ...(d.valorUnitario === undefined ? {} : { valorUnitario: sql`case when ${loteEstoque.valorUnitario} is null or ${loteEstoque.quantidade} <= 0 then ${d.valorUnitario.toFixed(4)}::numeric else round((${loteEstoque.quantidade} * ${loteEstoque.valorUnitario} + ${d.quantidade} * ${d.valorUnitario.toFixed(4)}::numeric) / (${loteEstoque.quantidade} + ${d.quantidade}), 4) end` }),
       } })
       .returning();
-    await tx.insert(movimentacaoEstoque).values({ loteId: l.id, tipo: "ENTRADA", quantidade: d.quantidade, usuarioId: ator.usuarioId, tipoEntrada: d.tipoEntrada ?? null, notaFiscalNumero: d.notaFiscalNumero ?? null, notaFiscalSerie: d.notaFiscalSerie ?? null,
+    await tx.insert(movimentacaoEstoque).values({ loteId: l.id, tipo: "ENTRADA", quantidade: d.quantidade, valorUnitario: d.valorUnitario === undefined ? null : d.valorUnitario.toFixed(4), usuarioId: ator.usuarioId, tipoEntrada: d.tipoEntrada ?? null, notaFiscalNumero: d.notaFiscalNumero ?? null, notaFiscalSerie: d.notaFiscalSerie ?? null,
       notaFiscalData: d.notaFiscalData ?? null, notaFiscalValor: d.notaFiscalValor === undefined ? null : d.notaFiscalValor.toFixed(2), fornecedor: d.fornecedor ?? null, empenho: d.empenho ?? null, processoLicitatorio: d.processoLicitatorio ?? null, fonteRecurso: d.fonteRecurso ?? null });
     return l;
   });
@@ -108,7 +108,7 @@ export async function dispensar(db: Db, ator: Ator, e: { produtoId: string; cida
       const r = await tx.update(loteEstoque).set({ quantidade: sql`${loteEstoque.quantidade} - ${retirar}`, atualizadoEm: new Date() })
         .where(and(eq(loteEstoque.id, l.id), gte(loteEstoque.quantidade, retirar))).returning({ id: loteEstoque.id });
       if (r.length === 0) continue; // outro acesso consumiu: tenta o próximo lote
-      await tx.insert(movimentacaoEstoque).values({ loteId: l.id, tipo: "DISPENSACAO", quantidade: retirar, cidadaoId: d.cidadaoId, usuarioId: ator.usuarioId, prescritorId: d.prescritorId ?? null });
+      await tx.insert(movimentacaoEstoque).values({ loteId: l.id, tipo: "DISPENSACAO", quantidade: retirar, valorUnitario: l.valorUnitario, cidadaoId: d.cidadaoId, usuarioId: ator.usuarioId, prescritorId: d.prescritorId ?? null });
       usados.push({ lote: l.lote, quantidade: retirar });
       falta -= retirar;
     }
@@ -154,7 +154,7 @@ export async function acertarEstoque(db: Db, ator: Ator, e: { loteId: string; qu
       if ((d.observacao ?? "").length < 5) throw new Error("Estorno de controlado exige a justificativa (observação com ao menos 5 caracteres)");
     }
     await tx.update(loteEstoque).set({ quantidade: d.quantidadeContada, atualizadoEm: new Date() }).where(eq(loteEstoque.id, l.id));
-    await tx.insert(movimentacaoEstoque).values({ loteId: l.id, tipo: dif > 0 ? "AJUSTE_POSITIVO" : "AJUSTE_NEGATIVO", quantidade: Math.abs(dif), usuarioId: ator.usuarioId, motivo: d.observacao ? `${d.motivo}: ${d.observacao}` : d.motivo });
+    await tx.insert(movimentacaoEstoque).values({ loteId: l.id, tipo: dif > 0 ? "AJUSTE_POSITIVO" : "AJUSTE_NEGATIVO", quantidade: Math.abs(dif), valorUnitario: l.valorUnitario, usuarioId: ator.usuarioId, motivo: d.observacao ? `${d.motivo}: ${d.observacao}` : d.motivo });
     await tx.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "lote_estoque", entidadeId: l.id, acao: "ALTERACAO", antes: { quantidade: l.quantidade }, depois: { quantidade: d.quantidadeContada, motivo: d.motivo } });
     return { loteId: l.id, anterior: l.quantidade, atual: d.quantidadeContada };
   });
@@ -176,7 +176,7 @@ export async function movimentacoes(db: Db, ator: Ator, f: { de: string; ate: st
   const cond = [eq(loteEstoque.estabelecimentoId, ator.estabelecimentoId), gte(movimentacaoEstoque.em, ini), lt(movimentacaoEstoque.em, fim)];
   if (d.produtoId) cond.push(eq(loteEstoque.produtoId, d.produtoId));
   if (d.cidadaoId) cond.push(eq(movimentacaoEstoque.cidadaoId, d.cidadaoId)); // saídas por paciente (SIGSS: saidaProdutosAnaliticoPac)
-  const r = await db.select({ id: movimentacaoEstoque.id, valorUnitario: loteEstoque.valorUnitario, em: movimentacaoEstoque.em, tipo: movimentacaoEstoque.tipo, quantidade: movimentacaoEstoque.quantidade, motivo: movimentacaoEstoque.motivo, tipoEntrada: movimentacaoEstoque.tipoEntrada, notaFiscalNumero: movimentacaoEstoque.notaFiscalNumero, fornecedor: movimentacaoEstoque.fornecedor, produto: produto.nome, lote: loteEstoque.lote, responsavel: usuario.nome, paciente: cidadao.nome })
+  const r = await db.select({ id: movimentacaoEstoque.id, valorUnitario: movimentacaoEstoque.valorUnitario, em: movimentacaoEstoque.em, tipo: movimentacaoEstoque.tipo, quantidade: movimentacaoEstoque.quantidade, motivo: movimentacaoEstoque.motivo, tipoEntrada: movimentacaoEstoque.tipoEntrada, notaFiscalNumero: movimentacaoEstoque.notaFiscalNumero, fornecedor: movimentacaoEstoque.fornecedor, produto: produto.nome, lote: loteEstoque.lote, responsavel: usuario.nome, paciente: cidadao.nome })
     .from(movimentacaoEstoque).innerJoin(loteEstoque, eq(loteEstoque.id, movimentacaoEstoque.loteId)).innerJoin(produto, eq(produto.id, loteEstoque.produtoId))
     .innerJoin(usuario, eq(usuario.id, movimentacaoEstoque.usuarioId)).leftJoin(cidadao, eq(cidadao.id, movimentacaoEstoque.cidadaoId))
     .where(and(...cond)).orderBy(desc(movimentacaoEstoque.em)).limit(500);

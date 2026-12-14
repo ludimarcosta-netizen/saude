@@ -708,6 +708,13 @@
       "when": 1797209923324,
       "tag": "0100_estabelecimento_valor_estoque",
       "breakpoints": true
+    },
+    {
+      "idx": 101,
+      "version": "7",
+      "when": 1797210338371,
+      "tag": "0101_movimentacao_valor_unitario",
+      "breakpoints": true
     }
   ]
 }

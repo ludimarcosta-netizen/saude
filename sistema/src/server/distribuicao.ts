@@ -54,12 +54,12 @@ export async function atenderPedido(db: Db, ator: Ator, pedidoId: string) {
         const r = await tx.update(loteEstoque).set({ quantidade: sql`${loteEstoque.quantidade} - ${retirar}`, atualizadoEm: new Date() })
           .where(and(eq(loteEstoque.id, l.id), gte(loteEstoque.quantidade, retirar))).returning({ id: loteEstoque.id });
         if (r.length === 0) continue;
-        const [dest] = await tx.insert(loteEstoque).values({ estabelecimentoId: p.solicitanteId, produtoId: it.produtoId, lote: l.lote, validade: l.validade, quantidade: retirar, cnpjFabricante: l.cnpjFabricante })
-          .onConflictDoUpdate({ target: [loteEstoque.estabelecimentoId, loteEstoque.produtoId, loteEstoque.lote, loteEstoque.validade], set: { quantidade: sql`${loteEstoque.quantidade} + ${retirar}`, atualizadoEm: new Date() } }).returning({ id: loteEstoque.id });
+        const [dest] = await tx.insert(loteEstoque).values({ estabelecimentoId: p.solicitanteId, produtoId: it.produtoId, lote: l.lote, validade: l.validade, quantidade: retirar, cnpjFabricante: l.cnpjFabricante, valorUnitario: l.valorUnitario })
+          .onConflictDoUpdate({ target: [loteEstoque.estabelecimentoId, loteEstoque.produtoId, loteEstoque.lote, loteEstoque.validade], set: { quantidade: sql`${loteEstoque.quantidade} + ${retirar}`, valorUnitario: sql`coalesce(${loteEstoque.valorUnitario}, ${l.valorUnitario}::numeric)`, atualizadoEm: new Date() } }).returning({ id: loteEstoque.id });
         const motivo = `Pedido de distribuição ${pedidoId}`;
         await tx.insert(movimentacaoEstoque).values([
-          { loteId: l.id, tipo: "TRANSFERENCIA_SAIDA", quantidade: retirar, usuarioId: ator.usuarioId, motivo },
-          { loteId: dest.id, tipo: "TRANSFERENCIA_ENTRADA", quantidade: retirar, usuarioId: ator.usuarioId, motivo },
+          { loteId: l.id, tipo: "TRANSFERENCIA_SAIDA", quantidade: retirar, valorUnitario: l.valorUnitario, usuarioId: ator.usuarioId, motivo },
+          { loteId: dest.id, tipo: "TRANSFERENCIA_ENTRADA", quantidade: retirar, valorUnitario: l.valorUnitario, usuarioId: ator.usuarioId, motivo },
         ]);
         falta -= retirar;
       }

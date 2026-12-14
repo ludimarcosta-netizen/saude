@@ -266,6 +266,7 @@ export const movimentacaoEstoque = pgTable("movimentacao_estoque", {
   cidadaoId: uuid("cidadao_id").references(() => cidadao.id),
   usuarioId: uuid("usuario_id").notNull().references(() => usuario.id),
   motivo: text("motivo"),
+  valorUnitario: numeric("valor_unitario", { precision: 14, scale: 4 }), // custo unitário na data do movimento (nulo = sem custo ou controle de valores desligado)
   // dados da entrada (SIGSS tb_estoque_entrada): tipo e documento fiscal. Nulos nas demais movimentações.
   tipoEntrada: text("tipo_entrada"), // COMPRA, DOACAO, RETORNO, PERMUTA, EMPRESTIMO, DEVOLUCAO_EMPRESTIMO, INICIO_ESTOQUE
   notaFiscalNumero: text("nota_fiscal_numero"),

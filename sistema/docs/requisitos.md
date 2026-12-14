@@ -1,5 +1,7 @@
 # Matriz de rastreabilidade de requisitos
 
+> **Nota (14/12/2026):** Este documento reflete o retrato inicial de 10/12/2026. O estado consolidado e o corte objetivo de 12 meses estão em [MATRIZ_PARIDADE.md](./MATRIZ_PARIDADE.md).
+
 Fontes: `diretrizes/UBS.pdf` (TR Atenção Primária, 2021–2024) e `diretrizes/HOSPITALAR.PDF` (TR Hospitalar, 2025–2028).
 Estados: **FEITO** (código + teste), **PARCIAL**, **PENDENTE**, **BLOQUEADO** (depende de externo).
 MS = integração com Ministério da Saúde (inegociável).

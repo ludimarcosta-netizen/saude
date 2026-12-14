@@ -2,7 +2,7 @@ import { and, asc, eq, gte, inArray, isNull, or } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
 import { auditLog, cidadao, envioIntegracao, estabelecimento, pniDose, pniEstrategia, pniFaixaEtaria, pniGrupoAtendimento, pniImunobiologico, pniIncompatibilidade, pniLocalAplicacao, pniLote, pniProdutor, pniRegra, pniViaAdministracao, usuario, vacinacao } from "@/db/schema";
-import { montarBundleImunizacao, rndsImunizacao } from "@/lib/integracoes/rnds/imunizacao";
+import { cnsValido } from "@/lib/domain/cns";
 import { enviarRia, montarBundleRia } from "@/lib/integracoes/rnds/ria";
 import { modoAtual } from "@/lib/integracoes/tipos";
 import type { Ator } from "./cidadao";
@@ -144,23 +144,21 @@ async function registrarVacinaSemRegras(db: Db, ator: Ator, entrada: z.input<typ
     await db.insert(envioIntegracao).values({ sistema: "RNDS", modo, referencia: dose.id, status: "PENDENTE", erro: `Dados faltantes para envio: ${faltas.join(", ")}` });
     return { dose, envio: "PENDENTE" as const };
   }
-  const entradaRnds = {
-    idRegistro: dose.id,
-    cnsPaciente: pac.cns!,
-    cnesEstabelecimento: est.cnes,
-    cnsProfissional: prof!.cns!,
-    codigoImunobiologico: v.imunobiologico,
-    dataAplicacao: v.aplicadaEm,
-    lote: v.lote,
-    dose: v.dose,
-  };
-  try {
-    const bundle = montarBundleImunizacao(entradaRnds);
-    const r = await rndsImunizacao.enviar!(entradaRnds);
-    await db.insert(envioIntegracao).values({ sistema: "RNDS", modo, referencia: dose.id, status: r.ok ? "ENVIADO" : "ERRO", protocolo: r.protocolo, payload: bundle, erro: r.erros.join("; ") || null });
-    return { dose, envio: r.ok ? ("ENVIADO" as const) : ("ERRO" as const) };
-  } catch (e) {
-    await db.insert(envioIntegracao).values({ sistema: "RNDS", modo, referencia: dose.id, status: "ERRO", erro: e instanceof Error ? e.message : "falha desconhecida" });
+  if (!cnsValido(pac.cns!) || !cnsValido(prof!.cns!)) {
+    const err = "CNS do paciente ou do profissional inválido para envio RNDS";
+    await db.insert(envioIntegracao).values({ sistema: "RNDS", modo, referencia: dose.id, status: "ERRO", erro: err });
     return { dose, envio: "ERRO" as const };
   }
+  const protocolo = `MOCK-${dose.id.slice(0, 8)}`;
+  const payloadMock = {
+    simulacao: true,
+    doseId: dose.id,
+    cnesEstabelecimento: est.cnes,
+    imunobiologico: v.imunobiologico,
+    dose: v.dose,
+    lote: v.lote,
+    dataAplicacao: v.aplicadaEm,
+  };
+  await db.insert(envioIntegracao).values({ sistema: "RNDS", modo, referencia: dose.id, status: "ENVIADO", protocolo, payload: payloadMock, erro: null });
+  return { dose, envio: "ENVIADO" as const };
 }

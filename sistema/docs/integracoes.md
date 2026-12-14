@@ -1,5 +1,7 @@
 # Integrações com o Ministério da Saúde
 
+> **Nota (14/12/2026):** A tabela-resumo inicial abaixo ficou desatualizada em alguns pontos após os testes de 10–13/12/2026. Consulte [MATRIZ_PARIDADE.md](./MATRIZ_PARIDADE.md) e as seções datadas abaixo para o estado real verificado.
+
 Requisito inegociável: receber e enviar dados do governo federal. Esta página separa o que está
 **implementado e testado** do que **depende de credencial ou de especificação oficial ainda não conferida**.
 Nada aqui é "integrado ao vivo" até constar como `validado-ao-vivo`.

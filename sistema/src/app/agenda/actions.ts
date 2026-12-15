@@ -3,7 +3,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/db/client";
 import { mensagemErroPublica } from "@/lib/domain/erro";
 import { comoAtor, exigirSessao } from "@/server/auth";
-import { agendar, bloquearHorarios, liberarHorarios, transferirAgendamento, cancelarAgendamento, gerarHorarios, mudarSituacao } from "@/server/agenda";
+import { agendar, bloquearHorarios, cancelarAgendamento, criarGradeSemanal, desativarGradeSemanal, gerarHorarios, gerarHorariosDaGrade, liberarHorarios, mudarSituacao, transferirAgendamento } from "@/server/agenda";
 import { avisoDeBloqueio, avisosDoPaciente } from "@/server/avisos";
 import { buscarCidadaos } from "@/server/cidadao";
 import { pode } from "@/server/rbac";
@@ -16,9 +16,39 @@ function msg(e: unknown): string {
 export async function gerar(_: Estado, fd: FormData): Promise<Estado> {
   const s = await exigirSessao();
   try {
-    const n = await gerarHorarios(db, comoAtor(s), { ...Object.fromEntries(fd), profissionalId: s.usuarioId } as never);
+    const prof = String(fd.get("profissionalId") ?? "").trim() || s.usuarioId;
+    const n = await gerarHorarios(db, comoAtor(s), { ...Object.fromEntries(fd), profissionalId: prof } as never);
     revalidatePath("/agenda");
     return { ok: `${n} horário(s) criado(s).` };
+  } catch (e) { return { erro: msg(e) }; }
+}
+
+export async function criarGrade(_: Estado, fd: FormData): Promise<Estado> {
+  const s = await exigirSessao();
+  try {
+    const prof = String(fd.get("profissionalId") ?? "").trim() || s.usuarioId;
+    await criarGradeSemanal(db, comoAtor(s), { ...Object.fromEntries(fd), profissionalId: prof } as never);
+    revalidatePath("/agenda");
+    return { ok: "Horário semanal cadastrado na grade." };
+  } catch (e) { return { erro: msg(e) }; }
+}
+
+export async function desativarGrade(fd: FormData): Promise<void> {
+  const s = await exigirSessao();
+  await desativarGradeSemanal(db, comoAtor(s), String(fd.get("id") ?? ""));
+  revalidatePath("/agenda");
+}
+
+export async function gerarDaGrade(_: Estado, fd: FormData): Promise<Estado> {
+  const s = await exigirSessao();
+  try {
+    const r = await gerarHorariosDaGrade(db, comoAtor(s), {
+      de: String(fd.get("de") ?? ""),
+      ate: String(fd.get("ate") ?? ""),
+      profissionalId: String(fd.get("profissionalId") ?? "").trim() || undefined,
+    });
+    revalidatePath("/agenda");
+    return { ok: `${r.criados} horário(s) gerado(s) em ${r.diasProcessados} dia(s) (${r.gradesAplicadas} faixa(s) aplicada(s)).` };
   } catch (e) { return { erro: msg(e) }; }
 }
 

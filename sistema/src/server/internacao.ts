@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
 import { acesso, auditLog, cidadao, estabelecimento, internacao, leito, prontuarioNumero, usuario } from "@/db/schema";
@@ -170,11 +170,23 @@ export async function internadosDaUnidade(db: Db, ator: Ator) {
   }));
 }
 
-/** Médicos com acesso ao estabelecimento (candidatos a responsável pela internação). */
+/** Médicos com acesso ao estabelecimento (perfil MEDICO ou CBO 225xxx migrado). */
 export async function medicosDaUnidade(db: Db, ator: Ator) {
   exigir(ator.perfil, "internacao:ler");
-  return db.selectDistinct({ id: usuario.id, nome: usuario.nome }).from(acesso).innerJoin(usuario, eq(usuario.id, acesso.usuarioId))
-    .where(and(eq(acesso.estabelecimentoId, ator.estabelecimentoId), eq(acesso.perfil, "MEDICO"), isNull(acesso.excluidoEm))).orderBy(asc(usuario.nome));
+  return db
+    .selectDistinct({ id: usuario.id, nome: usuario.nome })
+    .from(acesso)
+    .innerJoin(usuario, eq(usuario.id, acesso.usuarioId))
+    .where(
+      and(
+        eq(acesso.estabelecimentoId, ator.estabelecimentoId),
+        eq(usuario.ativo, true),
+        isNull(usuario.excluidoEm),
+        isNull(acesso.excluidoEm),
+        or(eq(acesso.perfil, "MEDICO"), sql`${usuario.cbo} LIKE '225%'`),
+      ),
+    )
+    .orderBy(asc(usuario.nome));
 }
 
 /** Transfere o profissional responsável pela internação (Transf. Prof. Resp. do SIGSS). */
@@ -184,7 +196,20 @@ export async function transferirResponsavel(db: Db, ator: Ator, internacaoId: st
   return db.transaction(async (tx) => {
     const [i] = await tx.select().from(internacao).where(and(eq(internacao.id, internacaoId), eq(internacao.estabelecimentoId, ator.estabelecimentoId), eq(internacao.status, "INTERNADO"), isNull(internacao.excluidoEm)));
     if (!i) throw new Error("Internação ativa não encontrada");
-    const [a] = await tx.select({ id: acesso.id }).from(acesso).where(and(eq(acesso.usuarioId, novoMedicoId), eq(acesso.estabelecimentoId, ator.estabelecimentoId), eq(acesso.perfil, "MEDICO"), isNull(acesso.excluidoEm)));
+    const [a] = await tx
+      .select({ id: acesso.id })
+      .from(acesso)
+      .innerJoin(usuario, eq(usuario.id, acesso.usuarioId))
+      .where(
+        and(
+          eq(acesso.usuarioId, novoMedicoId),
+          eq(acesso.estabelecimentoId, ator.estabelecimentoId),
+          eq(usuario.ativo, true),
+          isNull(usuario.excluidoEm),
+          isNull(acesso.excluidoEm),
+          or(eq(acesso.perfil, "MEDICO"), sql`${usuario.cbo} LIKE '225%'`),
+        ),
+      );
     if (!a) throw new Error("O profissional escolhido não é médico desta unidade");
     await tx.update(internacao).set({ medicoId: novoMedicoId, atualizadoEm: new Date() }).where(eq(internacao.id, internacaoId));
     await tx.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "internacao", entidadeId: internacaoId, acao: "ALTERACAO", antes: { medicoId: i.medicoId }, depois: { medicoId: novoMedicoId } });

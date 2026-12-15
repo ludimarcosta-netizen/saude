@@ -1,4 +1,4 @@
-﻿import { and, asc, eq, inArray } from "drizzle-orm";
+﻿import { and, asc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { Card, Shell } from "@/components/Shell";
 import { db } from "@/db/client";
 import { acesso, usuario } from "@/db/schema";
@@ -23,7 +23,7 @@ export default async function RelatorioConsultas({ searchParams }: { searchParam
   const hoje = hojeBrasilia();
   const de = ISO.test(q.de ?? "") ? q.de! : hoje.slice(0, 8) + "01", ate = ISO.test(q.ate ?? "") ? q.ate! : hoje;
   const profissionais = await db.selectDistinct({ id: usuario.id, nome: usuario.nome }).from(usuario).innerJoin(acesso, eq(acesso.usuarioId, usuario.id))
-    .where(and(eq(acesso.estabelecimentoId, s.estabelecimentoId), inArray(acesso.perfil, ["MEDICO", "ENFERMEIRO", "ADMIN"]))).orderBy(asc(usuario.nome));
+    .where(and(eq(acesso.estabelecimentoId, s.estabelecimentoId), eq(usuario.ativo, true), isNull(usuario.excluidoEm), isNull(acesso.excluidoEm), or(inArray(acesso.perfil, ["MEDICO", "ENFERMEIRO", "ADMIN"]), sql`${usuario.cbo} ~ '^(22|251|322)'`))).orderBy(asc(usuario.nome));
   let r: Awaited<ReturnType<typeof relatorioConsultasAgenda>> | null = null, erro = "";
   try { r = await relatorioConsultasAgenda(db, comoAtor(s), { ...q, de, ate, agrupar: (q.agrupar ?? "PROFISSIONAL") as never, analitico: q.analitico === "1" } as never); }
   catch (e) { erro = e && typeof e === "object" && "issues" in e ? (e as { issues: { message: string }[] }).issues.map((i) => i.message).join("; ") : e instanceof Error ? e.message : "Erro"; }

@@ -14,6 +14,7 @@ export type LinhaAgenda = {
   preparado: boolean;
   urgencia: boolean;
   especializada: boolean;
+  odonto?: boolean;
   ficha: number | null;
   numero: number;
   demandaImediata: boolean;
@@ -125,6 +126,11 @@ export function GradeAgenda({
                         {l.especializada && (
                           <Badge variant="ok" className="ml-1.5 !px-1.5 !py-0 !text-[10px]">
                             Especializada
+                          </Badge>
+                        )}
+                        {l.odonto && (
+                          <Badge variant="accent" className="ml-1.5 !px-1.5 !py-0 !text-[10px]">
+                            Odonto
                           </Badge>
                         )}
                         {l.demandaImediata && (

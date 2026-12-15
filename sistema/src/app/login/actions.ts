@@ -7,6 +7,7 @@ import { db } from "@/db/client";
 import { usuario } from "@/db/schema";
 import { acessosDoUsuario, autenticar, sessaoValidaNoBanco } from "@/server/auth";
 import { verificarRateLimit } from "@/server/rate-limit";
+import { encerrarPresenca, iniciarPresenca } from "@/server/presenca";
 import type { Perfil } from "@/server/rbac";
 import { criarPreSessao, criarSessao, encerrarSessao, lerPreSessao, lerSessao } from "@/server/sessao";
 
@@ -34,6 +35,7 @@ export async function entrar(_: EstadoForm, fd: FormData): Promise<EstadoForm> {
   const acessos = await acessosDoUsuario(u.id);
   if (acessos.length === 0) return { erro: "Usuário sem acesso a nenhum estabelecimento." };
   if (acessos.length === 1) {
+    await iniciarPresenca(db, { usuarioId: u.id, estabelecimentoId: acessos[0].estabelecimentoId });
     await criarSessao({
       usuarioId: u.id,
       nome: u.nome,
@@ -61,6 +63,8 @@ export async function escolher(fd: FormData): Promise<void> {
   const id = String(fd.get("acesso"));
   const a = (await acessosDoUsuario(pre.usuarioId)).find((x) => x.id === id);
   if (!a) redirect("/login");
+  const local = String(fd.get("local") ?? "").trim() || undefined;
+  await iniciarPresenca(db, { usuarioId: pre.usuarioId, estabelecimentoId: a.estabelecimentoId, local });
   await criarSessao({
     usuarioId: pre.usuarioId,
     nome: pre.nome,
@@ -78,11 +82,14 @@ export async function trocarUnidade(): Promise<void> {
     await encerrarSessao();
     redirect("/login");
   }
+  await encerrarPresenca(db, s.usuarioId);
   await criarPreSessao(s.usuarioId, s.nome, s.tokenVersao);
   redirect("/login/escolher");
 }
 
 export async function sair(): Promise<void> {
+  const s = await lerSessao();
+  if (s) await encerrarPresenca(db, s.usuarioId).catch(() => {});
   await encerrarSessao();
   redirect("/login");
 }

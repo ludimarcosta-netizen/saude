@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { db, type Db } from "@/db/client";
 import { acesso, estabelecimento, usuario } from "@/db/schema";
 import type { Ator } from "./cidadao";
+import { tocarPresenca } from "./presenca";
 import { conferirSenha, ehHashLegado, hashSenha } from "./senha";
 import { lerSessao, type Sessao } from "./sessao";
 
@@ -51,6 +52,7 @@ export async function exigirSessao(): Promise<Sessao> {
   const s = await lerSessao();
   if (!s) redirect("/login");
   if (!(await sessaoValidaNoBanco(db, s))) redirect("/login");
+  await tocarPresenca(db, s.usuarioId, s.estabelecimentoId).catch(() => {});
   return s;
 }
 

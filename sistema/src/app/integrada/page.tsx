@@ -6,9 +6,12 @@ import { formatarHoraNoFuso, hojeNoFuso } from "@/lib/domain/data-hora";
 import { comoAtor, exigirSessao } from "@/server/auth";
 import { chegadasDoDia } from "@/server/chegada-triagem";
 import { canceladosDoDia, filaDoDia, ORDEM_RISCO, ultimoLocal } from "@/server/fila-integrada";
+import { listarLocais } from "@/server/locais";
 import { obterConfigMunicipio } from "@/server/municipio";
+import { localAtivoDoUsuario } from "@/server/presenca";
 import { pode } from "@/server/rbac";
 import { BotaoChamar } from "./BotaoChamar";
+import { FormConsultorio } from "./FormConsultorio";
 
 const COR: Record<string, string> = { EMERGENCIA: "#d00000", MUITO_URGENTE: "#f59e0b", URGENTE: "#e5c100", POUCO_URGENTE: "#2f9e44", NORMAL: "#3b6fd4" };
 const SIGLA: Record<string, string> = { EMERGENCIA: "EMG", MUITO_URGENTE: "M.U.", URGENTE: "URG", POUCO_URGENTE: "P.U.", NORMAL: "NOR" };
@@ -26,11 +29,15 @@ export default async function Integrada({
   const fuso = cfg.fusoHorario;
   const hora = (d: Date) => formatarHoraNoFuso(d, fuso);
   const dia = sp.dia && /^\d{4}-\d{2}-\d{2}$/.test(sp.dia) ? sp.dia : hojeNoFuso(fuso);
-  const [todas, localPadrao] = await Promise.all([
-    filaDoDia(db, comoAtor(s), dia),
-    pode(s.perfil, "fila:chamar") ? ultimoLocal(db, comoAtor(s)) : Promise.resolve(""),
-  ]);
+  const ator = comoAtor(s);
   const chama = pode(s.perfil, "fila:chamar");
+  const [todas, ultimoLoc, localPresenca, locaisUnidade] = await Promise.all([
+    filaDoDia(db, ator, dia),
+    chama ? ultimoLocal(db, ator) : Promise.resolve(""),
+    chama ? localAtivoDoUsuario(db, s.usuarioId, s.estabelecimentoId) : Promise.resolve(""),
+    chama ? listarLocais(db, ator) : Promise.resolve([]),
+  ]);
+  const localPadrao = localPresenca || ultimoLoc;
   const faltantes = sp.faltantes === "1" ? (await chegadasDoDia(db, comoAtor(s), dia)).filter((c) => c.situacao === "FALTANTE") : [];
   const cancelados = sp.cancelados === "1" ? await canceladosDoDia(db, comoAtor(s), dia) : [];
 
@@ -80,6 +87,7 @@ export default async function Integrada({
           )}
         </form>
         <div className="flex flex-wrap gap-4 border-t border-hairline px-3 py-1.5 text-[12px] font-bold">{ORDEM_RISCO.map((r) => <span key={r} style={{ color: COR[r] }}>{NOME[r]}({cont(r)})</span>)}</div>
+        {chama && <FormConsultorio localAtual={localPadrao} locais={locaisUnidade.map((x) => x.nome)} />}
         <div className="overflow-x-auto p-3">
           <table className="w-full border-collapse text-[12px]">
             <thead><tr className="border-b border-hairline bg-surface-soft text-left text-[12px] font-semibold text-ink-secondary"><th className={th}>Ficha</th><th className={th}>Risco</th><th className={th}>Hora</th><th className={th}>Nome do Usuário do Serviço</th><th className={th}>Profissional destino</th><th className={th}>Obs.</th><th className={th}>Preparado</th><th className={th}>Tempo de espera</th><th className={th}>Situação</th>{chama && <th className={`${th} text-center`}>Chamar</th>}<th className={`${th} text-center`}>Atender</th><th className={`${th} text-center`}>Reclassificar</th></tr></thead>
@@ -96,7 +104,7 @@ export default async function Integrada({
                   <td className="px-1 tabular-nums">{hora(l.preparadoEm)}</td>
                   <td className={`px-1 tabular-nums ${l.atrasado ? "font-bold text-bad" : ""}`} title={l.esperaMin == null ? undefined : `Tempo-alvo: ${l.alvoMin === 0 ? "imediato" : `${l.alvoMin} min`}${l.atrasado ? " (excedido)" : ""}`}>{l.esperaMin == null ? "" : `${String(Math.floor(l.esperaMin / 60)).padStart(2, "0")}:${String(l.esperaMin % 60).padStart(2, "0")}`}</td>
                   <td className={`px-1 ${l.situacao === "EM_ATENDIMENTO" ? "bg-yellow-200 font-semibold" : ""}`}>{SIT[l.situacao]}</td>
-                  {chama && <td className="px-1 text-center">{l.situacao !== "ATENDIDO" && <BotaoChamar id={l.cidadaoId} localPadrao={localPadrao} />}</td>}
+                  {chama && <td className="px-1 text-center">{l.situacao !== "ATENDIDO" && <BotaoChamar key={`${l.cidadaoId}-${localPadrao}`} id={l.cidadaoId} localPadrao={localPadrao} />}</td>}
                   <td className="px-1 text-center"><Link className="text-accent" href={`/pacientes/${l.cidadaoId}`}>Atender</Link> · <a className="text-accent" href={`/imprimir/prontuario/${l.cidadaoId}`} target="_blank" rel="noreferrer">Prontuário</a></td>
                   <td className="px-1 text-center"><Link className="text-accent" href={`/integrada/reclassificar/${l.cidadaoId}`}>Reclassificar</Link></td>
                 </tr>))}

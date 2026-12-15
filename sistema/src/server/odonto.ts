@@ -1,7 +1,7 @@
 import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
-import { auditLog, cidadao, planoOdonto, planoOdontoDente, planoOdontoProcedimento } from "@/db/schema";
+import { auditLog, cidadao, estabelecimento, odontoAnamnese, planoOdonto, planoOdontoDente, planoOdontoProcedimento, usuario } from "@/db/schema";
 import { hojeNoFuso } from "@/lib/domain/data-hora";
 import type { Ator } from "./cidadao";
 import { exigir } from "./rbac";
@@ -92,4 +92,73 @@ export async function registrarDenteOdonto(db: Db, ator: Ator, entrada: z.input<
     await tx.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "plano_odonto_dente", entidadeId: planoId, acao: "ALTERACAO", antes: antes ?? null, depois: algum ? { dente, ...achados } : { dente, removido: true } });
     return { dente, ...achados };
   });
+}
+
+const boolOdonto = z.preprocess((v) => v === "on" || v === "true" || v === true, z.boolean()).default(false);
+const txtOdonto = (max: number) => z.preprocess((v) => (typeof v === "string" && v.trim() === "" ? undefined : v), z.string().trim().max(max).optional());
+
+export const anamneseOdontoSchema = z.object({
+  cidadaoId: z.uuid(),
+  queixaPrincipal: txtOdonto(500),
+  historiaDoenca: txtOdonto(1500),
+  alergias: txtOdonto(500),
+  usoMedicamentos: txtOdonto(500),
+  habitos: txtOdonto(500),
+  observacao: txtOdonto(1500),
+  sangramentoGengival: boolOdonto,
+  sensibilidade: boolOdonto,
+}).refine(
+  (d) => Boolean(d.queixaPrincipal || d.historiaDoenca || d.alergias || d.usoMedicamentos || d.habitos || d.observacao || d.sangramentoGengival || d.sensibilidade),
+  { message: "Preencha ao menos um campo da anamnese odontológica", path: ["queixaPrincipal"] },
+);
+
+/** Registra a anamnese odontológica estruturada do cidadão (SIGSS tb_odonto_anamnese). */
+export async function registrarAnamneseOdonto(db: Db, ator: Ator, entrada: z.input<typeof anamneseOdontoSchema>) {
+  exigir(ator.perfil, "prontuario:escrever");
+  const d = anamneseOdontoSchema.parse(entrada);
+  return db.transaction(async (tx) => {
+    const [c] = await tx.select({ ativo: cidadao.ativo }).from(cidadao).where(and(eq(cidadao.id, d.cidadaoId), isNull(cidadao.excluidoEm)));
+    if (!c?.ativo) throw new Error("Cidadão inativo ou inexistente");
+    const [a] = await tx.insert(odontoAnamnese).values({
+      cidadaoId: d.cidadaoId,
+      profissionalId: ator.usuarioId,
+      estabelecimentoId: ator.estabelecimentoId,
+      queixaPrincipal: d.queixaPrincipal ?? null,
+      historiaDoenca: d.historiaDoenca ?? null,
+      alergias: d.alergias ?? null,
+      usoMedicamentos: d.usoMedicamentos ?? null,
+      habitos: d.habitos ?? null,
+      observacao: d.observacao ?? null,
+      sangramentoGengival: d.sangramentoGengival,
+      sensibilidade: d.sensibilidade,
+    }).returning();
+    await tx.insert(auditLog).values({
+      usuarioId: ator.usuarioId,
+      estabelecimentoId: ator.estabelecimentoId,
+      perfil: ator.perfil,
+      entidade: "odonto_anamnese",
+      entidadeId: a.id,
+      acao: "INCLUSAO",
+      depois: { id: a.id, cidadaoId: d.cidadaoId },
+    });
+    return a;
+  });
+}
+
+export async function anamnesesOdontoDoCidadao(db: Db, ator: Ator, cidadaoId: string) {
+  exigir(ator.perfil, "prontuario:ler");
+  z.uuid().parse(cidadaoId);
+  const itens = await db.select({
+    a: odontoAnamnese,
+    profissional: usuario.nome,
+    unidade: estabelecimento.nome,
+  })
+    .from(odontoAnamnese)
+    .innerJoin(usuario, eq(usuario.id, odontoAnamnese.profissionalId))
+    .innerJoin(estabelecimento, eq(estabelecimento.id, odontoAnamnese.estabelecimentoId))
+    .where(and(eq(odontoAnamnese.cidadaoId, cidadaoId), isNull(odontoAnamnese.excluidoEm)))
+    .orderBy(desc(odontoAnamnese.criadoEm))
+    .limit(50);
+  await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "odonto_anamnese", entidadeId: cidadaoId, acao: "LEITURA" });
+  return itens;
 }

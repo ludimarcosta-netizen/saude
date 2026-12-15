@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, gte, inArray, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
-import { agendaHorario, agendamento, auditLog, cidadao, cotaAgenda, estabelecimento, triagem, usuario } from "@/db/schema";
+import { agendaHorario, agendamento, auditLog, cidadao, cotaAgenda, estabelecimento, gradeSemanalAgenda, triagem, usuario } from "@/db/schema";
 import { formatarDataNoFuso, fusoPadrao, inicioDoDiaNoFuso, instanteNoFuso } from "@/lib/domain/data-hora";
 import type { Ator } from "./cidadao";
 import { exigir } from "./rbac";
@@ -14,6 +14,7 @@ export const gerarSchema = z.object({
   duracaoMin: z.coerce.number().int().min(5).max(240),
   atividade: z.string().trim().min(1).default("CONSULTA"),
   especializada: z.preprocess((v) => v === "on" || v === "true" || v === true, z.boolean()).default(false),
+  odonto: z.preprocess((v) => v === "on" || v === "true" || v === true, z.boolean()).default(false),
 });
 
 /** Gera horários de um dia (fuso de Brasília, UTC-3). Idempotente: repetições são ignoradas pelo índice único. */
@@ -27,19 +28,26 @@ export async function gerarHorarios(db: Db, ator: Ator, entrada: z.input<typeof 
   if (!prof) throw new Error("Profissional inexistente");
   const linhas = [];
   for (let t = ini; t + d.duracaoMin * 60000 <= fim; t += d.duracaoMin * 60000) {
-    linhas.push({ estabelecimentoId: ator.estabelecimentoId, profissionalId: d.profissionalId, inicio: new Date(t), duracaoMin: d.duracaoMin, atividade: d.atividade, especializada: d.especializada });
+    linhas.push({ estabelecimentoId: ator.estabelecimentoId, profissionalId: d.profissionalId, inicio: new Date(t), duracaoMin: d.duracaoMin, atividade: d.atividade, especializada: d.especializada, odonto: d.odonto });
   }
   if (linhas.length === 0) return 0;
   const ins = await db.insert(agendaHorario).values(linhas).onConflictDoNothing().returning({ id: agendaHorario.id });
   return ins.length;
 }
 
-export async function listarDia(db: Db, ator: Ator, dia: string, profissionalId?: string) {
+export async function listarDia(db: Db, ator: Ator, dia: string, profissionalId?: string, opcoes?: { odonto?: boolean }) {
   exigir(ator.perfil, "agenda:ler");
   const ini = inicioDoDiaNoFuso(dia), fim = new Date(ini.getTime() + 86400000);
   const horarios = await db.select({ h: agendaHorario, profissional: usuario.nome }).from(agendaHorario)
     .innerJoin(usuario, eq(usuario.id, agendaHorario.profissionalId))
-    .where(and(eq(agendaHorario.estabelecimentoId, ator.estabelecimentoId), gte(agendaHorario.inicio, ini), lt(agendaHorario.inicio, fim), isNull(agendaHorario.excluidoEm), profissionalId ? eq(agendaHorario.profissionalId, profissionalId) : undefined))
+    .where(and(
+      eq(agendaHorario.estabelecimentoId, ator.estabelecimentoId),
+      gte(agendaHorario.inicio, ini),
+      lt(agendaHorario.inicio, fim),
+      isNull(agendaHorario.excluidoEm),
+      profissionalId ? eq(agendaHorario.profissionalId, profissionalId) : undefined,
+      opcoes?.odonto !== undefined ? eq(agendaHorario.odonto, opcoes.odonto) : undefined,
+    ))
     .orderBy(asc(agendaHorario.inicio));
   const ids = horarios.map((x) => x.h.id);
   const ags = ids.length
@@ -376,4 +384,106 @@ export async function horariosLivres(db: Db, ator: Ator, f: { estabelecimentoId:
     .where(and(eq(agendaHorario.estabelecimentoId, d.estabelecimentoId), eq(agendaHorario.profissionalId, d.profissionalId), eq(agendaHorario.atividade, "CONSULTA"), eq(agendaHorario.bloqueado, false), isNull(agendaHorario.excluidoEm),
       gte(agendaHorario.inicio, new Date(Math.max(ini.getTime(), Date.now()))), lt(agendaHorario.inicio, new Date(ini.getTime() + 86400000)),
       sql`not exists (select 1 from agendamento a where a.horario_id = ${agendaHorario.id} and a.excluido_em is null and not a.encaixe and a.status in ('AGENDADO','CHEGOU','CONSULTADO','FALTOU'))`)).orderBy(asc(agendaHorario.inicio));
+}
+
+// ---- Grade semanal recorrente (SIGSS tb_consultas_profi_sema) ----
+
+export const DIAS_SEMANA = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"] as const;
+
+const boolAgenda = z.preprocess((v) => v === "on" || v === "true" || v === true, z.boolean()).default(false);
+
+export const gradeSemanalSchema = z.object({
+  profissionalId: z.uuid(),
+  diaSemana: z.coerce.number().int().min(0).max(6),
+  horaInicio: z.string().regex(/^\d{2}:\d{2}$/),
+  horaFim: z.string().regex(/^\d{2}:\d{2}$/),
+  duracaoMin: z.coerce.number().int().min(5).max(240).default(20),
+  atividade: z.string().trim().min(1).default("CONSULTA"),
+  especializada: boolAgenda,
+  odonto: boolAgenda,
+}).refine((d) => d.horaFim > d.horaInicio, { message: "Hora final deve ser após a inicial", path: ["horaFim"] });
+
+export async function criarGradeSemanal(db: Db, ator: Ator, entrada: z.input<typeof gradeSemanalSchema>) {
+  exigir(ator.perfil, "agenda:escrever");
+  const d = gradeSemanalSchema.parse(entrada);
+  const [prof] = await db.select({ id: usuario.id }).from(usuario).where(eq(usuario.id, d.profissionalId));
+  if (!prof) throw new Error("Profissional inexistente");
+  const [g] = await db.insert(gradeSemanalAgenda).values({
+    estabelecimentoId: ator.estabelecimentoId,
+    profissionalId: d.profissionalId,
+    diaSemana: d.diaSemana,
+    horaInicio: d.horaInicio,
+    horaFim: d.horaFim,
+    duracaoMin: d.duracaoMin,
+    atividade: d.atividade,
+    especializada: d.especializada,
+    odonto: d.odonto,
+    ativa: true,
+  }).returning();
+  await db.insert(auditLog).values({ usuarioId: ator.usuarioId, estabelecimentoId: ator.estabelecimentoId, perfil: ator.perfil, entidade: "grade_semanal_agenda", entidadeId: g.id, acao: "INCLUSAO", depois: g });
+  return g;
+}
+
+export async function listarGradesSemanais(db: Db, ator: Ator, profissionalId?: string) {
+  exigir(ator.perfil, "agenda:ler");
+  return db.select({ g: gradeSemanalAgenda, profissional: usuario.nome })
+    .from(gradeSemanalAgenda)
+    .innerJoin(usuario, eq(usuario.id, gradeSemanalAgenda.profissionalId))
+    .where(and(
+      eq(gradeSemanalAgenda.estabelecimentoId, ator.estabelecimentoId),
+      eq(gradeSemanalAgenda.ativa, true),
+      isNull(gradeSemanalAgenda.excluidoEm),
+      profissionalId ? eq(gradeSemanalAgenda.profissionalId, profissionalId) : undefined,
+    ))
+    .orderBy(asc(gradeSemanalAgenda.diaSemana), asc(gradeSemanalAgenda.horaInicio));
+}
+
+export async function desativarGradeSemanal(db: Db, ator: Ator, id: string) {
+  exigir(ator.perfil, "agenda:escrever");
+  z.uuid().parse(id);
+  const [g] = await db.update(gradeSemanalAgenda)
+    .set({ ativa: false, atualizadoEm: new Date() })
+    .where(and(eq(gradeSemanalAgenda.id, id), eq(gradeSemanalAgenda.estabelecimentoId, ator.estabelecimentoId), eq(gradeSemanalAgenda.ativa, true), isNull(gradeSemanalAgenda.excluidoEm)))
+    .returning();
+  if (!g) throw new Error("Grade semanal não encontrada");
+  await db.insert(auditLog).values({ usuarioId: ator.usuarioId, estabelecimentoId: ator.estabelecimentoId, perfil: ator.perfil, entidade: "grade_semanal_agenda", entidadeId: id, acao: "ALTERACAO", antes: { ativa: true }, depois: { ativa: false } });
+  return g;
+}
+
+/** Gera em lote os horários no período [de, ate] (até 92 dias) aplicando as grades semanais ativas da unidade. */
+export async function gerarHorariosDaGrade(db: Db, ator: Ator, entrada: { de: string; ate: string; profissionalId?: string }) {
+  exigir(ator.perfil, "agenda:escrever");
+  const d = z.object({
+    de: z.iso.date(),
+    ate: z.iso.date(),
+    profissionalId: z.preprocess((v) => (v === "" ? undefined : v), z.uuid().optional()),
+  }).refine((v) => v.ate >= v.de, { message: "Data final anterior à inicial", path: ["ate"] })
+    .refine((v) => (Date.parse(v.ate) - Date.parse(v.de)) / 86400000 <= 92, { message: "Período máximo de 92 dias", path: ["ate"] })
+    .parse(entrada);
+  const grades = await listarGradesSemanais(db, ator, d.profissionalId);
+  let criados = 0;
+  let diasProcessados = 0;
+  let gradesAplicadas = 0;
+  for (let t = Date.parse(`${d.de}T12:00:00Z`), end = Date.parse(`${d.ate}T12:00:00Z`); t <= end; t += 86400000) {
+    const dt = new Date(t);
+    const dia = dt.toISOString().slice(0, 10);
+    const dow = dt.getUTCDay();
+    const doDia = grades.filter((x) => x.g.diaSemana === dow);
+    diasProcessados++;
+    for (const { g } of doDia) {
+      gradesAplicadas++;
+      criados += await gerarHorarios(db, ator, {
+        profissionalId: g.profissionalId,
+        dia,
+        horaInicio: g.horaInicio,
+        horaFim: g.horaFim,
+        duracaoMin: g.duracaoMin,
+        atividade: g.atividade,
+        especializada: g.especializada,
+        odonto: g.odonto,
+      });
+    }
+  }
+  await db.insert(auditLog).values({ usuarioId: ator.usuarioId, estabelecimentoId: ator.estabelecimentoId, perfil: ator.perfil, entidade: "agenda_horario", entidadeId: ator.estabelecimentoId, acao: "INCLUSAO", depois: { de: d.de, ate: d.ate, criados, gradesAplicadas } });
+  return { criados, diasProcessados, gradesAplicadas };
 }

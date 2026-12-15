@@ -1,8 +1,8 @@
 "use client";
-import { useActionState } from "react";
+import { useActionState, useCallback, useEffect, useState } from "react";
 import { FormSeguro } from "@/components/ui/FormPreservavel";
-import { SeletorPaciente, SeletorProduto } from "@/components/ui/Seletores";
-import { btnPrimary, FormFeedback, inputCls, labelCls, selectCls } from "@/components/ui/primitives";
+import { SeletorPaciente, SeletorProduto, type PacienteItem } from "@/components/ui/Seletores";
+import { Badge, btnPrimary, btnSm, FormFeedback, inputCls, labelCls, selectCls } from "@/components/ui/primitives";
 import { TIPOS_ENTRADA } from "@/lib/domain/tipos-entrada";
 import type { Estado } from "../pacientes/actions";
 import { acerto, corrigir, dispensa, entrada, novoProduto } from "./actions";
@@ -67,27 +67,181 @@ export function FormEntrada({ produtos, comValor = false }: { produtos?: Prod[];
   );
 }
 
+type ReceitaDispUI = {
+  receitaId: string;
+  emitidaEm: string;
+  validaAte: string;
+  vigente: boolean;
+  prescritorId: string;
+  prescritorNome: string;
+  itens: {
+    id: string;
+    medicamento: string;
+    produtoId: string | null;
+    produtoNome: string | null;
+    controlado: boolean;
+    quantidade: number;
+    dispensadoNaReceita: number;
+    restante: number;
+    posologia: string;
+    frequenciaDuracao: string | null;
+    proximaRetiradaEm: string | null;
+    retiradaAntecipada: boolean;
+  }[];
+};
+
 export function FormDispensa({ produtos, prescritores }: { produtos?: Prod[]; prescritores: { id: string; nome: string }[] }) {
-  const [e, a, p] = useActionState<Estado, FormData>(dispensa, {});
+  const [pacSel, setPacSel] = useState<PacienteItem | null>(null);
+  const [receitas, setReceitas] = useState<ReceitaDispUI[]>([]);
+  const [carregandoRec, setCarregandoRec] = useState(false);
+  const [receitaId, setReceitaId] = useState("");
+  const [prodBind, setProdBind] = useState<{ id: string; nome: string } | null>(null);
+  const [quantidade, setQuantidade] = useState("");
+  const [prescritorId, setPrescritorId] = useState("");
+  const [duracaoDias, setDuracaoDias] = useState("");
+
+  const [e, a, p] = useActionState<Estado, FormData>(async (prev, fd) => {
+    const res = await dispensa(prev, fd);
+    if (res.ok) {
+      setReceitaId("");
+      setProdBind(null);
+      setQuantidade("");
+      setPrescritorId("");
+      setDuracaoDias("");
+      setPacSel(null);
+      setReceitas([]);
+    }
+    return res;
+  }, {});
   void produtos;
+
+  const aoSelecionarPac = useCallback((pac: PacienteItem | null) => {
+    setPacSel(pac);
+    setReceitaId("");
+    setProdBind(null);
+    if (pac) {
+      setCarregandoRec(true);
+    } else {
+      setCarregandoRec(false);
+      setReceitas([]);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!pacSel) return;
+    const ctrl = new AbortController();
+    fetch(`/api/receitas?cidadaoId=${encodeURIComponent(pacSel.id)}`, { signal: ctrl.signal })
+      .then((r) => (r.ok ? r.json() : []))
+      .then((dados: ReceitaDispUI[]) => setReceitas(dados))
+      .catch(() => {})
+      .finally(() => setCarregandoRec(false));
+    return () => ctrl.abort();
+  }, [pacSel]);
+
   return (
     <FormSeguro action={a} resetKey={e.ok} className="grid gap-3 sm:grid-cols-4" aria-label="Dispensação">
+      <input type="hidden" name="receitaId" value={receitaId} />
       <div className={`${labelCls} sm:col-span-2`}>
-        <span>Produto *</span>
-        <SeletorProduto name="produtoId" modo="id" required placeholder="Buscar medicamento ou insumo…" />
-      </div>
-      <label className={labelCls}>Quantidade *<input name="quantidade" type="number" min={1} required className={inputCls} /></label>
-      <div className={labelCls}>
         <span>Paciente (nome, CNS ou CPF) *</span>
-        <SeletorPaciente name="busca" modo="busca" required placeholder="Buscar paciente…" />
+        <SeletorPaciente name="busca" modo="busca" required onSelecionar={aoSelecionarPac} placeholder="Buscar paciente…" />
       </div>
+      {prodBind ? (
+        <div className={`${labelCls} sm:col-span-2`}>
+          <span>Produto selecionado da receita *</span>
+          <input type="hidden" name="produtoId" value={prodBind.id} />
+          <div className="mt-1 flex items-center justify-between gap-2 rounded-xl border border-hairline bg-surface-soft px-3 py-2 text-[13px]">
+            <span className="font-medium text-ink">{prodBind.nome}</span>
+            <button
+              type="button"
+              onClick={() => {
+                setProdBind(null);
+                setReceitaId("");
+              }}
+              className="text-[12px] text-accent underline"
+            >
+              Trocar
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className={`${labelCls} sm:col-span-2`}>
+          <span>Produto *</span>
+          <SeletorProduto name="produtoId" modo="id" required placeholder="Buscar medicamento ou insumo…" />
+        </div>
+      )}
+      <label className={labelCls}>
+        Quantidade *
+        <input name="quantidade" type="number" min={1} required value={quantidade} onChange={(ev) => setQuantidade(ev.target.value)} className={inputCls} />
+      </label>
+      <label className={labelCls}>
+        Duração do tratamento (dias)
+        <input name="duracaoDias" type="number" min={1} max={365} placeholder="Ex.: 30" value={duracaoDias} onChange={(ev) => setDuracaoDias(ev.target.value)} className={inputCls} />
+      </label>
       <label className={`${labelCls} sm:col-span-2`}>
         Prescritor (obrigatório para controlados)
-        <select name="prescritorId" defaultValue="" className={selectCls}>
+        <select name="prescritorId" value={prescritorId} onChange={(ev) => setPrescritorId(ev.target.value)} className={selectCls}>
           <option value="">—</option>
           {prescritores.map((x) => <option key={x.id} value={x.id}>{x.nome}</option>)}
         </select>
       </label>
+
+      {pacSel && (carregandoRec || receitas.length > 0) && (
+        <div className="sm:col-span-4 rounded-xl border border-hairline bg-surface-soft/60 p-3 text-[12px]">
+          <div className="mb-2 font-semibold text-ink-secondary">Receitas recentes de {pacSel.nome}</div>
+          {carregandoRec ? (
+            <p className="text-muted">Carregando receitas…</p>
+          ) : (
+            <div className="space-y-2.5">
+              {receitas.slice(0, 5).map((r) => (
+                <div key={r.receitaId} className="rounded-lg border border-hairline bg-card p-2.5">
+                  <div className="mb-1 flex flex-wrap items-center gap-2 text-[11px] text-muted">
+                    <span>Emitida em {r.emitidaEm.split("-").reverse().join("/")}</span>
+                    <span>· válida até {r.validaAte.split("-").reverse().join("/")}</span>
+                    <span>· Prescritor: {r.prescritorNome}</span>
+                    {!r.vigente && <Badge variant="bad">Vencida</Badge>}
+                  </div>
+                  <ul className="divide-y divide-hairline">
+                    {r.itens.map((it) => (
+                      <li key={it.id} className="flex flex-wrap items-center justify-between gap-2 py-1.5">
+                        <div>
+                          <b>{it.produtoNome ?? it.medicamento}</b> · qtd. {it.quantidade}
+                          {it.dispensadoNaReceita > 0 && <span className="text-muted"> (já retirado {it.dispensadoNaReceita})</span>}
+                          <div className="text-[11px] text-muted">
+                            {it.posologia}
+                            {it.frequenciaDuracao ? ` · ${it.frequenciaDuracao}` : ""}
+                          </div>
+                          {it.retiradaAntecipada && it.proximaRetiradaEm && (
+                            <span className="mt-0.5 inline-block text-[11px] font-semibold text-bad">
+                              Alerta: próxima retirada prevista para {it.proximaRetiradaEm.split("-").reverse().join("/")}
+                            </span>
+                          )}
+                        </div>
+                        {it.produtoId ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setReceitaId(r.receitaId);
+                              setProdBind({ id: it.produtoId!, nome: it.produtoNome ?? it.medicamento });
+                              setQuantidade(String(it.restante > 0 ? it.restante : it.quantidade));
+                              setPrescritorId(r.prescritorId);
+                            }}
+                            className={btnSm}
+                          >
+                            Usar item
+                          </button>
+                        ) : (
+                          <span className="text-[11px] text-muted">Sem vínculo ao estoque</span>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
       <div className="sm:col-span-4 space-y-2"><FormFeedback estado={e} /><button disabled={p} className={btnPrimary}>Dispensar (FEFO)</button></div>
     </FormSeguro>
   );

@@ -1,8 +1,8 @@
 import { TIPOS_ENTRADA, type TipoEntrada } from "@/lib/domain/tipos-entrada";
-import { and, asc, desc, eq, gt, gte, isNull, lt, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, inArray, isNull, lt, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
-import { auditLog, cidadao, estabelecimento, loteEstoque, movimentacaoEstoque, produto, produtoClasse, usuario } from "@/db/schema";
+import { auditLog, cidadao, estabelecimento, loteEstoque, movimentacaoEstoque, produto, produtoClasse, receita, receitaItem, usuario } from "@/db/schema";
 import type { Ator } from "./cidadao";
 import { exigir } from "./rbac";
 
@@ -81,13 +81,29 @@ export async function registrarEntrada(db: Db, ator: Ator, e: z.input<typeof ent
   });
 }
 
+export const somarDiasIso = (iso: string, dias: number): string =>
+  new Date(Date.parse(`${iso}T12:00:00Z`) + dias * 86400000).toISOString().slice(0, 10);
+
 /**
  * Dispensa pelo critério FEFO (primeiro que vence, primeiro que sai), ignorando lotes vencidos.
  * A baixa é atômica (UPDATE condicional): acessos simultâneos nunca geram saldo negativo.
  */
-export async function dispensar(db: Db, ator: Ator, e: { produtoId: string; cidadaoId: string; quantidade: number | string; prescritorId?: string }) {
+export async function dispensar(
+  db: Db,
+  ator: Ator,
+  e: { produtoId: string; cidadaoId: string; quantidade: number | string; prescritorId?: string; receitaId?: string; duracaoDias?: number | string },
+) {
   exigir(ator.perfil, "estoque:escrever");
-  const d = z.object({ produtoId: z.uuid(), cidadaoId: z.uuid(), quantidade: qtd, prescritorId: z.preprocess(vazioUndef, z.uuid("Prescritor inválido").optional()) }).parse(e);
+  const d = z
+    .object({
+      produtoId: z.uuid(),
+      cidadaoId: z.uuid(),
+      quantidade: qtd,
+      prescritorId: z.preprocess(vazioUndef, z.uuid("Prescritor inválido").optional()),
+      receitaId: z.preprocess(vazioUndef, z.uuid("Receita inválida").optional()),
+      duracaoDias: z.preprocess(vazioUndef, z.coerce.number().int().min(1, "Duração entre 1 e 365 dias").max(365, "Duração entre 1 e 365 dias").optional()),
+    })
+    .parse(e);
   return db.transaction(async (tx) => {
     const [c] = await tx.select().from(cidadao).where(and(eq(cidadao.id, d.cidadaoId), isNull(cidadao.excluidoEm)));
     if (!c || !c.ativo) throw new Error("Cidadão inativo ou inexistente: dispensação bloqueada");
@@ -98,6 +114,14 @@ export async function dispensar(db: Db, ator: Ator, e: { produtoId: string; cida
       const [p] = await tx.select({ id: usuario.id }).from(usuario).where(and(eq(usuario.id, d.prescritorId), eq(usuario.ativo, true), isNull(usuario.excluidoEm)));
       if (!p) throw new Error("Prescritor inexistente ou inativo");
     }
+    if (d.receitaId) {
+      const [rec] = await tx
+        .select({ id: receita.id })
+        .from(receita)
+        .where(and(eq(receita.id, d.receitaId), eq(receita.cidadaoId, d.cidadaoId), isNull(receita.excluidoEm)));
+      if (!rec) throw new Error("Receita não encontrada para este paciente");
+    }
+    const proximaRetiradaEm = d.duracaoDias ? somarDiasIso(hoje(), d.duracaoDias) : null;
     const lotes = await tx.select().from(loteEstoque)
       .where(and(eq(loteEstoque.estabelecimentoId, ator.estabelecimentoId), eq(loteEstoque.produtoId, d.produtoId), gt(loteEstoque.quantidade, 0), gte(loteEstoque.validade, hoje())))
       .orderBy(asc(loteEstoque.validade), asc(loteEstoque.lote));
@@ -109,13 +133,139 @@ export async function dispensar(db: Db, ator: Ator, e: { produtoId: string; cida
       const r = await tx.update(loteEstoque).set({ quantidade: sql`${loteEstoque.quantidade} - ${retirar}`, atualizadoEm: new Date() })
         .where(and(eq(loteEstoque.id, l.id), gte(loteEstoque.quantidade, retirar))).returning({ id: loteEstoque.id });
       if (r.length === 0) continue; // outro acesso consumiu: tenta o próximo lote
-      await tx.insert(movimentacaoEstoque).values({ loteId: l.id, tipo: "DISPENSACAO", quantidade: retirar, valorUnitario: l.valorUnitario, cidadaoId: d.cidadaoId, usuarioId: ator.usuarioId, prescritorId: d.prescritorId ?? null });
+      await tx.insert(movimentacaoEstoque).values({
+        loteId: l.id,
+        tipo: "DISPENSACAO",
+        quantidade: retirar,
+        valorUnitario: l.valorUnitario,
+        cidadaoId: d.cidadaoId,
+        usuarioId: ator.usuarioId,
+        prescritorId: d.prescritorId ?? null,
+        receitaId: d.receitaId ?? null,
+        duracaoDias: d.duracaoDias ?? null,
+        proximaRetiradaEm,
+      });
       usados.push({ lote: l.lote, quantidade: retirar });
       falta -= retirar;
     }
     if (falta > 0) throw new Error("Estoque insuficiente (lotes vencidos não contam)"); // desfaz tudo (transação)
-    await tx.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "dispensacao", entidadeId: d.cidadaoId, acao: "INCLUSAO", depois: { produtoId: d.produtoId, usados, prescritorId: d.prescritorId ?? null } });
+    await tx.insert(auditLog).values({
+      usuarioId: ator.usuarioId,
+      entidade: "dispensacao",
+      entidadeId: d.cidadaoId,
+      acao: "INCLUSAO",
+      depois: { produtoId: d.produtoId, usados, prescritorId: d.prescritorId ?? null, receitaId: d.receitaId ?? null, proximaRetiradaEm },
+    });
     return usados;
+  });
+}
+
+/** Receitas do paciente (últimos 180 dias) com saldo já dispensado e alerta de retirada antecipada (SIGSS Farmácia). */
+export async function receitasParaDispensacao(db: Db, ator: Ator, cidadaoId: string) {
+  exigir(ator.perfil, "estoque:ler");
+  z.uuid().parse(cidadaoId);
+  const hojeStr = hoje();
+  const corte = somarDiasIso(hojeStr, -180);
+
+  const recs = await db
+    .select({
+      r: receita,
+      prescritorNome: usuario.nome,
+    })
+    .from(receita)
+    .innerJoin(usuario, eq(usuario.id, receita.profissionalId))
+    .where(and(eq(receita.cidadaoId, cidadaoId), gte(receita.emitidaEm, corte), isNull(receita.excluidoEm)))
+    .orderBy(desc(receita.emitidaEm), desc(receita.criadoEm))
+    .limit(20);
+
+  if (!recs.length) {
+    await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "receita", entidadeId: cidadaoId, acao: "LEITURA", depois: { dispensacao: true } });
+    return [];
+  }
+
+  const recIds = recs.map((x) => x.r.id);
+  const [itens, dispsRec, ultimasPorPac] = await Promise.all([
+    db
+      .select({
+        it: receitaItem,
+        produtoNome: produto.nome,
+        controlado: produto.controlado,
+      })
+      .from(receitaItem)
+      .leftJoin(produto, eq(produto.id, receitaItem.produtoId))
+      .where(inArray(receitaItem.receitaId, recIds)),
+    db
+      .select({
+        receitaId: movimentacaoEstoque.receitaId,
+        produtoId: loteEstoque.produtoId,
+        quantidade: movimentacaoEstoque.quantidade,
+      })
+      .from(movimentacaoEstoque)
+      .innerJoin(loteEstoque, eq(loteEstoque.id, movimentacaoEstoque.loteId))
+      .where(and(eq(movimentacaoEstoque.tipo, "DISPENSACAO"), inArray(movimentacaoEstoque.receitaId, recIds))),
+    db
+      .select({
+        produtoId: loteEstoque.produtoId,
+        proximaRetiradaEm: movimentacaoEstoque.proximaRetiradaEm,
+        em: movimentacaoEstoque.em,
+      })
+      .from(movimentacaoEstoque)
+      .innerJoin(loteEstoque, eq(loteEstoque.id, movimentacaoEstoque.loteId))
+      .where(and(eq(movimentacaoEstoque.cidadaoId, cidadaoId), eq(movimentacaoEstoque.tipo, "DISPENSACAO")))
+      .orderBy(desc(movimentacaoEstoque.em))
+      .limit(100),
+  ]);
+
+  const dispMap = new Map<string, number>();
+  for (const d of dispsRec) {
+    if (!d.receitaId) continue;
+    const k = `${d.receitaId}:${d.produtoId}`;
+    dispMap.set(k, (dispMap.get(k) ?? 0) + d.quantidade);
+  }
+
+  const proxMap = new Map<string, string>();
+  for (const u of ultimasPorPac) {
+    if (u.proximaRetiradaEm && !proxMap.has(u.produtoId)) {
+      proxMap.set(u.produtoId, u.proximaRetiradaEm);
+    }
+  }
+
+  await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "receita", entidadeId: cidadaoId, acao: "LEITURA", depois: { dispensacao: true } });
+
+  return recs.map(({ r, prescritorNome }) => {
+    const validaAte = somarDiasIso(r.emitidaEm, r.validadeDias);
+    const vigente = validaAte >= hojeStr;
+    return {
+      receitaId: r.id,
+      emitidaEm: r.emitidaEm,
+      validadeDias: r.validadeDias,
+      validaAte,
+      vigente,
+      usoContinuo: r.usoContinuo,
+      tipo: r.tipo,
+      prescritorId: r.profissionalId,
+      prescritorNome,
+      itens: itens
+        .filter((x) => x.it.receitaId === r.id)
+        .map(({ it, produtoNome, controlado }) => {
+          const dispensadoNaReceita = it.produtoId ? (dispMap.get(`${r.id}:${it.produtoId}`) ?? 0) : 0;
+          const proximaRetiradaEm = it.produtoId ? (proxMap.get(it.produtoId) ?? null) : null;
+          return {
+            id: it.id,
+            medicamento: it.medicamento,
+            produtoId: it.produtoId,
+            produtoNome: produtoNome ?? null,
+            controlado: controlado ?? false,
+            quantidade: it.quantidade,
+            dispensadoNaReceita,
+            restante: Math.max(0, it.quantidade - dispensadoNaReceita),
+            posologia: it.posologia,
+            frequenciaDuracao: it.frequenciaDuracao,
+            proximaRetiradaEm,
+            retiradaAntecipada: Boolean(proximaRetiradaEm && proximaRetiradaEm > hojeStr),
+          };
+        }),
+    };
   });
 }
 

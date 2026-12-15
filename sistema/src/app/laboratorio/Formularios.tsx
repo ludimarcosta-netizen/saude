@@ -3,23 +3,27 @@ import { useActionState, useState } from "react";
 import { FormSeguro } from "@/components/ui/FormPreservavel";
 import { Modal } from "@/components/ui/Modal";
 import { SeletorPaciente, SeletorSigtap } from "@/components/ui/Seletores";
-import { btnDanger, btnPrimary, btnSm, btnSmPrimary, FormFeedback, inputCls, labelCls, selectCls } from "@/components/ui/primitives";
+import { btnDanger, btnPrimary, btnSm, btnSmPrimary, FormFeedback, inputCls, labelCls, selectCls, textareaCls } from "@/components/ui/primitives";
 import type { LinhaModelo } from "@/server/laboratorio";
 import type { Estado } from "../pacientes/actions";
 import { cancelar, coletar, entregar, pedirExame, resultado, resultadoEstruturado } from "./actions";
 
 export function FormPedido() {
   const [e, a, p] = useActionState<Estado, FormData>(pedirExame, {});
+  const [tipo, setTipo] = useState<"LABORATORIAL" | "IMAGEM">("LABORATORIAL");
   return (
-    <FormSeguro action={a} resetKey={e.ok} className="grid gap-3 sm:grid-cols-3" aria-label="Pedir exame">
+    <FormSeguro action={a} resetKey={e.ok} className="grid gap-3 sm:grid-cols-4" aria-label="Pedir exame">
       <div className={`${labelCls} sm:col-span-2`}>
         <span>Paciente (nome, CNS ou CPF) *</span>
         <SeletorPaciente name="busca" modo="busca" required placeholder="Buscar cidadão…" />
       </div>
-      <div className={labelCls}>
-        <span>Procedimento SIGTAP (grupo 02.02) *</span>
-        <SeletorSigtap name="procedimento" required placeholder="0202010015" />
-      </div>
+      <label className={labelCls}>
+        Tipo de exame
+        <select name="tipo" value={tipo} onChange={(ev) => setTipo(ev.target.value as "LABORATORIAL" | "IMAGEM")} className={selectCls}>
+          <option value="LABORATORIAL">Laboratorial (02.02)</option>
+          <option value="IMAGEM">Imagem / SADT (02.*)</option>
+        </select>
+      </label>
       <label className={labelCls}>
         Criticidade
         <select name="criticidade" defaultValue="NORMAL" className={selectCls}>
@@ -28,7 +32,25 @@ export function FormPedido() {
           <option value="URGENCIA">Urgência</option>
         </select>
       </label>
-      <div className="sm:col-span-3 space-y-2">
+      <div className={`${labelCls} sm:col-span-2`}>
+        <span>{tipo === "IMAGEM" ? "Procedimento SIGTAP (grupo 02.*, exceto 02.02) *" : "Procedimento SIGTAP (grupo 02.02) *"}</span>
+        <SeletorSigtap name="procedimento" required placeholder={tipo === "IMAGEM" ? "0204030170" : "0202010015"} />
+      </div>
+      <label className={labelCls}>
+        Prestador destino (opcional)
+        <input name="prestadorDestino" maxLength={150} placeholder="Clínica / Hospital" className={inputCls} />
+      </label>
+      <div className="grid grid-cols-2 gap-2">
+        <label className={labelCls}>
+          Data prevista
+          <input type="date" name="dataPrevista" className={inputCls} />
+        </label>
+        <label className={labelCls}>
+          Hora
+          <input type="time" name="horaPrevista" className={inputCls} />
+        </label>
+      </div>
+      <div className="sm:col-span-4 space-y-2">
         <FormFeedback estado={e} />
         <button disabled={p} className={btnPrimary}>
           {p ? "Solicitando…" : "Solicitar exame"}
@@ -80,6 +102,33 @@ export function FormResultado({ id }: { id: string }) {
           {e.erro}
         </span>
       )}
+    </FormSeguro>
+  );
+}
+
+export function FormLaudoImagem({ id }: { id: string }) {
+  const [e, a, p] = useActionState<Estado, FormData>(resultado, {});
+  return (
+    <FormSeguro action={a} resetKey={e.ok} className="mt-2 grid w-full gap-2 rounded-lg border border-hairline bg-surface-soft/50 p-3">
+      <input type="hidden" name="id" value={id} />
+      <div className="grid gap-2 sm:grid-cols-2">
+        <input name="resultado" placeholder="Conclusão curta (opcional)" maxLength={200} className={`${inputCls} !mt-0 !py-1.5 !text-[12px]`} />
+        <input name="metodo" placeholder="Método / equipamento" maxLength={100} className={`${inputCls} !mt-0 !py-1.5 !text-[12px]`} />
+      </div>
+      <textarea
+        name="laudoTexto"
+        required
+        rows={3}
+        maxLength={8000}
+        placeholder="Texto completo do laudo de imagem / exame…"
+        className={`${textareaCls} !mt-0 !text-[12px]`}
+      />
+      <div className="flex flex-wrap items-center gap-2">
+        <button disabled={p} className={btnSmPrimary}>
+          {p ? "Liberando…" : "Liberar laudo"}
+        </button>
+        {e.erro && <span role="alert" className="text-[12px] text-bad">{e.erro}</span>}
+      </div>
     </FormSeguro>
   );
 }

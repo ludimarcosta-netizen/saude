@@ -4,21 +4,88 @@ import { FormSeguro } from "@/components/ui/FormPreservavel";
 import { SeletorPaciente } from "@/components/ui/Seletores";
 import { btnPrimary, btnSecondary, btnSmPrimary, FormFeedback, inputCls, labelCls, selectCls } from "@/components/ui/primitives";
 import type { Estado } from "../pacientes/actions";
-import { bloqueio, gerar, marcar } from "./actions";
+import { bloqueio, criarGrade, gerar, gerarDaGrade, marcar } from "./actions";
 
-export function FormGerar({ dia }: { dia: string }) {
+const DIAS = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"] as const;
+
+export function FormGerar({ dia, profissionais = [] }: { dia: string; profissionais?: [string, string][] }) {
   const [e, acao, p] = useActionState<Estado, FormData>(gerar, {});
   return (
     <FormSeguro action={acao} resetKey={e.ok} className="grid gap-3 sm:grid-cols-6" aria-label="Gerar horários">
       <input type="hidden" name="dia" value={dia} />
+      {profissionais.length > 0 && (
+        <label className={`${labelCls} sm:col-span-2`}>
+          Profissional
+          <select name="profissionalId" defaultValue="" className={selectCls}>
+            <option value="">Eu mesmo (usuário atual)</option>
+            {profissionais.map(([id, nome]) => <option key={id} value={id}>{nome}</option>)}
+          </select>
+        </label>
+      )}
       <label className={labelCls}>Início<input name="horaInicio" type="time" defaultValue="08:00" className={inputCls} /></label>
       <label className={labelCls}>Fim<input name="horaFim" type="time" defaultValue="12:00" className={inputCls} /></label>
       <label className={labelCls}>Minutos<input name="duracaoMin" type="number" defaultValue={20} className={inputCls} /></label>
-      <label className="flex items-end gap-2 pb-2 text-[13px]"><input type="checkbox" name="especializada" />Atendimento especializado</label>
-      <div className="flex items-end sm:col-span-2">
+      <div className="flex flex-wrap items-end gap-4 pb-2 text-[13px] sm:col-span-2">
+        <label className="flex items-center gap-2"><input type="checkbox" name="especializada" />Especializada</label>
+        <label className="flex items-center gap-2"><input type="checkbox" name="odonto" />Odontologia</label>
+      </div>
+      <div className="flex items-end">
         <button disabled={p} className={btnPrimary}>{p ? "Gerando…" : "Gerar horários"}</button>
       </div>
       <div className="sm:col-span-6"><FormFeedback estado={e} /></div>
+    </FormSeguro>
+  );
+}
+
+export function FormGradeSemanal({ profissionais }: { profissionais: [string, string][] }) {
+  const [e, acao, p] = useActionState<Estado, FormData>(criarGrade, {});
+  return (
+    <FormSeguro action={acao} resetKey={e.ok} className="grid gap-3 sm:grid-cols-6" aria-label="Cadastrar grade semanal">
+      <label className={`${labelCls} sm:col-span-2`}>
+        Profissional *
+        <select name="profissionalId" required defaultValue="" className={selectCls}>
+          <option value="">Selecione…</option>
+          {profissionais.map(([id, nome]) => <option key={id} value={id}>{nome}</option>)}
+        </select>
+      </label>
+      <label className={labelCls}>
+        Dia da semana
+        <select name="diaSemana" defaultValue="1" className={selectCls}>
+          {DIAS.map((d, idx) => <option key={idx} value={idx}>{d}</option>)}
+        </select>
+      </label>
+      <label className={labelCls}>Início<input name="horaInicio" type="time" defaultValue="08:00" className={inputCls} /></label>
+      <label className={labelCls}>Fim<input name="horaFim" type="time" defaultValue="12:00" className={inputCls} /></label>
+      <label className={labelCls}>Minutos<input name="duracaoMin" type="number" min={5} max={240} defaultValue={20} className={inputCls} /></label>
+      <div className="flex flex-wrap items-center gap-4 text-[13px] sm:col-span-4">
+        <label className="flex items-center gap-2"><input type="checkbox" name="especializada" />Especializada</label>
+        <label className="flex items-center gap-2"><input type="checkbox" name="odonto" />Odontologia</label>
+      </div>
+      <div className="flex items-end justify-end sm:col-span-2">
+        <button disabled={p} className={btnPrimary}>{p ? "Salvando…" : "Salvar na grade semanal"}</button>
+      </div>
+      <div className="sm:col-span-6"><FormFeedback estado={e} /></div>
+    </FormSeguro>
+  );
+}
+
+export function FormGerarDaGrade({ hoje, profissionais }: { hoje: string; profissionais: [string, string][] }) {
+  const [e, acao, p] = useActionState<Estado, FormData>(gerarDaGrade, {});
+  return (
+    <FormSeguro action={acao} resetKey={e.ok} className="grid gap-3 sm:grid-cols-5" aria-label="Aplicar grade semanal ao período">
+      <label className={labelCls}>De *<input name="de" type="date" required defaultValue={hoje} className={inputCls} /></label>
+      <label className={labelCls}>Até *<input name="ate" type="date" required defaultValue={hoje} className={inputCls} /></label>
+      <label className={`${labelCls} sm:col-span-2`}>
+        Profissional (opcional)
+        <select name="profissionalId" defaultValue="" className={selectCls}>
+          <option value="">Todos com grade ativa</option>
+          {profissionais.map(([id, nome]) => <option key={id} value={id}>{nome}</option>)}
+        </select>
+      </label>
+      <div className="flex items-end">
+        <button disabled={p} className={btnSecondary}>{p ? "Gerando…" : "Gerar da grade"}</button>
+      </div>
+      <div className="sm:col-span-5"><FormFeedback estado={e} /></div>
     </FormSeguro>
   );
 }

@@ -18,8 +18,17 @@ export async function pedirExame(_: Estado, fd: FormData): Promise<Estado> {
   try {
     const achados = await buscarCidadaos(db, comoAtor(s), txt(fd, "busca"));
     if (achados.length !== 1) return { erro: achados.length === 0 ? "Paciente não encontrado." : "Mais de um paciente: informe CNS ou CPF." };
-    const e = await solicitarExame(db, comoAtor(s), { cidadaoId: achados[0].id, procedimento: txt(fd, "procedimento"), criticidade: txt(fd, "criticidade") });
+    const e = await solicitarExame(db, comoAtor(s), {
+      cidadaoId: achados[0].id,
+      procedimento: txt(fd, "procedimento"),
+      criticidade: txt(fd, "criticidade"),
+      tipo: opc(fd, "tipo") as "LABORATORIAL" | "IMAGEM" | undefined,
+      dataPrevista: opc(fd, "dataPrevista"),
+      horaPrevista: opc(fd, "horaPrevista"),
+      prestadorDestino: opc(fd, "prestadorDestino"),
+    });
     revalidatePath("/laboratorio");
+    revalidatePath(`/pacientes/${achados[0].id}`);
     return { ok: `Pedido registrado: ${e.nomeExame} para ${achados[0].nome}.` };
   } catch (e) { return { erro: msg(e) }; }
 }
@@ -30,7 +39,18 @@ export async function coletar(_: Estado, fd: FormData): Promise<Estado> {
 }
 export async function resultado(_: Estado, fd: FormData): Promise<Estado> {
   const s = await exigirSessao();
-  try { await lancarResultado(db, comoAtor(s), txt(fd, "id"), { resultado: txt(fd, "resultado"), unidade: opc(fd, "unidade"), referencia: opc(fd, "referencia"), metodo: opc(fd, "metodo") }); revalidatePath("/laboratorio"); return { ok: "Resultado lançado." }; }
+  try {
+    const e = await lancarResultado(db, comoAtor(s), txt(fd, "id"), {
+      resultado: opc(fd, "resultado"),
+      unidade: opc(fd, "unidade"),
+      referencia: opc(fd, "referencia"),
+      metodo: opc(fd, "metodo"),
+      laudoTexto: opc(fd, "laudoTexto"),
+    });
+    revalidatePath("/laboratorio");
+    revalidatePath(`/pacientes/${e.cidadaoId}`);
+    return { ok: "Resultado lançado." };
+  }
   catch (e) { return { erro: msg(e) }; }
 }
 export async function cancelar(_: Estado, fd: FormData): Promise<Estado> {

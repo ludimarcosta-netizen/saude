@@ -43,6 +43,7 @@ const menu: Grupo[] = [
       {
         titulo: "Hospitalar",
         itens: [
+          { href: "/pronto-atendimento", rotulo: "Sala de Medicação / P.A.", perms: ["prontuario:ler", "dose:administrar"] },
           { href: "/internacao", rotulo: "Internação e Leitos", perms: ["internacao:ler"] },
           { href: "/fila-internacao", rotulo: "Fila de Internação", perms: ["internacao:ler"] },
         ],

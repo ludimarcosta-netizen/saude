@@ -25,15 +25,21 @@ import {
   bloqueioCadastro,
   cadastrar,
   dadosPessoais,
+  encaminharPaciente,
+  evoluirProblemaPaciente,
   foto,
   laudarApac,
   marcarDente,
   medicar,
   numeroProntuario,
+  observar,
+  orientarPaciente,
+  pedirExamePaciente,
   planejar,
   planejarOdonto,
   problemar,
   receitar,
+  registrarAnamneseOdontoPaciente,
   registrarConsumo,
   registrarEnf,
   registrarProcedimento,
@@ -351,7 +357,14 @@ const MEDIDAS: [string, string, string][] = [
   ["frequenciaCardiaca", "FC (bpm)", "72"], ["frequenciaRespiratoria", "FR (irpm)", "16"], ["saturacaoO2", "SpO₂ (%)", "98"], ["glicemia", "Glicemia (mg/dL)", "100"], ["perimetroCefalicoCm", "Perím. cefálico (cm)", ""], ["cinturaCm", "Cintura (cm)", ""], ["quadrilCm", "Quadril (cm)", ""], ["reguaDor", "Régua de dor (0-10)", "0"],
 ];
 export type ProtocoloUI = { codigo: string; nome: string; cores: Record<string, string[]> };
-export type ProfissionalDestinoUI = { id: string; nome: string; cbo: string | null; grupo: "MEDICO" | "EQUIPE" };
+export type ProfissionalDestinoUI = {
+  id: string;
+  nome: string;
+  cbo: string | null;
+  grupo: "MEDICO" | "EQUIPE";
+  emAtendimento?: boolean;
+  localAtendimento?: string | null;
+};
 const ORDEM_COR = ["EMERGENCIA", "MUITO_URGENTE", "URGENTE", "POUCO_URGENTE", "NORMAL"] as const;
 const NOME_COR: Record<string, string> = { EMERGENCIA: "Emergência", MUITO_URGENTE: "Muito urgente", URGENTE: "Urgente", POUCO_URGENTE: "Pouco urgente", NORMAL: "Normal" };
 const COR_CSS: Record<string, string> = { EMERGENCIA: "#dc2626", MUITO_URGENTE: "#d97706", URGENTE: "#ca8a04", POUCO_URGENTE: "#15803d", NORMAL: "#0284c7" };
@@ -370,6 +383,7 @@ export function FormTriagem({
   const [risco, setRisco] = useState("");
   const [destino, setDestino] = useState("");
   const [filtroProf, setFiltroProf] = useState("");
+  const [mostrarTodos, setMostrarTodos] = useState(false);
   const [e, acao, p] = useActionState<Estado, FormData>(async (prev, fd) => {
     const res = await triar(prev, fd);
     if (res.ok) {
@@ -382,15 +396,21 @@ export function FormTriagem({
     return res;
   }, {});
 
+  const temAtivos = profissionaisDestino.some((x) => x.emAtendimento);
+  const baseProfs = temAtivos && !mostrarTodos
+    ? profissionaisDestino.filter((x) => x.emAtendimento || x.id === destino)
+    : profissionaisDestino;
   const termoProf = filtroProf.trim().toLowerCase();
   const profsFiltrados = termoProf
-    ? profissionaisDestino.filter((x) => {
+    ? baseProfs.filter((x) => {
         if (x.id === destino) return true;
-        return `${x.nome} ${x.cbo ?? ""} ${rotuloCbo(x.cbo)}`.toLowerCase().includes(termoProf);
+        return `${x.nome} ${x.localAtendimento ?? ""} ${x.cbo ?? ""} ${rotuloCbo(x.cbo)}`.toLowerCase().includes(termoProf);
       })
-    : profissionaisDestino;
+    : baseProfs;
   const medicos = profsFiltrados.filter((x) => x.grupo === "MEDICO");
   const equipe = profsFiltrados.filter((x) => x.grupo === "EQUIPE");
+  const rotuloProf = (x: ProfissionalDestinoUI) =>
+    `${x.nome}${x.localAtendimento ? ` (${x.localAtendimento})` : ""}${x.cbo ? ` — ${rotuloCbo(x.cbo)}` : ""}`;
 
   const proto = protocolos.find((x) => x.codigo === cod);
   const marcar = (cor: string, texto: string, on: boolean) => {
@@ -451,7 +471,7 @@ export function FormTriagem({
         </label>
         <div className={rotulo}>
           <span>Encaminhar para profissional (destino)</span>
-          {profissionaisDestino.length > 15 && (
+          {baseProfs.length > 15 && (
             <input
               type="search"
               value={filtroProf}
@@ -473,7 +493,7 @@ export function FormTriagem({
               <optgroup label="Médicos">
                 {medicos.map((x) => (
                   <option key={x.id} value={x.id}>
-                    {x.nome}{x.cbo ? ` — ${rotuloCbo(x.cbo)}` : ""}
+                    {rotuloProf(x)}
                   </option>
                 ))}
               </optgroup>
@@ -482,12 +502,24 @@ export function FormTriagem({
               <optgroup label="Enfermagem e demais profissionais">
                 {equipe.map((x) => (
                   <option key={x.id} value={x.id}>
-                    {x.nome}{x.cbo ? ` — ${rotuloCbo(x.cbo)}` : ""}
+                    {rotuloProf(x)}
                   </option>
                 ))}
               </optgroup>
             )}
           </select>
+          {temAtivos ? (
+            <label className="mt-1.5 inline-flex items-center gap-1.5 text-[11px] font-normal text-ink-secondary">
+              <input type="checkbox" checked={mostrarTodos} onChange={(ev) => setMostrarTodos(ev.target.checked)} />
+              Mostrar todos da unidade ({profissionaisDestino.length})
+            </label>
+          ) : (
+            profissionaisDestino.length > 0 && (
+              <span className="mt-1 block text-[11px] font-normal text-muted">
+                Nenhum profissional com sessão ativa neste CNES agora — exibindo todos da unidade.
+              </span>
+            )
+          )}
           {destino && (
             <span className="mt-1 block text-[11px] font-normal text-accent-hover">
               O paciente entrará automaticamente na fila deste profissional (Consulta Integrada e Agenda).
@@ -619,6 +651,19 @@ export function FormMedicacao({ cidadaoId }: { cidadaoId: string }) {
       <Msg e={e} />
       <div><button disabled={p} className={botao}>Prescrever</button></div>
     </FormSeguro>
+  );
+}
+
+export function FormObservarPa({ cidadaoId }: { cidadaoId: string }) {
+  const [e, acao, p] = useActionState<Estado, FormData>(observar, {});
+  return (
+    <form action={acao} className="flex flex-wrap items-center gap-3">
+      <input type="hidden" name="cidadaoId" value={cidadaoId} />
+      <button disabled={p} className={btnSecondary}>
+        {p ? "Registrando…" : "Colocar paciente em observação P.A."}
+      </button>
+      <Msg e={e} />
+    </form>
   );
 }
 
@@ -925,6 +970,142 @@ export function FormFoto({ cidadaoId, tem }: { cidadaoId: string; tem: boolean }
       <button name="acao" value="salvar" disabled={p} className={botao}>{tem ? "Trocar foto" : "Salvar foto"}</button>
       {tem && <button name="acao" value="remover" disabled={p} className={btnSecondary}>Remover</button>}
       <div className="w-full"><Msg e={e} /></div>
+    </FormSeguro>
+  );
+}
+
+export function FormPedidoExamePaciente({ cidadaoId }: { cidadaoId: string }) {
+  const [e, acao, p] = useActionState<Estado, FormData>(pedirExamePaciente, {});
+  const [tipo, setTipo] = useState<"LABORATORIAL" | "IMAGEM">("LABORATORIAL");
+  return (
+    <FormSeguro action={acao} resetKey={e.ok} className="grid gap-3 sm:grid-cols-4" aria-label="Solicitar exame no prontuário">
+      <input type="hidden" name="cidadaoId" value={cidadaoId} />
+      <label className={rotulo}>
+        Tipo
+        <select name="tipo" value={tipo} onChange={(ev) => setTipo(ev.target.value as "LABORATORIAL" | "IMAGEM")} className={selectCls}>
+          <option value="LABORATORIAL">Laboratorial (02.02)</option>
+          <option value="IMAGEM">Imagem / SADT (02.*)</option>
+        </select>
+      </label>
+      <div className={`${rotulo} sm:col-span-2`}>
+        <span>{tipo === "IMAGEM" ? "Procedimento SIGTAP (grupo 02.*, exceto 02.02) *" : "Procedimento SIGTAP (grupo 02.02) *"}</span>
+        <SeletorSigtap name="procedimento" required placeholder={tipo === "IMAGEM" ? "0204030170" : "0202010015"} />
+      </div>
+      <label className={rotulo}>
+        Criticidade
+        <select name="criticidade" defaultValue="NORMAL" className={selectCls}>
+          <option value="NORMAL">Normal</option>
+          <option value="GESTANTE">Gestante</option>
+          <option value="URGENCIA">Urgência</option>
+        </select>
+      </label>
+      <label className={`${rotulo} sm:col-span-2`}>
+        Prestador / clínica destino (opcional)
+        <input name="prestadorDestino" maxLength={150} placeholder="Laboratório / Clínica / Hospital" className={campo} />
+      </label>
+      <label className={rotulo}>
+        Data prevista
+        <input name="dataPrevista" type="date" className={campo} />
+      </label>
+      <label className={rotulo}>
+        Hora prevista
+        <input name="horaPrevista" type="time" className={campo} />
+      </label>
+      <div className="sm:col-span-4 space-y-2">
+        <Msg e={e} />
+        <button disabled={p} className={botao}>{p ? "Solicitando…" : "Solicitar exame"}</button>
+      </div>
+    </FormSeguro>
+  );
+}
+
+export function FormEncaminhamentoPaciente({ cidadaoId }: { cidadaoId: string }) {
+  const [e, acao, p] = useActionState<Estado, FormData>(encaminharPaciente, {});
+  return (
+    <FormSeguro action={acao} resetKey={e.ok} className="grid gap-3 sm:grid-cols-3" aria-label="Encaminhar para especialidade">
+      <input type="hidden" name="cidadaoId" value={cidadaoId} />
+      <label className={rotulo}>
+        Especialidade *
+        <input name="especialidade" required minLength={3} maxLength={80} placeholder="Ex.: Cardiologia" className={campo} />
+      </label>
+      <label className={rotulo}>
+        CID-10 *
+        <input name="cid10" required maxLength={6} placeholder="I10" className={`${campo} uppercase font-mono`} />
+      </label>
+      <label className={rotulo}>
+        Prioridade (risco)
+        <select name="risco" defaultValue="VERDE" className={selectCls}>
+          <option value="VERMELHO">Vermelho (emergência)</option>
+          <option value="AMARELO">Amarelo (urgência)</option>
+          <option value="VERDE">Verde (pouco urgente)</option>
+          <option value="AZUL">Azul (eletivo)</option>
+        </select>
+      </label>
+      <div className={`${rotulo} sm:col-span-3`}>
+        <span>Procedimento SIGTAP (opcional)</span>
+        <SeletorSigtap name="procedimento" placeholder="Opcional: código de 10 dígitos" />
+      </div>
+      <label className={`${rotulo} sm:col-span-3`}>
+        Justificativa clínica *
+        <textarea name="justificativa" required minLength={10} maxLength={3000} rows={3} placeholder="Quadro clínico, exames prévios e motivo do encaminhamento…" className={textareaCls} />
+      </label>
+      <div className="sm:col-span-3 space-y-2">
+        <Msg e={e} />
+        <button disabled={p} className={botao}>{p ? "Encaminhando…" : "Solicitar encaminhamento"}</button>
+      </div>
+    </FormSeguro>
+  );
+}
+
+export function FormOrientacao({ cidadaoId }: { cidadaoId: string }) {
+  const [e, acao, p] = useActionState<Estado, FormData>(orientarPaciente, {});
+  return (
+    <FormSeguro action={acao} resetKey={e.ok} className="grid gap-3" aria-label="Orientações ao paciente">
+      <input type="hidden" name="cidadaoId" value={cidadaoId} />
+      <label className={rotulo}>
+        Recomendações, cuidados em domicílio e sinais de alarme *
+        <textarea name="texto" required minLength={5} maxLength={4000} rows={4} placeholder="Orientações pós-consulta para impressão e entrega ao paciente…" className={textareaCls} />
+      </label>
+      <div className="space-y-2">
+        <Msg e={e} />
+        <button disabled={p} className={botao}>{p ? "Salvando…" : "Registrar orientações"}</button>
+      </div>
+    </FormSeguro>
+  );
+}
+
+export function FormEvoluirProblema({ problemaId, cidadaoId }: { problemaId: string; cidadaoId: string }) {
+  const [e, acao, p] = useActionState<Estado, FormData>(evoluirProblemaPaciente, {});
+  return (
+    <FormSeguro action={acao} resetKey={e.ok} className="mt-2 flex flex-wrap items-start gap-2" aria-label="Evoluir problema">
+      <input type="hidden" name="problemaId" value={problemaId} />
+      <input type="hidden" name="cidadaoId" value={cidadaoId} />
+      <input name="texto" required minLength={3} maxLength={2000} placeholder="Nova evolução clínica do problema…" className={`${campo} !mt-0 min-w-60 flex-1 !py-1 !text-[12px]`} />
+      <button disabled={p} className={btnSm}>{p ? "Salvando…" : "Adicionar evolução"}</button>
+      <div className="w-full"><Msg e={e} /></div>
+    </FormSeguro>
+  );
+}
+
+export function FormAnamneseOdonto({ cidadaoId }: { cidadaoId: string }) {
+  const [e, acao, p] = useActionState<Estado, FormData>(registrarAnamneseOdontoPaciente, {});
+  return (
+    <FormSeguro action={acao} resetKey={e.ok} className="grid gap-3 sm:grid-cols-2" aria-label="Anamnese odontológica">
+      <input type="hidden" name="cidadaoId" value={cidadaoId} />
+      <label className={rotulo}>Queixa principal<input name="queixaPrincipal" maxLength={500} placeholder="Dor, fratura, revisão…" className={campo} /></label>
+      <label className={rotulo}>Hábitos (tabagismo, bruxismo, dieta)<input name="habitos" maxLength={500} className={campo} /></label>
+      <label className={rotulo}>Alergias referidas<input name="alergias" maxLength={500} className={campo} /></label>
+      <label className={rotulo}>Medicamentos em uso<input name="usoMedicamentos" maxLength={500} className={campo} /></label>
+      <label className={`${rotulo} sm:col-span-2`}>História da doença odontológica atual<textarea name="historiaDoenca" maxLength={1500} rows={2} className={textareaCls} /></label>
+      <div className="flex flex-wrap gap-5 text-[13px] sm:col-span-2">
+        <label className="flex items-center gap-2"><input type="checkbox" name="sangramentoGengival" />Sangramento gengival</label>
+        <label className="flex items-center gap-2"><input type="checkbox" name="sensibilidade" />Sensibilidade dentária</label>
+      </div>
+      <label className={`${rotulo} sm:col-span-2`}>Observação clínica<input name="observacao" maxLength={1500} className={campo} /></label>
+      <div className="sm:col-span-2 space-y-2">
+        <Msg e={e} />
+        <button disabled={p} className={botao}>{p ? "Salvando…" : "Salvar anamnese odontológica"}</button>
+      </div>
     </FormSeguro>
   );
 }

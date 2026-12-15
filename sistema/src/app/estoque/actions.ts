@@ -27,7 +27,14 @@ export async function dispensa(_: Estado, fd: FormData): Promise<Estado> {
   try {
     const achados = await buscarCidadaos(db, comoAtor(s), String(fd.get("busca") ?? ""));
     if (achados.length !== 1) return { erro: achados.length === 0 ? "Paciente não encontrado." : "Mais de um paciente: informe CNS ou CPF." };
-    const usados = await dispensar(db, comoAtor(s), { produtoId: String(fd.get("produtoId")), cidadaoId: achados[0].id, quantidade: String(fd.get("quantidade")), prescritorId: String(fd.get("prescritorId") ?? "") });
+    const usados = await dispensar(db, comoAtor(s), {
+      produtoId: String(fd.get("produtoId")),
+      cidadaoId: achados[0].id,
+      quantidade: String(fd.get("quantidade")),
+      prescritorId: String(fd.get("prescritorId") ?? ""),
+      receitaId: String(fd.get("receitaId") ?? "") || undefined,
+      duracaoDias: String(fd.get("duracaoDias") ?? "") || undefined,
+    });
     revalidatePath("/estoque");
     return { ok: `Dispensado para ${achados[0].nome}: ${usados.map((u) => `${u.quantidade} (lote ${u.lote})`).join(", ")}` };
   } catch (e) { return { erro: msg(e) }; }

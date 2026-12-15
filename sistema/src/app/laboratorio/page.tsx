@@ -8,7 +8,7 @@ import { comoAtor, exigirSessao } from "@/server/auth";
 import { exameDoDia, listarExames, listarExamesPaginado, modelosDosExames } from "@/server/laboratorio";
 import { obterConfigMunicipio } from "@/server/municipio";
 import { exigir, pode } from "@/server/rbac";
-import { FormCancelar, FormColeta, FormEntrega, FormPedido, FormResultado, FormResultadoModelo } from "./Formularios";
+import { FormCancelar, FormColeta, FormEntrega, FormLaudoImagem, FormPedido, FormResultado, FormResultadoModelo } from "./Formularios";
 
 export default async function Laboratorio({
   searchParams,
@@ -29,8 +29,9 @@ export default async function Laboratorio({
     listarExamesPaginado(db, ator, { aEntregar: true }, { pagina, porPagina: 30 }),
   ]);
 
-  const paraColeta = itens.filter((x) => x.e.status === "SOLICITADO");
-  const paraResultado = itens.filter((x) => x.e.status === "COLETADO");
+  const paraColeta = itens.filter((x) => x.e.status === "SOLICITADO" && x.e.tipo === "LABORATORIAL");
+  const paraResultado = itens.filter((x) => x.e.status === "COLETADO" && x.e.tipo === "LABORATORIAL");
+  const paraImagem = itens.filter((x) => x.e.tipo === "IMAGEM" && (x.e.status === "SOLICITADO" || x.e.status === "COLETADO"));
   const modelos = await modelosDosExames(db, ator, paraResultado.map((x) => x.e.id));
 
   const q = (sp.q ?? "").trim().toLowerCase();
@@ -86,6 +87,11 @@ export default async function Laboratorio({
                       <td className="px-3 py-2.5">
                         <div className="font-medium text-ink">
                           {paciente}
+                          {e.tipo === "IMAGEM" && (
+                            <Badge variant="accent" className="ml-2">
+                              Imagem
+                            </Badge>
+                          )}
                           {badgeCrit(e.criticidade)}
                         </div>
                         <div className="text-[12px] text-muted">{e.nomeExame}</div>
@@ -183,6 +189,40 @@ export default async function Laboratorio({
                       <FormCancelar id={e.id} />
                     </div>
                   )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+      ),
+    },
+    {
+      id: "imagem",
+      rotulo: "Imagem / Laudos",
+      contagem: paraImagem.length,
+      conteudo: (
+        <Card>
+          {paraImagem.length === 0 ? (
+            <EmptyState titulo="Nenhum exame de imagem ou SADT aguardando laudo" />
+          ) : (
+            <ul className="divide-y divide-hairline text-[13px]">
+              {paraImagem.map(({ e, paciente }) => (
+                <li key={e.id} className="space-y-2 py-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <span className="font-medium text-ink">{e.nomeExame}</span> · {paciente}
+                      {badgeCrit(e.criticidade)}
+                      <div className="mt-0.5 text-[12px] text-muted">
+                        {e.prestadorDestino ? `Prestador: ${e.prestadorDestino} · ` : ""}
+                        {e.dataPrevista ? `Previsto: ${e.dataPrevista.split("-").reverse().join("/")}${e.horaPrevista ? ` ${e.horaPrevista}` : ""} · ` : ""}
+                        <a href={`/imprimir/exames/${e.cidadaoId}`} target="_blank" className="text-accent hover:underline">
+                          Imprimir requisição
+                        </a>
+                      </div>
+                    </div>
+                    {processa && <FormCancelar id={e.id} />}
+                  </div>
+                  {processa && <FormLaudoImagem id={e.id} />}
                 </li>
               ))}
             </ul>

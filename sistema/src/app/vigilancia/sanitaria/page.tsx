@@ -1,4 +1,4 @@
-﻿import { and, asc, eq, inArray, like } from "drizzle-orm";
+﻿import { and, asc, eq, inArray, isNull, like, or, sql } from "drizzle-orm";
 import { Card, Shell } from "@/components/Shell";
 import { db } from "@/db/client";
 import { acesso, sigtapProcedimento, usuario } from "@/db/schema";
@@ -7,7 +7,7 @@ import { exigir, pode } from "@/server/rbac";
 import { hoje as hojeBr } from "@/server/vigilancia";
 import { buscarEstabelecimentosVisa, listarVisitas } from "@/server/vigilancia-sanitaria";
 import { cancelar } from "./actions";
-import { FormConcluir, FormEstabelecimento, FormVisita } from "./Formularios";
+import { FormConcluir, FormEstabelecimento, FormFotoVisita, FormVisita } from "./Formularios";
 
 export const dynamic = "force-dynamic";
 const br = (d: string) => d.split("-").reverse().join("/");
@@ -26,7 +26,7 @@ export default async function Sanitaria({ searchParams }: { searchParams: Promis
   const [visitas, estabs, agentes, procs] = await Promise.all([
     listarVisitas(db, ator, { de, ate, situacao: q.situacao }),
     buscarEstabelecimentosVisa(db, ator, q.q ?? ""),
-    escreve ? db.selectDistinct({ id: usuario.id, nome: usuario.nome }).from(usuario).innerJoin(acesso, eq(acesso.usuarioId, usuario.id)).where(and(eq(usuario.ativo, true), eq(acesso.estabelecimentoId, s.estabelecimentoId), inArray(acesso.perfil, ["MEDICO", "ENFERMEIRO", "ADMIN"]))).orderBy(asc(usuario.nome)) : [],
+    escreve ? db.selectDistinct({ id: usuario.id, nome: usuario.nome }).from(usuario).innerJoin(acesso, eq(acesso.usuarioId, usuario.id)).where(and(eq(usuario.ativo, true), isNull(usuario.excluidoEm), isNull(acesso.excluidoEm), eq(acesso.estabelecimentoId, s.estabelecimentoId), or(inArray(acesso.perfil, ["MEDICO", "ENFERMEIRO", "ADMIN"]), sql`${usuario.cbo} ~ '^(22|251|322|352|515)'`))).orderBy(asc(usuario.nome)) : [],
     escreve ? db.select({ id: sigtapProcedimento.codigo, nome: sigtapProcedimento.nome }).from(sigtapProcedimento).where(like(sigtapProcedimento.codigo, "0102%")).orderBy(asc(sigtapProcedimento.codigo)).limit(120) : [],
   ]);
   const th = "border-b border-hairline px-3 py-2";
@@ -45,14 +45,28 @@ export default async function Sanitaria({ searchParams }: { searchParams: Promis
             <thead><tr className="border-b border-hairline bg-surface-soft text-left text-[12px] font-semibold text-ink-secondary"><th className={th}>Data</th><th className={th}>Estabelecimento</th><th className={th}>Processo</th><th className={th}>Agentes</th><th className={th}>Procedimentos</th><th className={th}>Situação</th><th className={th} /></tr></thead>
             <tbody>
               {visitas.length === 0 && <tr><td colSpan={7} className="px-3 py-8 text-center text-muted">Nenhum registro</td></tr>}
-              {visitas.map(({ v, nome, fantasia, itens, nomesAgentes }) => (
+              {visitas.map(({ v, nome, fantasia, itens, fotos, nomesAgentes }) => (
                 <tr key={v.id} className="border-b border-hairline align-top">
                   <td className="px-1 tabular-nums">{br(v.data)}{v.hora ? ` ${v.hora}` : ""}</td>
                   <td className="px-1"><b>{nome}</b>{fantasia ? <><br /><span className="text-muted">{fantasia}</span></> : null}</td>
                   <td className="px-1">{v.processo ?? ""}</td><td className="px-1">{nomesAgentes.join(", ")}</td>
                   <td className="px-1">{itens.map((i) => i.procedimento).join(", ")}</td>
-                  <td className="px-1">{SIT[v.situacao] ?? v.situacao}</td>
-                  <td className="px-1">{escreve && v.situacao === "AGENDADA" && (<div className="space-y-1"><FormConcluir id={v.id} procedimentos={procs} /><form action={cancelar}><input type="hidden" name="id" value={v.id} /><button className="text-[12px] text-bad hover:underline">Cancelar</button></form></div>)}</td>
+                  <td className="px-1">
+                    {SIT[v.situacao] ?? v.situacao}
+                    {fotos.length > 0 && (
+                      <div className="mt-1 flex flex-wrap gap-1.5">
+                        {fotos.map((f) => (
+                          <a key={f.id} href={`/vigilancia/sanitaria/foto/${f.id}`} target="_blank" rel="noreferrer" className="text-[11px] text-accent underline" title={f.descricao ?? f.nome}>
+                            📷 {f.descricao || f.nome}
+                          </a>
+                        ))}
+                      </div>
+                    )}
+                  </td>
+                  <td className="px-1 space-y-1">
+                    {escreve && v.situacao === "AGENDADA" && (<div className="space-y-1"><FormConcluir id={v.id} procedimentos={procs} /><form action={cancelar}><input type="hidden" name="id" value={v.id} /><button className="text-[12px] text-bad hover:underline">Cancelar</button></form></div>)}
+                    {escreve && <FormFotoVisita visitaId={v.id} />}
+                  </td>
                 </tr>))}
             </tbody>
           </table>

@@ -170,6 +170,7 @@ export const agendaHorario = pgTable(
     duracaoMin: integer("duracao_min").notNull(),
     atividade: text("atividade").notNull().default("CONSULTA"),
     especializada: boolean("especializada").notNull().default(false), // SIGSS agco_is_especializada: agenda de atendimento especializado (define o procedimento padrão da consulta)
+    odonto: boolean("odonto").notNull().default(false), // agenda de atendimento odontológico separada (SIGSS agco_is_odonto)
     bloqueado: boolean("bloqueado").notNull().default(false), // SIGSS capr_vagas = 0 com capr_motivo_bloqueio: horário fora de atendimento (feriado, férias, recesso, reunião)
     motivoBloqueio: text("motivo_bloqueio"),
     ...auditoria,
@@ -197,6 +198,8 @@ export const agendamento = pgTable(
     numero: bigint("numero", { mode: "number" }).generatedAlwaysAsIdentity(), // SIGSS agco_numero: "número da consulta", sequencial único
     origemEstabelecimentoId: uuid("origem_estabelecimento_id").references(() => estabelecimento.id), // SIGSS unsa_origem: unidade que marcou (outra unidade = agendamento entre unidades); nulo nos anteriores
     ficha: integer("ficha"), // SIGSS agco_num_ficha: ordem do agendamento na agenda do profissional no dia (1, 2, 3...); nulo nos agendamentos anteriores
+    emObservacao: boolean("em_observacao").notNull().default(false), // SIGSS agco_is_observacao: paciente em observação no P.A./sala de medicação
+    altaObservacaoEm: timestamp("alta_observacao_em", { withTimezone: true }), // SIGSS agco_is_alta_observacao
     ...auditoria,
   },
   // um horário só pode ter UM agendamento regular ativo (garantido no banco); o encaixe é a exceção explícita
@@ -288,28 +291,35 @@ export const loteEstoque = pgTable(
   (t) => [uniqueIndex("lote_unico").on(t.estabelecimentoId, t.produtoId, t.lote, t.validade), index("lote_produto").on(t.estabelecimentoId, t.produtoId, t.validade)],
 );
 
-export const movimentacaoEstoque = pgTable("movimentacao_estoque", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  loteId: uuid("lote_id").notNull().references(() => loteEstoque.id),
-  tipo: text("tipo").notNull(), // ENTRADA, DISPENSACAO, AJUSTE_POSITIVO, AJUSTE_NEGATIVO
-  quantidade: integer("quantidade").notNull(), // sempre positiva; o sinal vem do tipo
-  cidadaoId: uuid("cidadao_id").references(() => cidadao.id),
-  usuarioId: uuid("usuario_id").notNull().references(() => usuario.id),
-  motivo: text("motivo"),
-  valorUnitario: numeric("valor_unitario", { precision: 14, scale: 4 }), // custo unitário na data do movimento (nulo = sem custo ou controle de valores desligado)
-  // dados da entrada (SIGSS tb_estoque_entrada): tipo e documento fiscal. Nulos nas demais movimentações.
-  tipoEntrada: text("tipo_entrada"), // COMPRA, DOACAO, RETORNO, PERMUTA, EMPRESTIMO, DEVOLUCAO_EMPRESTIMO, INICIO_ESTOQUE
-  notaFiscalNumero: text("nota_fiscal_numero"),
-  notaFiscalSerie: text("nota_fiscal_serie"),
-  notaFiscalData: date("nota_fiscal_data"),
-  notaFiscalValor: numeric("nota_fiscal_valor", { precision: 14, scale: 2 }),
-  fornecedor: text("fornecedor"),
-  empenho: text("empenho"),
-  processoLicitatorio: text("processo_licitatorio"),
-  fonteRecurso: text("fonte_recurso"),
-  prescritorId: uuid("prescritor_id").references(() => usuario.id), // quem prescreveu (SIGSS: prsa na saída da farmácia); obrigatório para controlados
-  em: timestamp("em", { withTimezone: true }).defaultNow().notNull(),
-});
+export const movimentacaoEstoque = pgTable(
+  "movimentacao_estoque",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    loteId: uuid("lote_id").notNull().references(() => loteEstoque.id),
+    tipo: text("tipo").notNull(), // ENTRADA, DISPENSACAO, AJUSTE_POSITIVO, AJUSTE_NEGATIVO
+    quantidade: integer("quantidade").notNull(), // sempre positiva; o sinal vem do tipo
+    cidadaoId: uuid("cidadao_id").references(() => cidadao.id),
+    usuarioId: uuid("usuario_id").notNull().references(() => usuario.id),
+    motivo: text("motivo"),
+    valorUnitario: numeric("valor_unitario", { precision: 14, scale: 4 }), // custo unitário na data do movimento (nulo = sem custo ou controle de valores desligado)
+    // dados da entrada (SIGSS tb_estoque_entrada): tipo e documento fiscal. Nulos nas demais movimentações.
+    tipoEntrada: text("tipo_entrada"), // COMPRA, DOACAO, RETORNO, PERMUTA, EMPRESTIMO, DEVOLUCAO_EMPRESTIMO, INICIO_ESTOQUE
+    notaFiscalNumero: text("nota_fiscal_numero"),
+    notaFiscalSerie: text("nota_fiscal_serie"),
+    notaFiscalData: date("nota_fiscal_data"),
+    notaFiscalValor: numeric("nota_fiscal_valor", { precision: 14, scale: 2 }),
+    fornecedor: text("fornecedor"),
+    empenho: text("empenho"),
+    processoLicitatorio: text("processo_licitatorio"),
+    fonteRecurso: text("fonte_recurso"),
+    prescritorId: uuid("prescritor_id").references(() => usuario.id), // quem prescreveu (SIGSS: prsa na saída da farmácia); obrigatório para controlados
+    receitaId: uuid("receita_id").references(() => receita.id), // dispensação vinculada à receita médica (SIGSS tb_estoque_saida + tb_receituario_atendimentos)
+    duracaoDias: integer("duracao_dias"), // duração em dias para calcular próxima retirada (SIGSS tb_esit_frequencia)
+    proximaRetiradaEm: date("proxima_retirada_em"),
+    em: timestamp("em", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [index("mov_estoque_receita_idx").on(t.receitaId)],
+);
 
 /** Tabela Unificada SIGTAP (DATASUS): carregada por competência (AAAAMM). */
 export const sigtapProcedimento = pgTable("sigtap_procedimento", {
@@ -527,6 +537,13 @@ export const exameLab = pgTable(
     metodo: text("metodo"), // método do exame (SIGSS lbrs_metodo: ex. AUTOMATIZADO, ENZIMATICO-TRINDER); impresso no laudo
     resultadoPorId: uuid("resultado_por_id").references(() => usuario.id),
     resultadoEm: timestamp("resultado_em", { withTimezone: true }),
+    tipo: text("tipo").notNull().default("LABORATORIAL"), // LABORATORIAL (02.02) ou IMAGEM (02.* fora 02.02)
+    dataPrevista: date("data_prevista"),
+    horaPrevista: text("hora_prevista"),
+    prestadorDestino: text("prestador_destino"),
+    laudoTexto: text("laudo_texto"),
+    avaliadoPorId: uuid("avaliado_por_id").references(() => usuario.id),
+    avaliadoEm: timestamp("avaliado_em", { withTimezone: true }),
     ...auditoria,
   },
   (t) => [index("exame_lab_cidadao").on(t.cidadaoId, t.criadoEm), index("exame_lab_status").on(t.estabelecimentoId, t.status)],
@@ -1620,3 +1637,109 @@ export const localChamada = pgTable("local_chamada", {
   cor: text("cor").notNull(),
   ...auditoria,
 }, (t) => [uniqueIndex("local_chamada_nome").on(t.estabelecimentoId, sql`lower(${t.nome})`)]);
+
+/** Presença ativa do profissional logado no CNES/consultório (SIGSS def_login_logout_sis + tb_atco_local_chamar). */
+export const presencaProfissional = pgTable(
+  "presenca_profissional",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    usuarioId: uuid("usuario_id").notNull().references(() => usuario.id),
+    estabelecimentoId: uuid("estabelecimento_id").notNull().references(() => estabelecimento.id),
+    local: text("local"),
+    entrouEm: timestamp("entrou_em", { withTimezone: true }).defaultNow().notNull(),
+    ultimoAcessoEm: timestamp("ultimo_acesso_em", { withTimezone: true }).defaultNow().notNull(),
+    saiuEm: timestamp("saiu_em", { withTimezone: true }),
+  },
+  (t) => [
+    index("presenca_estab_ativa").on(t.estabelecimentoId, t.saiuEm, t.ultimoAcessoEm),
+    index("presenca_usuario_ativa").on(t.usuarioId, t.saiuEm),
+  ],
+);
+
+/** Grade semanal recorrente para geração automática de agenda (SIGSS tb_consultas_profi_sema). */
+export const gradeSemanalAgenda = pgTable(
+  "grade_semanal_agenda",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    estabelecimentoId: uuid("estabelecimento_id").notNull().references(() => estabelecimento.id),
+    profissionalId: uuid("profissional_id").notNull().references(() => usuario.id),
+    diaSemana: integer("dia_semana").notNull(), // 0=Domingo .. 6=Sábado
+    horaInicio: text("hora_inicio").notNull(),
+    horaFim: text("hora_fim").notNull(),
+    duracaoMin: integer("duracao_min").notNull().default(20),
+    atividade: text("atividade").notNull().default("CONSULTA"),
+    especializada: boolean("especializada").notNull().default(false),
+    odonto: boolean("odonto").notNull().default(false),
+    ativa: boolean("ativa").notNull().default(true),
+    ...auditoria,
+  },
+  (t) => [index("grade_semanal_estab_prof").on(t.estabelecimentoId, t.profissionalId, t.diaSemana)],
+);
+
+/** Folha de orientações impressa entregue ao paciente na consulta (SIGSS tb_demais_orientacoes). */
+export const orientacaoAtendimento = pgTable(
+  "orientacao_atendimento",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    cidadaoId: uuid("cidadao_id").notNull().references(() => cidadao.id),
+    profissionalId: uuid("profissional_id").notNull().references(() => usuario.id),
+    estabelecimentoId: uuid("estabelecimento_id").notNull().references(() => estabelecimento.id),
+    atendimentoId: uuid("atendimento_id").references(() => atendimento.id),
+    texto: text("texto").notNull(),
+    ...auditoria,
+  },
+  (t) => [index("orientacao_cidadao").on(t.cidadaoId, t.criadoEm)],
+);
+
+/** Evolução longitudinal de problemas/condições do paciente (SIGSS tb_problema_evolucao). */
+export const problemaEvolucao = pgTable(
+  "problema_evolucao",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    problemaId: uuid("problema_id").notNull().references(() => problema.id),
+    profissionalId: uuid("profissional_id").notNull().references(() => usuario.id),
+    texto: text("texto").notNull(),
+    criadoEm: timestamp("criado_em", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [index("problema_evolucao_prob").on(t.problemaId, t.criadoEm)],
+);
+
+/** Anamnese odontológica estruturada (SIGSS tb_odonto_anamnese). */
+export const odontoAnamnese = pgTable(
+  "odonto_anamnese",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    cidadaoId: uuid("cidadao_id").notNull().references(() => cidadao.id),
+    profissionalId: uuid("profissional_id").notNull().references(() => usuario.id),
+    estabelecimentoId: uuid("estabelecimento_id").notNull().references(() => estabelecimento.id),
+    queixaPrincipal: text("queixa_principal"),
+    historiaDoenca: text("historia_doenca"),
+    alergias: text("alergias"),
+    usoMedicamentos: text("uso_medicamentos"),
+    sangramentoGengival: boolean("sangramento_gengival").notNull().default(false),
+    sensibilidade: boolean("sensibilidade").notNull().default(false),
+    habitos: text("habitos"),
+    observacao: text("observacao"),
+    ...auditoria,
+  },
+  (t) => [index("odonto_anamnese_cidadao").on(t.cidadaoId, t.criadoEm)],
+);
+
+/** Fotos registradas em visitas de Vigilância Sanitária (SIGSS tb_visa_visita_agente_img). */
+export const visaVisitaFoto = pgTable(
+  "visa_visita_foto",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    visitaId: uuid("visita_id").notNull().references(() => visaVisita.id),
+    enviadoPorId: uuid("enviado_por_id").notNull().references(() => usuario.id),
+    nome: text("nome").notNull(),
+    descricao: text("descricao"),
+    extensao: text("extensao").notNull(),
+    tamanho: integer("tamanho").notNull(),
+    sha256: text("sha256").notNull(),
+    caminho: text("caminho").notNull(),
+    criadoEm: timestamp("criado_em", { withTimezone: true }).defaultNow().notNull(),
+    excluidoEm: timestamp("excluido_em", { withTimezone: true }),
+  },
+  (t) => [index("visa_visita_foto_visita").on(t.visitaId, t.criadoEm)],
+);

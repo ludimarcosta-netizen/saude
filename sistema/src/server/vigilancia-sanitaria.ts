@@ -1,9 +1,11 @@
+import { readFile } from "node:fs/promises";
 import { and, asc, desc, eq, gte, ilike, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
-import { auditLog, usuario, visaEstabelecimento, visaVisita, visaVisitaItem } from "@/db/schema";
+import { auditLog, usuario, visaEstabelecimento, visaVisita, visaVisitaFoto, visaVisitaItem } from "@/db/schema";
 import { cnpjValido } from "@/lib/domain/cnpj";
 import { cpfValido, limparDigitos } from "@/lib/domain/cpf";
+import { caminhoAbsoluto, gravarArquivo, validarArquivo } from "./anexo";
 import type { Ator } from "./cidadao";
 import { competenciaDe, dataBrasilia, registrarProducao } from "./producao";
 import { exigir } from "./rbac";
@@ -141,7 +143,61 @@ export async function listarVisitas(db: Db, ator: Ator, f: { de: string; ate: st
     .where(and(eq(visaVisita.unidadeId, ator.estabelecimentoId), isNull(visaVisita.excluidoEm), gte(visaVisita.data, p.de), lte(visaVisita.data, p.ate), p.situacao ? eq(visaVisita.situacao, p.situacao) : undefined))
     .orderBy(desc(visaVisita.data), desc(visaVisita.criadoEm)).limit(500);
   const itens = vs.length ? await db.select().from(visaVisitaItem).where(inArray(visaVisitaItem.visitaId, vs.map((x) => x.v.id))) : [];
+  const fotos = vs.length
+    ? await db.select({ id: visaVisitaFoto.id, visitaId: visaVisitaFoto.visitaId, nome: visaVisitaFoto.nome, descricao: visaVisitaFoto.descricao, extensao: visaVisitaFoto.extensao, tamanho: visaVisitaFoto.tamanho, criadoEm: visaVisitaFoto.criadoEm })
+        .from(visaVisitaFoto)
+        .where(and(inArray(visaVisitaFoto.visitaId, vs.map((x) => x.v.id)), isNull(visaVisitaFoto.excluidoEm)))
+        .orderBy(asc(visaVisitaFoto.criadoEm))
+    : [];
   const agentes = new Map((await db.select({ id: usuario.id, nome: usuario.nome }).from(usuario).where(inArray(usuario.id, [...new Set(vs.flatMap((x) => x.v.agentes))].length ? [...new Set(vs.flatMap((x) => x.v.agentes))] : ["00000000-0000-0000-0000-000000000000"]))).map((u) => [u.id, u.nome]));
   await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "visa_visita", entidadeId: ator.estabelecimentoId, acao: "LEITURA" });
-  return vs.map((x) => ({ ...x, itens: itens.filter((i) => i.visitaId === x.v.id), nomesAgentes: x.v.agentes.map((a) => agentes.get(a) ?? "—") }));
+  return vs.map((x) => ({
+    ...x,
+    itens: itens.filter((i) => i.visitaId === x.v.id),
+    fotos: fotos.filter((f) => f.visitaId === x.v.id),
+    nomesAgentes: x.v.agentes.map((a) => agentes.get(a) ?? "—"),
+  }));
+}
+
+export async function anexarFotoVisita(db: Db, ator: Ator, entrada: { visitaId: string; nome: string; descricao?: string; bytes: Uint8Array }) {
+  exigir(ator.perfil, "vigilancia:notificar");
+  z.uuid().parse(entrada.visitaId);
+  const nome = z.string().trim().min(1, "Informe o nome do arquivo").max(200).parse(entrada.nome);
+  const descricao = txt(300).parse(entrada.descricao);
+  const ext = nome.includes(".") ? (nome.split(".").pop() ?? "") : "";
+  const { extensao } = validarArquivo(nome, ext, entrada.bytes);
+  if (!["jpg", "png"].includes(extensao)) throw new Error("Envie uma foto JPG ou PNG");
+  const [visita] = await db.select({ id: visaVisita.id }).from(visaVisita)
+    .where(and(eq(visaVisita.id, entrada.visitaId), eq(visaVisita.unidadeId, ator.estabelecimentoId), isNull(visaVisita.excluidoEm)));
+  if (!visita) throw new Error("Visita sanitária não encontrada nesta unidade");
+  const { caminho, sha256 } = await gravarArquivo(entrada.bytes);
+  const [f] = await db.insert(visaVisitaFoto).values({
+    visitaId: entrada.visitaId,
+    enviadoPorId: ator.usuarioId,
+    nome,
+    descricao: descricao ?? null,
+    extensao,
+    tamanho: entrada.bytes.byteLength,
+    sha256,
+    caminho,
+  }).returning();
+  await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "visa_visita_foto", entidadeId: f.id, acao: "INCLUSAO", depois: { visitaId: entrada.visitaId, nome, tamanho: f.tamanho } });
+  return f;
+}
+
+export async function lerFotoVisita(db: Db, ator: Ator, fotoId: string) {
+  exigir(ator.perfil, "vigilancia:ler");
+  z.uuid().parse(fotoId);
+  const [r] = await db.select({
+    caminho: visaVisitaFoto.caminho,
+    extensao: visaVisitaFoto.extensao,
+    nome: visaVisitaFoto.nome,
+  })
+    .from(visaVisitaFoto)
+    .innerJoin(visaVisita, eq(visaVisita.id, visaVisitaFoto.visitaId))
+    .where(and(eq(visaVisitaFoto.id, fotoId), eq(visaVisita.unidadeId, ator.estabelecimentoId), isNull(visaVisitaFoto.excluidoEm), isNull(visaVisita.excluidoEm)));
+  if (!r) throw new Error("Foto da visita não encontrada");
+  const bytes = await readFile(caminhoAbsoluto(r.caminho));
+  await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "visa_visita_foto", entidadeId: fotoId, acao: "LEITURA" });
+  return { bytes, mime: r.extensao === "png" ? "image/png" : "image/jpeg", nome: r.nome };
 }

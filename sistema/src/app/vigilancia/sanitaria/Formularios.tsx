@@ -1,7 +1,7 @@
 "use client";
 import { useActionState } from "react";
 import type { Estado } from "../../pacientes/actions";
-import { concluir, novaVisita, novoEstabelecimento } from "./actions";
+import { concluir, novaVisita, novoEstabelecimento, subirFotoVisita } from "./actions";
 
 const campo = "mt-1 w-full rounded-xl bg-black/[.06] px-3 py-2 text-[14px] text-ink outline-none";
 const rot = "block text-[13px] text-muted";
@@ -69,5 +69,21 @@ export function FormConcluir({ id, procedimentos }: { id: string; procedimentos:
     <details><summary className="cursor-pointer text-[12px] text-accent">Concluir</summary>
       <form action={a} className="mt-2 space-y-2"><input type="hidden" name="id" value={id} /><Procedimentos procedimentos={procedimentos} />
         <button disabled={p} className="rounded-full bg-black/[.06] px-3 py-1 text-[13px]">Concluir visita</button><Msg e={e} /></form></details>
+  );
+}
+
+export function FormFotoVisita({ visitaId }: { visitaId: string }) {
+  const [e, a, p] = useActionState<Estado, FormData>(subirFotoVisita, {});
+  return (
+    <form action={a} className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px]">
+      <input type="hidden" name="visitaId" value={visitaId} />
+      <input type="file" name="arquivo" required accept=".jpg,.jpeg,.png" className="max-w-44 text-[11px]" />
+      <input name="descricao" maxLength={300} placeholder="Legenda (opcional)" className="w-28 rounded bg-black/[.06] px-2 py-0.5 text-[11px]" />
+      <button disabled={p} className="rounded bg-black/[.08] px-2 py-0.5 text-[11px] hover:bg-black/[.14]">
+        {p ? "Enviando…" : "Anexar foto"}
+      </button>
+      {e.erro && <span role="alert" className="text-bad">{e.erro}</span>}
+      {e.ok && <span role="status" className="text-ok">{e.ok}</span>}
+    </form>
   );
 }

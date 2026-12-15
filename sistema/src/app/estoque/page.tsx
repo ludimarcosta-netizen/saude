@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import Link from "next/link";
 import { Card, Shell } from "@/components/Shell";
 import { Abas, type AbaItem } from "@/components/ui/Abas";
@@ -57,7 +57,8 @@ export default async function Estoque({
           eq(usuario.ativo, true),
           isNull(usuario.excluidoEm),
           eq(acesso.estabelecimentoId, s.estabelecimentoId),
-          inArray(acesso.perfil, ["MEDICO", "ENFERMEIRO"]),
+          isNull(acesso.excluidoEm),
+          or(inArray(acesso.perfil, ["MEDICO", "ENFERMEIRO", "ADMIN"]), sql`${usuario.cbo} ~ '^(22|251|322)'`),
         ),
       )
       .orderBy(asc(usuario.nome)),

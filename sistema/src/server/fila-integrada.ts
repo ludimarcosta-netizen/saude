@@ -4,6 +4,7 @@ import type { Db } from "@/db/client";
 import { agendaHorario, agendamento, atendimento, auditLog, chamadaAtendimento, cidadao, triagem, usuario } from "@/db/schema";
 import { formatarDataNoFuso, inicioDoDiaNoFuso } from "@/lib/domain/data-hora";
 import type { Ator } from "./cidadao";
+import { definirLocalPresenca } from "./presenca";
 import { exigir } from "./rbac";
 import { encaminharAgendamentoDaTriagem } from "./triagem";
 
@@ -156,6 +157,7 @@ export async function chamarPaciente(db: Db, ator: Ator, cidadaoId: string, loca
   if (!naFila) throw new Error("Paciente não está na fila de hoje");
   if (naFila.situacao === "ATENDIDO") throw new Error("Paciente já foi atendido");
   const [c] = await db.insert(chamadaAtendimento).values({ cidadaoId: d.id, estabelecimentoId: ator.estabelecimentoId, chamadoPorId: ator.usuarioId, local: d.local }).returning();
+  await definirLocalPresenca(db, ator, d.local).catch(() => {});
   await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "chamada_atendimento", entidadeId: c.id, acao: "INCLUSAO", depois: { cidadaoId: d.id, local: d.local } });
   return c;
 }

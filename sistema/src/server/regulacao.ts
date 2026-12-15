@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
 import { auditLog, cidadao, encaminhamento, estabelecimento, usuario } from "@/db/schema";
@@ -101,4 +101,23 @@ export async function encaminhamentoParaImpressao(db: Db, ator: Ator, id: string
   if (!x) throw new Error("Encaminhamento não encontrado");
   await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "encaminhamento", entidadeId: id, acao: "LEITURA" });
   return x;
+}
+
+/** Encaminhamentos de regulação do cidadão, do mais recente para o mais antigo. Leitura auditada. */
+export async function encaminhamentosDoCidadao(db: Db, ator: Ator, cidadaoId: string) {
+  if (!pode(ator.perfil, "regulacao:ler") && !pode(ator.perfil, "prontuario:ler")) exigir(ator.perfil, "regulacao:ler");
+  z.uuid().parse(cidadaoId);
+  const itens = await db.select({
+    e: encaminhamento,
+    solicitante: usuario.nome,
+    unidade: estabelecimento.nome,
+  })
+    .from(encaminhamento)
+    .innerJoin(usuario, eq(usuario.id, encaminhamento.solicitanteId))
+    .innerJoin(estabelecimento, eq(estabelecimento.id, encaminhamento.origemId))
+    .where(and(eq(encaminhamento.cidadaoId, cidadaoId), isNull(encaminhamento.excluidoEm)))
+    .orderBy(desc(encaminhamento.criadoEm))
+    .limit(100);
+  await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "encaminhamento", entidadeId: cidadaoId, acao: "LEITURA" });
+  return itens;
 }

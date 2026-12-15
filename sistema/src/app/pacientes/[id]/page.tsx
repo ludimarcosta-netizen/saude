@@ -15,13 +15,16 @@ import { dominiosPessoais, numerosDeProntuario } from "@/server/cidadao";
 import { consumoAlimentarDoCidadao } from "@/server/consumo-alimentar";
 import { acompanhamentosDoCidadao, planosDoCidadao } from "@/server/cuidado";
 import { laudosApacDoCidadao } from "@/server/laudo-apac";
+import { examesDoCidadao } from "@/server/laboratorio";
 import { obterConfigMunicipio } from "@/server/municipio";
-import { planosOdontoDoCidadao } from "@/server/odonto";
+import { anamnesesOdontoDoCidadao, planosOdontoDoCidadao } from "@/server/odonto";
+import { orientacoesDoCidadao } from "@/server/orientacao";
 import { problemasDoCidadao } from "@/server/problema";
 import { prontoAtendimentoDoCidadao } from "@/server/pronto-atendimento";
 import { historico } from "@/server/prontuario";
 import { exigir, pode } from "@/server/rbac";
 import { nomesDeProdutos, receitasDoCidadao } from "@/server/receita";
+import { encaminhamentosDoCidadao } from "@/server/regulacao";
 import { CRITERIOS_BUCAL, riscosBucaisDoCidadao } from "@/server/risco-bucal";
 import { familiaDoCidadao } from "@/server/territorio";
 import { imc, profissionaisDestinoDaUnidade, protocolosDeRisco, triagensDoCidadao } from "@/server/triagem";
@@ -29,6 +32,7 @@ import { catalogosVacina } from "@/server/vacinacao";
 import { MOTIVOS_VISITA, visitasDoCidadao } from "@/server/visita";
 import { FormDomicilio } from "../../territorio/Formularios";
 import {
+  avaliarExamePaciente,
   concluirProcedimentoOdonto,
   cuidadoAcao,
   darDose,
@@ -38,6 +42,7 @@ import {
 } from "../actions";
 import {
   FormAlergias,
+  FormAnamneseOdonto,
   FormAnexo,
   FormAtendimento,
   FormAtestado,
@@ -46,9 +51,14 @@ import {
   FormContato,
   FormDadosPessoais,
   FormDente,
+  FormEncaminhamentoPaciente,
+  FormEvoluirProblema,
   FormFoto,
   FormLaudoApac,
   FormMedicacao,
+  FormObservarPa,
+  FormOrientacao,
+  FormPedidoExamePaciente,
   FormPlanoCuidados,
   FormPlanoOdonto,
   FormProblema,
@@ -92,6 +102,8 @@ export default async function Paciente({
   const escPront = pode(s.perfil, "prontuario:escrever");
   const escCid = pode(s.perfil, "cidadao:escrever");
   const verVacinas = lerPront || pode(s.perfil, "vacina:registrar");
+  const lerExames = lerPront || pode(s.perfil, "lab:ler");
+  const lerReg = lerPront || pode(s.perfil, "regulacao:ler");
 
   const [
     doses,
@@ -118,6 +130,10 @@ export default async function Paciente({
     catalogosVac,
     etnias,
     avisos,
+    examesPac,
+    encamsPac,
+    orientacoesPac,
+    anamnesesOdonto,
   ] = await Promise.all([
     verVacinas
       ? db
@@ -150,6 +166,10 @@ export default async function Paciente({
     pode(s.perfil, "vacina:registrar") ? catalogosVacina(db, ator, hojePac) : Promise.resolve(null),
     escCid ? db.select({ codigo: etnia.codigo, nome: etnia.nome }).from(etnia).orderBy(etnia.nome) : Promise.resolve([]),
     p.ativo && lerPront ? avisosDoPaciente(db, ator, id) : Promise.resolve([]),
+    lerExames ? examesDoCidadao(db, ator, id) : Promise.resolve(null),
+    lerReg ? encaminhamentosDoCidadao(db, ator, id) : Promise.resolve(null),
+    lerPront ? orientacoesDoCidadao(db, ator, id) : Promise.resolve(null),
+    lerPront ? anamnesesOdontoDoCidadao(db, ator, id) : Promise.resolve(null),
   ]);
 
   const protocolos = protocolosRaw.map((x) => ({
@@ -348,29 +368,41 @@ export default async function Paciente({
               {problemas && problemas.length > 0 ? (
                 <ul className="mb-4 divide-y divide-hairline">
                   {problemas.map((x) => (
-                    <li key={x.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-[13px]">
-                      <span>
-                        <b>{x.descricao}</b>
-                        {x.cid10 ? ` · ${x.cid10}` : ""}
-                        {x.ciap ? ` · CIAP ${x.ciap}` : ""}
-                        <Badge variant={x.situacao === "ATIVO" ? "bad" : "neutral"} className="ml-2">
-                          {x.situacao.toLowerCase()}
-                        </Badge>
-                        {x.inicioEm ? <span className="ml-2 text-muted">desde {x.inicioEm.split("-").reverse().join("/")}</span> : null}
-                      </span>
-                      {escPront && (
-                        <form action={situacaoProblema} className="flex gap-1.5">
-                          <input type="hidden" name="id" value={x.id} />
-                          <input type="hidden" name="cidadaoId" value={p.id} />
-                          {(["ATIVO", "LATENTE", "RESOLVIDO"] as const)
-                            .filter((st) => st !== x.situacao)
-                            .map((st) => (
-                              <button key={st} name="situacao" value={st} className={btnSm}>
-                                {st.toLowerCase()}
-                              </button>
-                            ))}
-                        </form>
+                    <li key={x.id} className="space-y-2 py-3 text-[13px]">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span>
+                          <b>{x.descricao}</b>
+                          {x.cid10 ? ` · ${x.cid10}` : ""}
+                          {x.ciap ? ` · CIAP ${x.ciap}` : ""}
+                          <Badge variant={x.situacao === "ATIVO" ? "bad" : "neutral"} className="ml-2">
+                            {x.situacao.toLowerCase()}
+                          </Badge>
+                          {x.inicioEm ? <span className="ml-2 text-muted">desde {x.inicioEm.split("-").reverse().join("/")}</span> : null}
+                        </span>
+                        {escPront && (
+                          <form action={situacaoProblema} className="flex gap-1.5">
+                            <input type="hidden" name="id" value={x.id} />
+                            <input type="hidden" name="cidadaoId" value={p.id} />
+                            {(["ATIVO", "LATENTE", "RESOLVIDO"] as const)
+                              .filter((st) => st !== x.situacao)
+                              .map((st) => (
+                                <button key={st} name="situacao" value={st} className={btnSm}>
+                                  {st.toLowerCase()}
+                                </button>
+                              ))}
+                          </form>
+                        )}
+                      </div>
+                      {x.evolucoes.length > 0 && (
+                        <ul className="space-y-1 border-l-2 border-hairline pl-3 text-[12px] text-ink-secondary">
+                          {x.evolucoes.map((ev) => (
+                            <li key={ev.id}>
+                              <span className="font-mono text-muted">{formatarDataBr(ev.criadoEm, fuso)}</span> · {ev.profissional}: {ev.texto}
+                            </li>
+                          ))}
+                        </ul>
                       )}
+                      {escPront && <FormEvoluirProblema problemaId={x.id} cidadaoId={p.id} />}
                     </li>
                   ))}
                 </ul>
@@ -381,6 +413,25 @@ export default async function Paciente({
                 <Acao titulo="Registrar problema ou condição" className="mb-0">
                   <FormProblema cidadaoId={p.id} />
                 </Acao>
+              )}
+            </Card>
+            <Card>
+              <h2 className="mb-3 text-[15px] font-semibold text-ink">Orientações ao paciente (folha de recomendações)</h2>
+              {escPront && <FormOrientacao cidadaoId={p.id} />}
+              {orientacoesPac && orientacoesPac.length > 0 && (
+                <ul className="mt-4 divide-y divide-hairline text-[13px]">
+                  {orientacoesPac.map(({ o, profissional, unidade }) => (
+                    <li key={o.id} className="space-y-1 py-2.5">
+                      <div className="flex items-center justify-between gap-2 text-[12px] text-muted">
+                        <span>{formatarDataHoraBr(o.criadoEm, fuso)} · {profissional} · {unidade}</span>
+                        <a href={`/imprimir/orientacao/${o.id}`} target="_blank" className={btnSm}>
+                          Imprimir orientações
+                        </a>
+                      </div>
+                      <p className="whitespace-pre-wrap text-ink">{o.texto}</p>
+                    </li>
+                  ))}
+                </ul>
               )}
             </Card>
             <Card>
@@ -723,6 +774,38 @@ export default async function Paciente({
               )}
             </Card>
             {escPront && (
+              <Acao titulo="Anamnese odontológica">
+                <FormAnamneseOdonto cidadaoId={p.id} />
+              </Acao>
+            )}
+            {anamnesesOdonto && anamnesesOdonto.length > 0 && (
+              <Card>
+                <h2 className="mb-3 text-[15px] font-semibold text-ink">Histórico de anamnese odontológica</h2>
+                <ul className="divide-y divide-hairline text-[13px]">
+                  {anamnesesOdonto.map(({ a, profissional, unidade }) => (
+                    <li key={a.id} className="space-y-1 py-2.5">
+                      <div className="text-[12px] text-muted">
+                        {formatarDataHoraBr(a.criadoEm, fuso)} · {profissional} · {unidade}
+                        {a.sangramentoGengival ? " · Sangramento gengival" : ""}
+                        {a.sensibilidade ? " · Sensibilidade" : ""}
+                      </div>
+                      {a.queixaPrincipal && <p><b>Queixa:</b> {a.queixaPrincipal}</p>}
+                      {a.historiaDoenca && <p><b>História:</b> {a.historiaDoenca}</p>}
+                      {(a.alergias || a.usoMedicamentos) && (
+                        <p className="text-[12px] text-ink-secondary">
+                          {a.alergias ? `Alergias: ${a.alergias}` : ""}
+                          {a.alergias && a.usoMedicamentos ? " · " : ""}
+                          {a.usoMedicamentos ? `Medicamentos: ${a.usoMedicamentos}` : ""}
+                        </p>
+                      )}
+                      {a.habitos && <p className="text-[12px] text-ink-secondary">Hábitos: {a.habitos}</p>}
+                      {a.observacao && <p className="text-[12px] text-muted">Obs.: {a.observacao}</p>}
+                    </li>
+                  ))}
+                </ul>
+              </Card>
+            )}
+            {escPront && (
               <Acao titulo="Estratificação de risco em saúde bucal">
                 <FormRiscoBucal cidadaoId={p.id} criterios={CRITERIOS_BUCAL} />
               </Acao>
@@ -750,6 +833,16 @@ export default async function Paciente({
         contagem: (pa?.medicacoes.length ?? 0) + (pa?.registros.length ?? 0),
         conteudo: (
           <div className="space-y-5">
+            {escPront && (
+              <Card>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <FormObservarPa cidadaoId={p.id} />
+                  <a href="/pronto-atendimento" className={btnSm}>
+                    Abrir Sala de Medicação / P.A.
+                  </a>
+                </div>
+              </Card>
+            )}
             {pode(s.perfil, "prescricao:escrever") && (
               <Acao titulo="Prescrever medicação (pronto-atendimento)">
                 <FormMedicacao cidadaoId={p.id} />
@@ -860,6 +953,122 @@ export default async function Paciente({
                 )}
               </Acao>
             )}
+          </div>
+        ),
+      },
+      {
+        id: "exames",
+        rotulo: "Exames e Encaminhamentos",
+        contagem: (examesPac?.length ?? 0) + (encamsPac?.length ?? 0),
+        conteudo: (
+          <div className="space-y-5">
+            {pode(s.perfil, "lab:solicitar") && p.ativo && (
+              <Acao titulo="Solicitar exame (laboratorial ou imagem)">
+                <FormPedidoExamePaciente cidadaoId={p.id} />
+              </Acao>
+            )}
+            <Card>
+              <h2 className="mb-3 text-[15px] font-semibold text-ink">Exames solicitados</h2>
+              {!examesPac || examesPac.length === 0 ? (
+                <p className="text-[13px] text-muted">Nenhum exame solicitado nesta unidade.</p>
+              ) : (
+                <ul className="divide-y divide-hairline">
+                  {examesPac.map(({ e, solicitante, avaliadoPor }) => (
+                    <li key={e.id} className="space-y-1.5 py-3 text-[13px]">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span>
+                          <b>{e.nomeExame}</b>
+                          <Badge variant={e.tipo === "IMAGEM" ? "accent" : "neutral"} className="ml-2">
+                            {e.tipo === "IMAGEM" ? "Imagem" : "Lab"}
+                          </Badge>
+                          <Badge variant={e.status === "RESULTADO" || e.status === "ENTREGUE" ? "ok" : e.status === "CANCELADO" ? "bad" : "warn"} className="ml-1.5">
+                            {e.status.toLowerCase()}
+                          </Badge>
+                          {e.criticidade !== "NORMAL" && (
+                            <Badge variant={e.criticidade === "URGENCIA" ? "bad" : "warn"} className="ml-1.5">
+                              {e.criticidade.toLowerCase()}
+                            </Badge>
+                          )}
+                        </span>
+                        <span className="flex flex-wrap items-center gap-2">
+                          {(e.status === "SOLICITADO" || e.status === "COLETADO") && (
+                            <a href={`/imprimir/exames/${p.id}`} target="_blank" className={btnSm}>
+                              Requisição
+                            </a>
+                          )}
+                          {(e.status === "RESULTADO" || e.status === "ENTREGUE") && (
+                            <a href={`/imprimir/laudo/${e.id}`} target="_blank" className={btnSm}>
+                              Imprimir laudo
+                            </a>
+                          )}
+                          {escPront && (e.status === "RESULTADO" || e.status === "ENTREGUE") && !e.avaliadoEm && (
+                            <form action={avaliarExamePaciente}>
+                              <input type="hidden" name="id" value={e.id} />
+                              <input type="hidden" name="cidadaoId" value={p.id} />
+                              <button className={btnSm}>Dar ciência / avaliar</button>
+                            </form>
+                          )}
+                        </span>
+                      </div>
+                      <div className="text-[12px] text-muted">
+                        Solicitado em {formatarDataBr(e.criadoEm, fuso)} por {solicitante}
+                        {e.prestadorDestino ? ` · Prestador: ${e.prestadorDestino}` : ""}
+                        {e.dataPrevista ? ` · Previsto: ${e.dataPrevista.split("-").reverse().join("/")}${e.horaPrevista ? ` ${e.horaPrevista}` : ""}` : ""}
+                        {e.avaliadoEm ? ` · Avaliado em ${formatarDataBr(e.avaliadoEm, fuso)}${avaliadoPor ? ` por ${avaliadoPor}` : ""}` : ""}
+                      </div>
+                      {(e.resultado || e.laudoTexto) && (
+                        <div className="rounded bg-surface-soft px-2.5 py-1.5 text-[12px] text-ink">
+                          {e.resultado && (
+                            <span>
+                              <b>Resultado:</b> {e.resultado} {e.unidade ?? ""} {e.referencia ? `(Ref.: ${e.referencia})` : ""}
+                            </span>
+                          )}
+                          {e.laudoTexto && <p className="mt-1 whitespace-pre-wrap text-ink-secondary">{e.laudoTexto}</p>}
+                        </div>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
+            {pode(s.perfil, "regulacao:solicitar") && p.ativo && (
+              <Acao titulo="Encaminhar para especialidade (regulação)">
+                <FormEncaminhamentoPaciente cidadaoId={p.id} />
+              </Acao>
+            )}
+            <Card>
+              <h2 className="mb-3 text-[15px] font-semibold text-ink">Encaminhamentos e regulação</h2>
+              {!encamsPac || encamsPac.length === 0 ? (
+                <p className="text-[13px] text-muted">Nenhum encaminhamento registrado.</p>
+              ) : (
+                <ul className="divide-y divide-hairline">
+                  {encamsPac.map(({ e, solicitante, unidade }) => (
+                    <li key={e.id} className="space-y-1 py-3 text-[13px]">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span>
+                          <b>{e.especialidade}</b> · CID {e.cid10}
+                          <Badge variant={e.risco === "VERMELHO" ? "bad" : e.risco === "AMARELO" ? "warn" : "neutral"} className="ml-2">
+                            {e.risco.toLowerCase()}
+                          </Badge>
+                          <Badge variant={e.status === "AGENDADO" || e.status === "CONCLUIDO" ? "ok" : e.status === "CANCELADO" ? "bad" : "warn"} className="ml-1.5">
+                            {e.status.toLowerCase()}
+                          </Badge>
+                        </span>
+                        <a href={`/imprimir/encaminhamento/${e.id}`} target="_blank" className={btnSm}>
+                          Imprimir guia
+                        </a>
+                      </div>
+                      <div className="text-[12px] text-muted">
+                        {formatarDataBr(e.criadoEm, fuso)} · {unidade} · {solicitante}
+                        {e.destino ? ` · Agendado em ${e.destino}` : ""}
+                        {e.dataAgendada ? ` (${e.dataAgendada.split("-").reverse().join("/")})` : ""}
+                      </div>
+                      <p className="text-[12px] text-ink-secondary">{e.justificativa}</p>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
           </div>
         ),
       },

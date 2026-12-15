@@ -1,7 +1,7 @@
-import { and, asc, desc, eq, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
-import { auditLog, cidadao, problema } from "@/db/schema";
+import { auditLog, cidadao, problema, problemaEvolucao, usuario } from "@/db/schema";
 import type { Ator } from "./cidadao";
 import { exigir } from "./rbac";
 
@@ -41,7 +41,46 @@ export async function mudarSituacaoProblema(db: Db, ator: Ator, id: string, situ
   await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "problema", entidadeId: id, acao: "ALTERACAO", antes: { situacao: antes.situacao }, depois: { situacao: sit } });
 }
 
+/** Registra uma evolução longitudinal vinculada a um problema/condição já cadastrado (SIGSS tb_problema_evolucao). */
+export async function evoluirProblema(db: Db, ator: Ator, problemaId: string, texto: string) {
+  exigir(ator.perfil, "prontuario:escrever");
+  z.uuid().parse(problemaId);
+  const txt = z.string().trim().min(3, "Descreva a evolução do problema (mín. 3 caracteres)").max(2000).parse(texto);
+  return db.transaction(async (tx) => {
+    const [pr] = await tx.select({ id: problema.id }).from(problema).where(and(eq(problema.id, problemaId), isNull(problema.excluidoEm)));
+    if (!pr) throw new Error("Problema não encontrado");
+    const [ev] = await tx.insert(problemaEvolucao).values({ problemaId, profissionalId: ator.usuarioId, texto: txt }).returning();
+    await tx.insert(auditLog).values({
+      usuarioId: ator.usuarioId,
+      estabelecimentoId: ator.estabelecimentoId,
+      perfil: ator.perfil,
+      entidade: "problema_evolucao",
+      entidadeId: ev.id,
+      acao: "INCLUSAO",
+      depois: { id: ev.id, problemaId },
+    });
+    return ev;
+  });
+}
+
 export async function problemasDoCidadao(db: Db, ator: Ator, cidadaoId: string) {
   exigir(ator.perfil, "prontuario:ler");
-  return db.select().from(problema).where(and(eq(problema.cidadaoId, cidadaoId), isNull(problema.excluidoEm))).orderBy(asc(problema.situacao), desc(problema.criadoEm));
+  const ps = await db.select().from(problema).where(and(eq(problema.cidadaoId, cidadaoId), isNull(problema.excluidoEm))).orderBy(asc(problema.situacao), desc(problema.criadoEm));
+  const evs = ps.length
+    ? await db.select({
+      id: problemaEvolucao.id,
+      problemaId: problemaEvolucao.problemaId,
+      texto: problemaEvolucao.texto,
+      criadoEm: problemaEvolucao.criadoEm,
+      profissional: usuario.nome,
+    })
+        .from(problemaEvolucao)
+        .innerJoin(usuario, eq(usuario.id, problemaEvolucao.profissionalId))
+        .where(inArray(problemaEvolucao.problemaId, ps.map((p) => p.id)))
+        .orderBy(asc(problemaEvolucao.criadoEm))
+    : [];
+  return ps.map((p) => ({
+    ...p,
+    evolucoes: evs.filter((e) => e.problemaId === p.id),
+  }));
 }

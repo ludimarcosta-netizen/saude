@@ -1,8 +1,10 @@
-import { and, desc, eq, gte, inArray, isNull, lt } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNull, lt, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
-import { auditLog, cidadao, estabelecimento, medicacaoAtendimento, medicacaoDose, registroEnfermagem, usuario } from "@/db/schema";
+import { agendaHorario, agendamento, auditLog, chamadaAtendimento, cidadao, estabelecimento, medicacaoAtendimento, medicacaoDose, registroEnfermagem, usuario } from "@/db/schema";
+import { inicioDoDiaNoFuso } from "@/lib/domain/data-hora";
 import type { Ator } from "./cidadao";
+import { definirLocalPresenca } from "./presenca";
 import { competenciaDe, dataBrasilia, registrarProducao } from "./producao";
 import { exigir } from "./rbac";
 
@@ -95,4 +97,314 @@ export async function evolucaoEnfermagemParaImpressao(db: Db, ator: Ator, cidada
   const [u] = await db.select({ nome: estabelecimento.nome, cnes: estabelecimento.cnes }).from(estabelecimento).where(eq(estabelecimento.id, ator.estabelecimentoId));
   await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "registro_enfermagem", entidadeId: cidadaoId, acao: "LEITURA" });
   return { paciente: c, unidade: u, registros };
+}
+
+/** Coloca o paciente em observação no P.A./Sala de Medicação (reaproveita agendamento de hoje ou cria entrada imediata). */
+export async function colocarEmObservacao(db: Db, ator: Ator, cidadaoId: string) {
+  exigir(ator.perfil, "prontuario:escrever");
+  z.uuid().parse(cidadaoId);
+  await cidadaoAtivo(db, cidadaoId);
+  const agora = new Date();
+  const ini = inicioDoDiaNoFuso(dataBrasilia(agora));
+  const fim = new Date(ini.getTime() + 86400000);
+
+  return db.transaction(async (tx) => {
+    const [existente] = await tx
+      .select({ id: agendamento.id, status: agendamento.status })
+      .from(agendamento)
+      .innerJoin(agendaHorario, eq(agendaHorario.id, agendamento.horarioId))
+      .where(
+        and(
+          eq(agendamento.cidadaoId, cidadaoId),
+          eq(agendaHorario.estabelecimentoId, ator.estabelecimentoId),
+          inArray(agendamento.status, ["AGENDADO", "CHEGOU", "CONSULTADO"]),
+          gte(agendaHorario.inicio, ini),
+          lt(agendaHorario.inicio, fim),
+          isNull(agendamento.excluidoEm),
+        ),
+      )
+      .orderBy(desc(agendaHorario.inicio))
+      .limit(1);
+
+    if (existente) {
+      const [upd] = await tx
+        .update(agendamento)
+        .set({ emObservacao: true, altaObservacaoEm: null, atualizadoEm: agora })
+        .where(eq(agendamento.id, existente.id))
+        .returning();
+      await tx.insert(auditLog).values({
+        usuarioId: ator.usuarioId,
+        estabelecimentoId: ator.estabelecimentoId,
+        perfil: ator.perfil,
+        entidade: "agendamento",
+        entidadeId: existente.id,
+        acao: "ALTERACAO",
+        depois: { emObservacao: true },
+      });
+      return upd;
+    }
+
+    let horarioId: string | undefined;
+    for (let k = 0; k < 10; k++) {
+      const [h] = await tx
+        .insert(agendaHorario)
+        .values({
+          estabelecimentoId: ator.estabelecimentoId,
+          profissionalId: ator.usuarioId,
+          inicio: new Date(agora.getTime() + k * 1000),
+          duracaoMin: 15,
+          atividade: "CONSULTA",
+        })
+        .onConflictDoNothing()
+        .returning({ id: agendaHorario.id });
+      if (h) {
+        horarioId = h.id;
+        break;
+      }
+    }
+    if (!horarioId) throw new Error("Não foi possível reservar horário de observação");
+
+    const [{ n }] = await tx
+      .select({ n: sql<number>`count(*)::int` })
+      .from(agendamento)
+      .innerJoin(agendaHorario, eq(agendaHorario.id, agendamento.horarioId))
+      .where(
+        and(
+          eq(agendaHorario.profissionalId, ator.usuarioId),
+          gte(agendaHorario.inicio, ini),
+          lt(agendaHorario.inicio, fim),
+          ne(agendamento.status, "CANCELADO"),
+          isNull(agendamento.excluidoEm),
+        ),
+      );
+
+    const [novo] = await tx
+      .insert(agendamento)
+      .values({
+        horarioId,
+        cidadaoId,
+        status: "CHEGOU",
+        chegouEm: agora,
+        urgencia: true,
+        emObservacao: true,
+        ficha: n + 1,
+        origemEstabelecimentoId: ator.estabelecimentoId,
+      })
+      .returning();
+
+    await tx.insert(auditLog).values({
+      usuarioId: ator.usuarioId,
+      estabelecimentoId: ator.estabelecimentoId,
+      perfil: ator.perfil,
+      entidade: "agendamento",
+      entidadeId: novo.id,
+      acao: "INCLUSAO",
+      depois: { cidadaoId, emObservacao: true },
+    });
+    return novo;
+  });
+}
+
+/** Encerra a observação P.A. do paciente (SIGSS agco_is_alta_observacao). */
+export async function darAltaObservacao(db: Db, ator: Ator, agendamentoId: string) {
+  exigir(ator.perfil, "prontuario:escrever");
+  z.uuid().parse(agendamentoId);
+  const agora = new Date();
+  return db.transaction(async (tx) => {
+    const [row] = await tx
+      .select({ id: agendamento.id })
+      .from(agendamento)
+      .innerJoin(agendaHorario, eq(agendaHorario.id, agendamento.horarioId))
+      .where(
+        and(
+          eq(agendamento.id, agendamentoId),
+          eq(agendaHorario.estabelecimentoId, ator.estabelecimentoId),
+          eq(agendamento.emObservacao, true),
+          isNull(agendamento.altaObservacaoEm),
+          isNull(agendamento.excluidoEm),
+        ),
+      )
+      .limit(1);
+    if (!row) throw new Error("Paciente não está em observação ativa nesta unidade");
+    const [upd] = await tx
+      .update(agendamento)
+      .set({ emObservacao: false, altaObservacaoEm: agora, atualizadoEm: agora })
+      .where(eq(agendamento.id, agendamentoId))
+      .returning();
+    await tx.insert(auditLog).values({
+      usuarioId: ator.usuarioId,
+      estabelecimentoId: ator.estabelecimentoId,
+      perfil: ator.perfil,
+      entidade: "agendamento",
+      entidadeId: agendamentoId,
+      acao: "ALTERACAO",
+      antes: { emObservacao: true },
+      depois: { emObservacao: false, altaObservacaoEm: agora },
+    });
+    return upd;
+  });
+}
+
+export type ItemFilaPA = {
+  cidadaoId: string;
+  paciente: string;
+  nascimento: string;
+  cns: string | null;
+  emObservacao: boolean;
+  agendamentoObservacaoId: string | null;
+  horaObservacao: Date | null;
+  medicacoes: {
+    id: string;
+    medicamento: string;
+    posologia: string;
+    via: string | null;
+    prescritaEm: Date;
+    prescritor: string;
+    dosesCount: number;
+    ultimaDoseEm: Date | null;
+  }[];
+};
+
+/** Fila unificada da Sala de Medicação e Observação P.A. da unidade (SIGSS Acompanhamento P.A.). */
+export async function filaProntoAtendimento(db: Db, ator: Ator, dia: string): Promise<ItemFilaPA[]> {
+  exigir(ator.perfil, "prontuario:ler");
+  const d = z.iso.date().parse(dia);
+  const ini = inicioDoDiaNoFuso(d);
+  const iniJanela = new Date(ini.getTime() - 12 * 3600000);
+  const fim = new Date(ini.getTime() + 86400000);
+
+  const [meds, obsRows] = await Promise.all([
+    db
+      .select({
+        m: medicacaoAtendimento,
+        paciente: cidadao.nome,
+        nascimento: cidadao.nascimento,
+        cns: cidadao.cns,
+        prescritor: usuario.nome,
+      })
+      .from(medicacaoAtendimento)
+      .innerJoin(cidadao, eq(cidadao.id, medicacaoAtendimento.cidadaoId))
+      .innerJoin(usuario, eq(usuario.id, medicacaoAtendimento.prescritorId))
+      .where(
+        and(
+          eq(medicacaoAtendimento.estabelecimentoId, ator.estabelecimentoId),
+          eq(medicacaoAtendimento.status, "ATIVA"),
+          gte(medicacaoAtendimento.prescritaEm, iniJanela),
+          lt(medicacaoAtendimento.prescritaEm, fim),
+          isNull(medicacaoAtendimento.excluidoEm),
+        ),
+      )
+      .orderBy(desc(medicacaoAtendimento.prescritaEm)),
+    db
+      .select({
+        agendamentoId: agendamento.id,
+        cidadaoId: agendamento.cidadaoId,
+        paciente: cidadao.nome,
+        nascimento: cidadao.nascimento,
+        cns: cidadao.cns,
+        hora: agendaHorario.inicio,
+      })
+      .from(agendamento)
+      .innerJoin(agendaHorario, eq(agendaHorario.id, agendamento.horarioId))
+      .innerJoin(cidadao, eq(cidadao.id, agendamento.cidadaoId))
+      .where(
+        and(
+          eq(agendaHorario.estabelecimentoId, ator.estabelecimentoId),
+          eq(agendamento.emObservacao, true),
+          isNull(agendamento.altaObservacaoEm),
+          gte(agendaHorario.inicio, iniJanela),
+          lt(agendaHorario.inicio, fim),
+          isNull(agendamento.excluidoEm),
+        ),
+      )
+      .orderBy(desc(agendaHorario.inicio)),
+  ]);
+
+  const doses = meds.length
+    ? await db
+        .select()
+        .from(medicacaoDose)
+        .where(inArray(medicacaoDose.medicacaoId, meds.map((x) => x.m.id)))
+        .orderBy(desc(medicacaoDose.administradaEm))
+    : [];
+
+  const porPac = new Map<string, ItemFilaPA>();
+  for (const o of obsRows) {
+    if (!porPac.has(o.cidadaoId)) {
+      porPac.set(o.cidadaoId, {
+        cidadaoId: o.cidadaoId,
+        paciente: o.paciente,
+        nascimento: o.nascimento,
+        cns: o.cns,
+        emObservacao: true,
+        agendamentoObservacaoId: o.agendamentoId,
+        horaObservacao: o.hora,
+        medicacoes: [],
+      });
+    }
+  }
+  for (const { m, paciente, nascimento, cns, prescritor } of meds) {
+    const item = porPac.get(m.cidadaoId) ?? {
+      cidadaoId: m.cidadaoId,
+      paciente,
+      nascimento,
+      cns,
+      emObservacao: false,
+      agendamentoObservacaoId: null,
+      horaObservacao: null,
+      medicacoes: [],
+    };
+    const ds = doses.filter((x) => x.medicacaoId === m.id);
+    item.medicacoes.push({
+      id: m.id,
+      medicamento: m.medicamento,
+      posologia: m.posologia,
+      via: m.via,
+      prescritaEm: m.prescritaEm,
+      prescritor,
+      dosesCount: ds.length,
+      ultimaDoseEm: ds[0]?.administradaEm ?? null,
+    });
+    porPac.set(m.cidadaoId, item);
+  }
+
+  await db.insert(auditLog).values({
+    usuarioId: ator.usuarioId,
+    estabelecimentoId: ator.estabelecimentoId,
+    perfil: ator.perfil,
+    entidade: "pronto_atendimento",
+    entidadeId: ator.estabelecimentoId,
+    acao: "LEITURA",
+    depois: { dia: d },
+  });
+
+  return [...porPac.values()].sort((a, b) => {
+    const aPend = a.medicacoes.some((m) => m.dosesCount === 0) ? 0 : 1;
+    const bPend = b.medicacoes.some((m) => m.dosesCount === 0) ? 0 : 1;
+    if (aPend !== bPend) return aPend - bPend;
+    if (a.emObservacao !== b.emObservacao) return a.emObservacao ? -1 : 1;
+    return a.paciente.localeCompare(b.paciente, "pt-BR");
+  });
+}
+
+/** Chama paciente no painel para a Sala de Medicação / P.A. (independente da fila de triagem). */
+export async function chamarParaMedicacao(db: Db, ator: Ator, cidadaoId: string, local: string) {
+  exigir(ator.perfil, "fila:chamar");
+  const d = z
+    .object({ id: z.uuid(), local: z.string().trim().min(1, "Informe o local da medicação").max(60) })
+    .parse({ id: cidadaoId, local });
+  await cidadaoAtivo(db, d.id);
+  const [c] = await db
+    .insert(chamadaAtendimento)
+    .values({ cidadaoId: d.id, estabelecimentoId: ator.estabelecimentoId, chamadoPorId: ator.usuarioId, local: d.local, etapa: "CONSULTA" })
+    .returning();
+  await definirLocalPresenca(db, ator, d.local).catch(() => {});
+  await db.insert(auditLog).values({
+    usuarioId: ator.usuarioId,
+    entidade: "chamada_atendimento",
+    entidadeId: c.id,
+    acao: "INCLUSAO",
+    depois: { cidadaoId: d.id, local: d.local, setor: "MEDICACAO" },
+  });
+  return c;
 }

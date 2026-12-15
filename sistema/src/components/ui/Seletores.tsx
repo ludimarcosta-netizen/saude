@@ -35,7 +35,7 @@ function useDebouncedFetch<T>(urlBuilder: (q: string) => string, termo: string, 
   return { itens: pronto ? itens : [], carregando: pronto && carregando };
 }
 
-type PacienteItem = { id: string; nome: string; nascimento: string; cpf: string | null; cns: string | null; nomeMae: string | null };
+export type PacienteItem = { id: string; nome: string; nascimento: string; cpf: string | null; cns: string | null; nomeMae: string | null };
 
 export function SeletorPaciente({
   name = "cidadaoId",
@@ -43,6 +43,7 @@ export function SeletorPaciente({
   required = false,
   placeholder = "Digite nome, CPF ou CNS…",
   valorInicial = "",
+  onSelecionar,
   className = "",
 }: {
   name?: string;
@@ -50,6 +51,7 @@ export function SeletorPaciente({
   required?: boolean;
   placeholder?: string;
   valorInicial?: string;
+  onSelecionar?: (p: PacienteItem | null) => void;
   className?: string;
 }) {
   const [termo, setTermo] = useState(valorInicial);
@@ -67,6 +69,7 @@ export function SeletorPaciente({
       setTermo(valorInicial);
       setSelecionado(null);
       setAberto(false);
+      onSelecionar?.(null);
     };
     document.addEventListener("mousedown", fora);
     form?.addEventListener("reset", aoResetar);
@@ -74,7 +77,7 @@ export function SeletorPaciente({
       document.removeEventListener("mousedown", fora);
       form?.removeEventListener("reset", aoResetar);
     };
-  }, [valorInicial]);
+  }, [valorInicial, onSelecionar]);
 
   const valorBusca = selecionado ? (selecionado.cpf ?? selecionado.cns ?? selecionado.nome) : termo;
 
@@ -94,6 +97,7 @@ export function SeletorPaciente({
           setTermo(ev.target.value);
           setSelecionado(null);
           setAberto(true);
+          onSelecionar?.(null);
         }}
       />
       {selecionado && (
@@ -106,6 +110,7 @@ export function SeletorPaciente({
             onClick={() => {
               setSelecionado(null);
               setTermo("");
+              onSelecionar?.(null);
             }}
             className="text-muted underline hover:text-ink"
           >
@@ -128,6 +133,7 @@ export function SeletorPaciente({
                   setSelecionado(p);
                   setTermo(p.nome);
                   setAberto(false);
+                  onSelecionar?.(p);
                 }}
               >
                 <span>

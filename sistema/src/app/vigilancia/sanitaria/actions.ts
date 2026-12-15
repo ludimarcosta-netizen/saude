@@ -3,7 +3,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/db/client";
 import { mensagemErroPublica } from "@/lib/domain/erro";
 import { comoAtor, exigirSessao } from "@/server/auth";
-import { cadastrarEstabelecimentoVisa, cancelarVisita, concluirVisita, registrarVisita } from "@/server/vigilancia-sanitaria";
+import { anexarFotoVisita, cadastrarEstabelecimentoVisa, cancelarVisita, concluirVisita, registrarVisita } from "@/server/vigilancia-sanitaria";
 import type { Estado } from "../../pacientes/actions";
 
 function msg(e: unknown): string {
@@ -51,4 +51,20 @@ export async function cancelar(fd: FormData): Promise<void> {
   const s = await exigirSessao();
   await cancelarVisita(db, comoAtor(s), String(fd.get("id") ?? ""));
   revalidatePath("/vigilancia/sanitaria");
+}
+
+export async function subirFotoVisita(_: Estado, fd: FormData): Promise<Estado> {
+  const s = await exigirSessao();
+  try {
+    const f = fd.get("arquivo");
+    if (!(f instanceof File) || f.size === 0) throw new Error("Escolha uma foto JPG ou PNG");
+    await anexarFotoVisita(db, comoAtor(s), {
+      visitaId: String(fd.get("visitaId") ?? ""),
+      nome: f.name,
+      descricao: txt(fd, "descricao") || undefined,
+      bytes: new Uint8Array(await f.arrayBuffer()),
+    });
+    revalidatePath("/vigilancia/sanitaria");
+    return { ok: "Foto anexada à visita." };
+  } catch (e) { return { erro: msg(e) }; }
 }

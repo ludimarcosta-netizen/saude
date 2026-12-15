@@ -4,6 +4,7 @@ import type { Db } from "@/db/client";
 import { acesso, agendaHorario, agendamento, auditLog, cidadao, protocoloRisco, triagem, usuario } from "@/db/schema";
 import { formatarDataNoFuso, inicioDoDiaNoFuso } from "@/lib/domain/data-hora";
 import type { Ator } from "./cidadao";
+import { presencasAtivasNaUnidade } from "./presenca";
 import { exigir } from "./rbac";
 
 export type ProfissionalDestino = {
@@ -11,6 +12,8 @@ export type ProfissionalDestino = {
   nome: string;
   cbo: string | null;
   grupo: "MEDICO" | "EQUIPE";
+  emAtendimento: boolean;
+  localAtendimento: string | null;
 };
 
 type TxTriagem = Pick<Db, "select" | "insert" | "update">;
@@ -210,36 +213,49 @@ export async function registrarTriagem(db: Db, ator: Ator, entrada: z.input<type
   });
 }
 
-/** Profissionais clínicos ativos com acesso à unidade para seleção de destino na triagem (suporta perfis clínicos e CBOs migrados). */
+/** Profissionais clínicos ativos com acesso à unidade para seleção de destino na triagem (suporta perfis clínicos e CBOs migrados), sinalizando quem está em atendimento no CNES agora. */
 export async function profissionaisDestinoDaUnidade(db: Db, ator: Ator): Promise<ProfissionalDestino[]> {
   exigir(ator.perfil, "prontuario:ler");
-  const rows = await db
-    .select({ id: usuario.id, nome: usuario.nome, cbo: usuario.cbo, perfil: acesso.perfil })
-    .from(usuario)
-    .innerJoin(acesso, eq(acesso.usuarioId, usuario.id))
-    .where(
-      and(
-        eq(acesso.estabelecimentoId, ator.estabelecimentoId),
-        isNull(acesso.excluidoEm),
-        eq(usuario.ativo, true),
-        isNull(usuario.excluidoEm),
-        or(inArray(acesso.perfil, ["MEDICO", "ENFERMEIRO", "ADMIN"]), sql`${usuario.cbo} ~ '^(22|251|322)'`),
+  const [rows, presencas] = await Promise.all([
+    db
+      .select({ id: usuario.id, nome: usuario.nome, cbo: usuario.cbo, perfil: acesso.perfil })
+      .from(usuario)
+      .innerJoin(acesso, eq(acesso.usuarioId, usuario.id))
+      .where(
+        and(
+          eq(acesso.estabelecimentoId, ator.estabelecimentoId),
+          isNull(acesso.excluidoEm),
+          eq(usuario.ativo, true),
+          isNull(usuario.excluidoEm),
+          or(inArray(acesso.perfil, ["MEDICO", "ENFERMEIRO", "ADMIN"]), sql`${usuario.cbo} ~ '^(22|251|322)'`),
+        ),
       ),
-    );
+    presencasAtivasNaUnidade(db, ator.estabelecimentoId),
+  ]);
 
   const porId = new Map<string, ProfissionalDestino & { pesoGrupo: number }>();
   for (const r of rows) {
     const medico = Boolean(r.cbo?.startsWith("225") || r.perfil === "MEDICO");
     const peso = medico ? 0 : /^(223|224|221|251)/.test(r.cbo ?? "") || r.perfil === "ENFERMEIRO" ? 1 : 2;
+    const emAtendimento = presencas.has(r.id);
+    const localAtendimento = presencas.get(r.id) ?? null;
     const prev = porId.get(r.id);
     if (!prev || peso < prev.pesoGrupo) {
-      porId.set(r.id, { id: r.id, nome: r.nome, cbo: r.cbo ?? null, grupo: medico ? "MEDICO" : "EQUIPE", pesoGrupo: peso });
+      porId.set(r.id, {
+        id: r.id,
+        nome: r.nome,
+        cbo: r.cbo ?? null,
+        grupo: medico ? "MEDICO" : "EQUIPE",
+        emAtendimento,
+        localAtendimento,
+        pesoGrupo: peso,
+      });
     }
   }
 
   return [...porId.values()]
-    .sort((a, b) => a.pesoGrupo - b.pesoGrupo || a.nome.localeCompare(b.nome, "pt-BR"))
-    .map(({ id, nome, cbo, grupo }) => ({ id, nome, cbo, grupo }));
+    .sort((a, b) => Number(b.emAtendimento) - Number(a.emAtendimento) || a.pesoGrupo - b.pesoGrupo || a.nome.localeCompare(b.nome, "pt-BR"))
+    .map(({ id, nome, cbo, grupo, emAtendimento, localAtendimento }) => ({ id, nome, cbo, grupo, emAtendimento, localAtendimento }));
 }
 
 export async function triagensDoCidadao(db: Db, ator: Ator, cidadaoId: string) {

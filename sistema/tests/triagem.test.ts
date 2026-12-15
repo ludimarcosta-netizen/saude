@@ -82,4 +82,63 @@ describe("triagem / sinais vitais (PostgreSQL real)", () => {
     expect(await m.t.registrarTriagem(m.db, ator, { cidadaoId: pac, glicemia: "95" } as never)).toMatchObject({ glicemia: 95, glicemiaTipo: null });
     expect(await m.t.registrarTriagem(m.db, ator, { cidadaoId: pac, pesoKg: "70", glicemiaTipo: "" } as never)).toMatchObject({ glicemia: null, glicemiaTipo: null });
   });
+
+  it("encaminha para profissional de destino na triagem: gera/reaproveita agendamento, lista na agenda e valida acesso", async () => {
+    const sc = await import("@/db/schema");
+    const ag = await import("@/server/agenda");
+    const { hojeNoFuso, inicioDoDiaNoFuso } = await import("@/lib/domain/data-hora");
+
+    const [med] = await m.db.insert(sc.usuario).values({ login: `tri-med-${suf}`, nome: `Dra Ana Triagem ${suf}`, senhaHash: "x", cbo: "225125" }).returning();
+    await m.db.insert(sc.acesso).values({ usuarioId: med.id, estabelecimentoId: ator.estabelecimentoId, perfil: "RECEPCAO" }); // simula perfil migrado com CBO médico
+
+    const [admSemCbo] = await m.db.insert(sc.usuario).values({ login: `tri-rec-${suf}`, nome: `Recepcao Sem CBO ${suf}`, senhaHash: "x" }).returning();
+    await m.db.insert(sc.acesso).values({ usuarioId: admSemCbo.id, estabelecimentoId: ator.estabelecimentoId, perfil: "RECEPCAO" });
+
+    const [inativo] = await m.db.insert(sc.usuario).values({ login: `tri-inat-${suf}`, nome: `Dr Inativo ${suf}`, senhaHash: "x", cbo: "225125", ativo: false }).returning();
+    await m.db.insert(sc.acesso).values({ usuarioId: inativo.id, estabelecimentoId: ator.estabelecimentoId, perfil: "MEDICO" });
+
+    const [outroEst] = await m.db.insert(sc.estabelecimento).values({ cnes: `99${suf.slice(-5)}`, nome: `UBS Outra ${suf}`, tipo: "UBS" }).returning();
+    const [externo] = await m.db.insert(sc.usuario).values({ login: `tri-ext-${suf}`, nome: `Dr Externo ${suf}`, senhaHash: "x", cbo: "225125" }).returning();
+    await m.db.insert(sc.acesso).values({ usuarioId: externo.id, estabelecimentoId: outroEst.id, perfil: "MEDICO" });
+
+    const listaProfs = await m.t.profissionaisDestinoDaUnidade(m.db, ator);
+    expect(listaProfs.some((x) => x.id === med.id && x.grupo === "MEDICO")).toBe(true);
+    expect(listaProfs.some((x) => x.id === admSemCbo.id)).toBe(false);
+    expect(listaProfs.some((x) => x.id === inativo.id)).toBe(false);
+    expect(listaProfs.some((x) => x.id === externo.id)).toBe(false);
+
+    // Exige ao menos uma medida mesmo escolhendo profissional destino e rejeita inativo/externo
+    await expect(m.t.registrarTriagem(m.db, ator, { cidadaoId: pac, profissionalDestinoId: med.id } as never)).rejects.toThrow(/ao menos uma medida/);
+    await expect(m.t.registrarTriagem(m.db, ator, { cidadaoId: pac, pesoKg: "70", profissionalDestinoId: inativo.id } as never)).rejects.toThrow(/inativo ou sem acesso/);
+    await expect(m.t.registrarTriagem(m.db, ator, { cidadaoId: pac, pesoKg: "70", profissionalDestinoId: externo.id } as never)).rejects.toThrow(/inativo ou sem acesso/);
+
+    const pacEnc = (await m.cid.criarCidadao(m.db, ator, { nome: `Encaminhado Tri ${suf}`, nascimento: "1988-08-08", sexo: "M", cns: cns("89851" + "55" + suf) })).id;
+    const t = await m.t.registrarTriagem(m.db, ator, { cidadaoId: pacEnc, pesoKg: "75", risco: "MUITO_URGENTE", profissionalDestinoId: med.id } as never);
+    expect(t.profissionalDestinoId).toBe(med.id);
+    expect(t.agendamentoId).toBeTruthy();
+
+    const hoje = hojeNoFuso();
+    const diaAgenda = await ag.listarDia(m.db, ator, hoje, med.id);
+    const linhaAg = diaAgenda.find((x) => x.agendamento?.a.id === t.agendamentoId);
+    expect(linhaAg?.agendamento?.a).toMatchObject({ cidadaoId: pacEnc, status: "CHEGOU", urgencia: true, risco: "MUITO_URGENTE" });
+    expect(linhaAg?.agendamento?.preparado).toBe(true);
+
+    const hist = await m.t.triagensDoCidadao(m.db, ator, pacEnc);
+    expect(hist[0].profissionalDestinoNome).toBe(med.nome);
+
+    // Reaproveita agendamento existente do mesmo dia e profissional sem duplicar
+    const pacAg = (await m.cid.criarCidadao(m.db, ator, { nome: `Agendado Tri ${suf}`, nascimento: "1984-04-04", sexo: "F", cns: cns("89852" + "55" + suf) })).id;
+    const ini = inicioDoDiaNoFuso(hoje);
+    const [hExist] = await m.db.insert(sc.agendaHorario).values({
+      estabelecimentoId: ator.estabelecimentoId,
+      profissionalId: med.id,
+      inicio: new Date(ini.getTime() + 10 * 3600000 + (Number(suf) % 3600) * 1000),
+      duracaoMin: 20,
+    }).returning();
+    const [agExist] = await m.db.insert(sc.agendamento).values({ horarioId: hExist.id, cidadaoId: pacAg, status: "AGENDADO" }).returning();
+    const t2 = await m.t.registrarTriagem(m.db, ator, { cidadaoId: pacAg, pesoKg: "64", risco: "URGENTE", profissionalDestinoId: med.id } as never);
+    expect(t2.agendamentoId).toBe(agExist.id);
+    const [agAtualizado] = await m.db.select().from(sc.agendamento).where(eq(sc.agendamento.id, agExist.id));
+    expect(agAtualizado).toMatchObject({ status: "CHEGOU", risco: "URGENTE" });
+  });
 });

@@ -39,6 +39,9 @@ export default async function Triagem({ searchParams }: { searchParams: Promise<
       subtitulo="Registro de chegada, chamado de triagem, medidas e classificação de risco."
       acoes={
         <>
+          <Link className={btnSm} href="/integrada">
+            Consulta Integrada
+          </Link>
           <Link className={btnSm} href="/painel-triagem">
             Painel da Triagem
           </Link>
@@ -68,6 +71,7 @@ export default async function Triagem({ searchParams }: { searchParams: Promise<
                   <th className="px-3 py-2.5">Paciente</th>
                   <th className="px-3 py-2.5">Acompanhante</th>
                   <th className="px-3 py-2.5">Situação</th>
+                  <th className="px-3 py-2.5">Encaminhado para</th>
                   {chama && <th className="px-3 py-2.5">Chamar</th>}
                   <th className="px-3 py-2.5 text-center">Classificação</th>
                   {escreve && <th className="px-3 py-2.5 text-center">Faltante</th>}
@@ -89,6 +93,9 @@ export default async function Triagem({ searchParams }: { searchParams: Promise<
                       <td className="px-3 py-2.5 text-muted">{c.acompanhante ?? "—"}</td>
                       <td className="px-3 py-2.5">
                         <Badge variant={st.variant}>{st.rotulo}</Badge>
+                      </td>
+                      <td className="px-3 py-2.5 text-ink-secondary">
+                        {c.profissionalDestino ?? "—"}
                       </td>
                       {chama && (
                         <td className="px-3 py-2.5">

@@ -111,4 +111,54 @@ describe("fila do dia por risco (PostgreSQL real)", () => {
     expect(de(normalAtrasado)).toMatchObject({ alvoMin: 240, atrasado: true });
     expect(de(emerg)).toMatchObject({ alvoMin: 0, atrasado: true }); // emergência: atendimento imediato
   });
+  it("encaminhamento para profissional destino: aparece na fila com CBO, sobrevive à reclassificação, permite redirecionar e conclui agendamento no SOAP", async () => {
+    const sc = await import("@/db/schema");
+    const pr = await import("@/server/prontuario");
+
+    const [med1] = await m.db.insert(sc.usuario).values({ login: `fi-med1-${suf}`, nome: `Dr Destino 1 ${suf}`, senhaHash: "x", cbo: "225125" }).returning();
+    const [med2] = await m.db.insert(sc.usuario).values({ login: `fi-med2-${suf}`, nome: `Dr Destino 2 ${suf}`, senhaHash: "x", cbo: "225225" }).returning();
+    await m.db.insert(sc.acesso).values([
+      { usuarioId: med1.id, estabelecimentoId: ator.estabelecimentoId, perfil: "MEDICO" },
+      { usuarioId: med2.id, estabelecimentoId: ator.estabelecimentoId, perfil: "MEDICO" },
+    ]);
+
+    const pac = (await m.cid.criarCidadao(m.db, ator, { nome: `Fila Dest ${suf}`, nascimento: "1987-07-07", sexo: "M", cns: cns("89861" + "66" + suf) })).id;
+    const tri1 = await m.t.registrarTriagem(m.db, ator, { cidadaoId: pac, risco: "URGENTE", pesoKg: "78", profissionalDestinoId: med1.id } as never);
+
+    let item = (await m.f.filaDoDia(m.db, ator, hoje)).find((i) => i.cidadaoId === pac)!;
+    expect(item).toMatchObject({ profissionalDestinoId: med1.id, profissionalDestino: med1.nome, urgencia: true });
+    expect(item.cbos).toContain("225125");
+
+    // Reclassificar sem passar novo destino preserva profissionalDestinoId e agendamentoId e atualiza risco do agendamento
+    const rec = await m.f.reclassificarRisco(m.db, ator, pac, "MUITO_URGENTE");
+    expect(rec.profissionalDestinoId).toBe(med1.id);
+    expect(rec.agendamentoId).toBe(tri1.agendamentoId);
+    const [ag1PosRec] = await m.db.select().from(sc.agendamento).where(eq(sc.agendamento.id, tri1.agendamentoId!));
+    expect(ag1PosRec.risco).toBe("MUITO_URGENTE");
+
+    item = (await m.f.filaDoDia(m.db, ator, hoje)).find((i) => i.cidadaoId === pac)!;
+    expect(item).toMatchObject({ risco: "MUITO_URGENTE", profissionalDestinoId: med1.id, profissionalDestino: med1.nome });
+
+    // Redirecionar na reclassificação (mesmo mantendo risco) cancela agendamento urgente anterior e cria para med2
+    const redir = await m.f.reclassificarRisco(m.db, ator, pac, "MUITO_URGENTE", med2.id);
+    expect(redir.profissionalDestinoId).toBe(med2.id);
+    expect(redir.agendamentoId).toBeTruthy();
+    expect(redir.agendamentoId).not.toBe(tri1.agendamentoId);
+    const [ag1Canc] = await m.db.select().from(sc.agendamento).where(eq(sc.agendamento.id, tri1.agendamentoId!));
+    expect(ag1Canc).toMatchObject({ status: "CANCELADO", motivoCancelamento: "Redirecionado na triagem" });
+
+    item = (await m.f.filaDoDia(m.db, ator, hoje)).find((i) => i.cidadaoId === pac)!;
+    expect(item).toMatchObject({ profissionalDestinoId: med2.id, profissionalDestino: med2.nome });
+    expect(item.cbos).toContain("225225");
+
+    // Médico destino finaliza SOAP sem informar agendamentoId explícito: agendamento CHEGOU da triagem passa para CONSULTADO
+    const atorMed2 = { usuarioId: med2.id, estabelecimentoId: ator.estabelecimentoId, perfil: "MEDICO" as const };
+    const at = await pr.iniciarAtendimento(m.db, atorMed2, { cidadaoId: pac, subjetivo: "Dor abdominal", avaliacao: "Avaliação concluída", plano: "Conduta definida" });
+    await pr.finalizarAtendimento(m.db, atorMed2, at.id);
+
+    const [ag2Final] = await m.db.select().from(sc.agendamento).where(eq(sc.agendamento.id, redir.agendamentoId!));
+    expect(ag2Final.status).toBe("CONSULTADO");
+    item = (await m.f.filaDoDia(m.db, ator, hoje)).find((i) => i.cidadaoId === pac)!;
+    expect(item.situacao).toBe("ATENDIDO");
+  });
 });

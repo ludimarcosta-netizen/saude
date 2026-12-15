@@ -736,6 +736,13 @@
       "when": 1797281266484,
       "tag": "0104_indices_integridade",
       "breakpoints": true
+    },
+    {
+      "idx": 105,
+      "version": "7",
+      "when": 1797294237089,
+      "tag": "0105_triagem_profissional_destino",
+      "breakpoints": true
     }
   ]
 }

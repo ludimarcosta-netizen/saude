@@ -24,7 +24,7 @@ import { exigir, pode } from "@/server/rbac";
 import { nomesDeProdutos, receitasDoCidadao } from "@/server/receita";
 import { CRITERIOS_BUCAL, riscosBucaisDoCidadao } from "@/server/risco-bucal";
 import { familiaDoCidadao } from "@/server/territorio";
-import { imc, protocolosDeRisco, triagensDoCidadao } from "@/server/triagem";
+import { imc, profissionaisDestinoDaUnidade, protocolosDeRisco, triagensDoCidadao } from "@/server/triagem";
 import { catalogosVacina } from "@/server/vacinacao";
 import { MOTIVOS_VISITA, visitasDoCidadao } from "@/server/visita";
 import { FormDomicilio } from "../../territorio/Formularios";
@@ -112,6 +112,7 @@ export default async function Paciente({
     atestados,
     atend,
     protocolosRaw,
+    profissionaisDestino,
     numerosProntuario,
     doms,
     catalogosVac,
@@ -143,6 +144,7 @@ export default async function Paciente({
     lerPront ? atestadosDoCidadao(db, ator, id) : Promise.resolve(null),
     lerPront ? historico(db, ator, id) : Promise.resolve(null),
     escPront ? protocolosDeRisco(db, ator) : Promise.resolve([]),
+    escPront ? profissionaisDestinoDaUnidade(db, ator) : Promise.resolve([]),
     numerosDeProntuario(db, ator, p.id),
     escCid ? dominiosPessoais(db, ator) : Promise.resolve(null),
     pode(s.perfil, "vacina:registrar") ? catalogosVacina(db, ator, hojePac) : Promise.resolve(null),
@@ -495,7 +497,7 @@ export default async function Paciente({
             {escPront && (
               <Card>
                 <h2 className="mb-3 text-[15px] font-semibold text-ink">Registrar sinais vitais, antropometria e classificação de risco</h2>
-                <FormTriagem cidadaoId={p.id} protocolos={protocolos} />
+                <FormTriagem cidadaoId={p.id} protocolos={protocolos} profissionaisDestino={profissionaisDestino} />
               </Card>
             )}
             <Card>
@@ -519,6 +521,7 @@ export default async function Paciente({
                       t.quadrilCm && `Quadril ${Number(t.quadrilCm)} cm`,
                       t.reguaDor !== null && `Dor ${t.reguaDor}/10`,
                       t.risco && `Risco ${t.risco.replaceAll("_", " ").toLowerCase()}`,
+                      t.profissionalDestinoNome && `Encaminhado para ${t.profissionalDestinoNome}`,
                     ].filter(Boolean);
                     return (
                       <li key={t.id} className="py-2.5 text-[13px]">

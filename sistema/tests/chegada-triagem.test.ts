@@ -26,14 +26,17 @@ describe("chegada para triagem (PostgreSQL real)", () => {
   });
   afterAll(async () => { (await import("@/db/client")).pool.end(); });
 
-  it("registra chegada, recusa repetição no dia e passa a TRIADO após a triagem", async () => {
+  it("registra chegada, recusa repetição no dia e passa a TRIADO após a triagem com profissional destino", async () => {
+    const sc = await import("@/db/schema");
+    const [prof] = await m.db.insert(sc.usuario).values({ login: `ch-prof-${suf}`, nome: `Dr Chegada ${suf}`, senhaHash: "x", cbo: "225125" }).returning();
+    await m.db.insert(sc.acesso).values({ usuarioId: prof.id, estabelecimentoId: ator.estabelecimentoId, perfil: "MEDICO" });
     await m.c.registrarChegada(m.db, ator, { cidadaoId: a, acompanhante: "Mãe" });
     await expect(m.c.registrarChegada(m.db, ator, { cidadaoId: a })).rejects.toThrow(/já registrou/);
     let x = (await m.c.chegadasDoDia(m.db, ator, hoje)).find((i) => i.cidadaoId === a)!;
-    expect([x.situacao, x.acompanhante]).toEqual(["AGUARDANDO_TRIAGEM", "Mãe"]);
-    await m.t.registrarTriagem(m.db, ator, { cidadaoId: a, risco: "URGENTE", pesoKg: "60" } as never);
+    expect([x.situacao, x.acompanhante, x.profissionalDestinoId]).toEqual(["AGUARDANDO_TRIAGEM", "Mãe", null]);
+    await m.t.registrarTriagem(m.db, ator, { cidadaoId: a, risco: "URGENTE", pesoKg: "60", profissionalDestinoId: prof.id } as never);
     x = (await m.c.chegadasDoDia(m.db, ator, hoje)).find((i) => i.cidadaoId === a)!;
-    expect([x.situacao, x.risco]).toEqual(["TRIADO", "URGENTE"]);
+    expect([x.situacao, x.risco, x.profissionalDestinoId, x.profissionalDestino]).toEqual(["TRIADO", "URGENTE", prof.id, prof.nome]);
   });
   it("marca faltante e só permite agir em chegada aberta; exige permissão", async () => {
     const c = await m.c.registrarChegada(m.db, ator, { cidadaoId: b });

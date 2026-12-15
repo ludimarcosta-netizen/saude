@@ -900,8 +900,10 @@ export const triagem = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     cidadaoId: uuid("cidadao_id").notNull().references(() => cidadao.id),
     profissionalId: uuid("profissional_id").notNull().references(() => usuario.id),
+    profissionalDestinoId: uuid("profissional_destino_id").references(() => usuario.id), // SIGSS agco.prsa_idp: profissional escolhido na triagem para atender o paciente
     estabelecimentoId: uuid("estabelecimento_id").notNull().references(() => estabelecimento.id),
     atendimentoId: uuid("atendimento_id").references(() => atendimento.id),
+    agendamentoId: uuid("agendamento_id").references(() => agendamento.id), // SIGSS trie.agco_idp: consulta gerada/vinculada pelo encaminhamento da triagem
     medidaEm: timestamp("medida_em", { withTimezone: true }).notNull(),
     pesoKg: numeric("peso_kg", { precision: 6, scale: 2 }),
     alturaCm: numeric("altura_cm", { precision: 5, scale: 1 }),
@@ -923,7 +925,10 @@ export const triagem = pgTable(
     observacao: text("observacao"),
     ...auditoria,
   },
-  (t) => [index("triagem_cidadao").on(t.cidadaoId, t.medidaEm)],
+  (t) => [
+    index("triagem_cidadao").on(t.cidadaoId, t.medidaEm),
+    index("triagem_destino").on(t.estabelecimentoId, t.profissionalDestinoId, t.medidaEm),
+  ],
 );
 
 // Diagnósticos adicionais do atendimento (o CID principal continua em atendimento.cid10; o BPA usa só o principal, o e-SUS envia todos).

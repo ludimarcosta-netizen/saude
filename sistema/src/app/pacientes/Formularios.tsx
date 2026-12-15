@@ -13,6 +13,7 @@ import {
   textareaCls,
 } from "@/components/ui/primitives";
 import { BLOCOS_BUCAL } from "@/lib/domain/risco-bucal-blocos";
+import { rotuloCbo } from "@/lib/domain/cbo-rotulos";
 import { TIPOS_BLOQUEIO } from "@/lib/domain/tipos-bloqueio";
 import { TIPOS_RECEITA } from "@/lib/domain/tipos-receita";
 import { PERGUNTAS, REFEICOES, RESPOSTA, type Faixa } from "@/lib/integracoes/esus/consumo-alimentar";
@@ -350,23 +351,46 @@ const MEDIDAS: [string, string, string][] = [
   ["frequenciaCardiaca", "FC (bpm)", "72"], ["frequenciaRespiratoria", "FR (irpm)", "16"], ["saturacaoO2", "SpO₂ (%)", "98"], ["glicemia", "Glicemia (mg/dL)", "100"], ["perimetroCefalicoCm", "Perím. cefálico (cm)", ""], ["cinturaCm", "Cintura (cm)", ""], ["quadrilCm", "Quadril (cm)", ""], ["reguaDor", "Régua de dor (0-10)", "0"],
 ];
 export type ProtocoloUI = { codigo: string; nome: string; cores: Record<string, string[]> };
+export type ProfissionalDestinoUI = { id: string; nome: string; cbo: string | null; grupo: "MEDICO" | "EQUIPE" };
 const ORDEM_COR = ["EMERGENCIA", "MUITO_URGENTE", "URGENTE", "POUCO_URGENTE", "NORMAL"] as const;
 const NOME_COR: Record<string, string> = { EMERGENCIA: "Emergência", MUITO_URGENTE: "Muito urgente", URGENTE: "Urgente", POUCO_URGENTE: "Pouco urgente", NORMAL: "Normal" };
 const COR_CSS: Record<string, string> = { EMERGENCIA: "#dc2626", MUITO_URGENTE: "#d97706", URGENTE: "#ca8a04", POUCO_URGENTE: "#15803d", NORMAL: "#0284c7" };
 
-export function FormTriagem({ cidadaoId, protocolos = [] }: { cidadaoId: string; protocolos?: ProtocoloUI[] }) {
+export function FormTriagem({
+  cidadaoId,
+  protocolos = [],
+  profissionaisDestino = [],
+}: {
+  cidadaoId: string;
+  protocolos?: ProtocoloUI[];
+  profissionaisDestino?: ProfissionalDestinoUI[];
+}) {
   const [cod, setCod] = useState("");
   const [marcados, setMarcados] = useState<Record<string, boolean>>({});
   const [risco, setRisco] = useState("");
+  const [destino, setDestino] = useState("");
+  const [filtroProf, setFiltroProf] = useState("");
   const [e, acao, p] = useActionState<Estado, FormData>(async (prev, fd) => {
     const res = await triar(prev, fd);
     if (res.ok) {
       setCod("");
       setMarcados({});
       setRisco("");
+      setDestino("");
+      setFiltroProf("");
     }
     return res;
   }, {});
+
+  const termoProf = filtroProf.trim().toLowerCase();
+  const profsFiltrados = termoProf
+    ? profissionaisDestino.filter((x) => {
+        if (x.id === destino) return true;
+        return `${x.nome} ${x.cbo ?? ""} ${rotuloCbo(x.cbo)}`.toLowerCase().includes(termoProf);
+      })
+    : profissionaisDestino;
+  const medicos = profsFiltrados.filter((x) => x.grupo === "MEDICO");
+  const equipe = profsFiltrados.filter((x) => x.grupo === "EQUIPE");
 
   const proto = protocolos.find((x) => x.codigo === cod);
   const marcar = (cor: string, texto: string, on: boolean) => {
@@ -425,10 +449,55 @@ export function FormTriagem({ cidadaoId, protocolos = [] }: { cidadaoId: string;
             {ORDEM_COR.map((c) => <option key={c} value={c}>{NOME_COR[c]}</option>)}
           </select>
         </label>
-        <label className={rotulo}>Observação<input name="observacao" className={campo} /></label>
+        <div className={rotulo}>
+          <span>Encaminhar para profissional (destino)</span>
+          {profissionaisDestino.length > 15 && (
+            <input
+              type="search"
+              value={filtroProf}
+              onChange={(ev) => setFiltroProf(ev.target.value)}
+              placeholder="Filtrar profissional por nome ou CBO…"
+              aria-label="Filtrar profissional por nome ou CBO"
+              className={`${campo} !mb-1.5`}
+            />
+          )}
+          <select
+            name="profissionalDestinoId"
+            value={destino}
+            onChange={(ev) => setDestino(ev.target.value)}
+            aria-label="Encaminhar para profissional (destino)"
+            className={selectCls}
+          >
+            <option value="">Não encaminhar (apenas registrar medidas)</option>
+            {medicos.length > 0 && (
+              <optgroup label="Médicos">
+                {medicos.map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {x.nome}{x.cbo ? ` — ${rotuloCbo(x.cbo)}` : ""}
+                  </option>
+                ))}
+              </optgroup>
+            )}
+            {equipe.length > 0 && (
+              <optgroup label="Enfermagem e demais profissionais">
+                {equipe.map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {x.nome}{x.cbo ? ` — ${rotuloCbo(x.cbo)}` : ""}
+                  </option>
+                ))}
+              </optgroup>
+            )}
+          </select>
+          {destino && (
+            <span className="mt-1 block text-[11px] font-normal text-accent-hover">
+              O paciente entrará automaticamente na fila deste profissional (Consulta Integrada e Agenda).
+            </span>
+          )}
+        </div>
+        <label className={`${rotulo} sm:col-span-2`}>Observação<input name="observacao" className={campo} /></label>
       </div>
       <Msg e={e} />
-      <div><button disabled={p} className={botao}>Registrar medidas</button></div>
+      <div><button disabled={p} className={botao}>{p ? "Salvando…" : destino ? "Registrar triagem e encaminhar" : "Registrar medidas"}</button></div>
     </FormSeguro>
   );
 }

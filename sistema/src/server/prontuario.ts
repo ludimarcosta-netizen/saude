@@ -1,7 +1,8 @@
-import { and, inArray, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNotNull, isNull, lt, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
-import { agendaHorario, agendamento, atendimento, atendimentoDiagnostico, auditLog, cidadao, ciap2, estabelecimento, usuario } from "@/db/schema";
+import { agendaHorario, agendamento, atendimento, atendimentoDiagnostico, auditLog, cidadao, ciap2, estabelecimento, triagem, usuario } from "@/db/schema";
+import { inicioDoDiaNoFuso } from "@/lib/domain/data-hora";
 import type { Ator } from "./cidadao";
 import { competenciaDe, dataBrasilia, registrarProducao } from "./producao";
 import { exigir } from "./rbac";
@@ -123,7 +124,56 @@ export async function finalizarAtendimento(db: Db, ator: Ator, id: string) {
       cnsProfissional: prof?.cns ?? null, cbo: prof?.cbo ?? null, data: dataBrasilia(agora), procedimento, cid10: a.cid10,
       origem: "ATENDIMENTO", competenciaApresentacao: competenciaDe(agora),
     })));
-    if (a.agendamentoId) await tx.update(agendamento).set({ status: "CONSULTADO", atualizadoEm: new Date() }).where(and(eq(agendamento.id, a.agendamentoId), inArray(agendamento.status, ["AGENDADO", "CHEGOU"])));
+    if (a.agendamentoId) {
+      await tx.update(agendamento).set({ status: "CONSULTADO", atualizadoEm: agora }).where(and(eq(agendamento.id, a.agendamentoId), inArray(agendamento.status, ["AGENDADO", "CHEGOU"])));
+    } else {
+      const ini = inicioDoDiaNoFuso(dataBrasilia(agora));
+      const fim = new Date(ini.getTime() + 86400000);
+      const [agHoje] = await tx
+        .select({ id: agendamento.id })
+        .from(agendamento)
+        .innerJoin(agendaHorario, eq(agendaHorario.id, agendamento.horarioId))
+        .where(
+          and(
+            eq(agendamento.cidadaoId, a.cidadaoId),
+            eq(agendaHorario.estabelecimentoId, a.estabelecimentoId),
+            eq(agendaHorario.profissionalId, a.profissionalId),
+            eq(agendamento.status, "CHEGOU"),
+            gte(agendaHorario.inicio, ini),
+            lt(agendaHorario.inicio, fim),
+            isNull(agendamento.excluidoEm),
+          ),
+        )
+        .orderBy(desc(agendaHorario.inicio))
+        .limit(1);
+
+      let alvoAgendamentoId: string | undefined = agHoje?.id;
+      if (!alvoAgendamentoId) {
+        const [triHoje] = await tx
+          .select({ agendamentoId: triagem.agendamentoId })
+          .from(triagem)
+          .where(
+            and(
+              eq(triagem.cidadaoId, a.cidadaoId),
+              eq(triagem.estabelecimentoId, a.estabelecimentoId),
+              gte(triagem.medidaEm, ini),
+              lt(triagem.medidaEm, fim),
+              isNotNull(triagem.agendamentoId),
+              isNull(triagem.excluidoEm),
+            ),
+          )
+          .orderBy(desc(triagem.medidaEm))
+          .limit(1);
+        alvoAgendamentoId = triHoje?.agendamentoId ?? undefined;
+      }
+
+      if (alvoAgendamentoId) {
+        await tx
+          .update(agendamento)
+          .set({ status: "CONSULTADO", atualizadoEm: agora })
+          .where(and(eq(agendamento.id, alvoAgendamentoId), eq(agendamento.status, "CHEGOU"), isNull(agendamento.excluidoEm)));
+      }
+    }
     await tx.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "atendimento", entidadeId: id, acao: "ALTERACAO", antes: { status: "RASCUNHO" }, depois: { status: "FINALIZADO" } });
     return f;
   });

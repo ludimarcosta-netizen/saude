@@ -1,7 +1,7 @@
 import { and, asc, eq, gte, isNull, lt } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
-import { auditLog, chamadaAtendimento, cidadao, chegadaTriagem, triagem } from "@/db/schema";
+import { auditLog, chamadaAtendimento, cidadao, chegadaTriagem, triagem, usuario } from "@/db/schema";
 import type { Ator } from "./cidadao";
 import { exigir } from "./rbac";
 
@@ -42,14 +42,16 @@ export async function chegadasDoDia(db: Db, ator: Ator, dia: string) {
   const [ch, tri] = await Promise.all([
     db.select({ c: chegadaTriagem, nome: cidadao.nome }).from(chegadaTriagem).innerJoin(cidadao, eq(cidadao.id, chegadaTriagem.cidadaoId))
       .where(and(eq(chegadaTriagem.estabelecimentoId, ator.estabelecimentoId), gte(chegadaTriagem.chegouEm, ini), lt(chegadaTriagem.chegouEm, fim), isNull(chegadaTriagem.excluidoEm))).orderBy(asc(chegadaTriagem.chegouEm)),
-    db.select({ c: triagem.cidadaoId, em: triagem.medidaEm, risco: triagem.risco }).from(triagem)
+    db.select({ c: triagem.cidadaoId, em: triagem.medidaEm, risco: triagem.risco, profissionalDestinoId: triagem.profissionalDestinoId, profissionalDestino: usuario.nome })
+      .from(triagem)
+      .leftJoin(usuario, eq(usuario.id, triagem.profissionalDestinoId))
       .where(and(eq(triagem.estabelecimentoId, ator.estabelecimentoId), gte(triagem.medidaEm, ini), lt(triagem.medidaEm, fim), isNull(triagem.excluidoEm))),
   ]);
   await db.insert(auditLog).values({ usuarioId: ator.usuarioId, entidade: "chegada_triagem", entidadeId: ator.estabelecimentoId, acao: "LEITURA" });
   return ch.map(({ c, nome }) => {
     const t = tri.filter((x) => x.c === c.cidadaoId && x.em >= c.chegouEm).sort((a, b) => b.em.getTime() - a.em.getTime())[0];
     const situacao = c.faltante ? "FALTANTE" : c.saiuEm ? "SAIU" : t ? "TRIADO" : "AGUARDANDO_TRIAGEM";
-    return { ...c, nome, situacao, risco: t?.risco ?? null };
+    return { ...c, nome, situacao, risco: t?.risco ?? null, profissionalDestinoId: t?.profissionalDestinoId ?? null, profissionalDestino: t?.profissionalDestino ?? null };
   });
 }
 

@@ -59,6 +59,8 @@ export async function atender(_: Estado, fd: FormData): Promise<Estado> {
       }
     }
     revalidatePath(`/pacientes/${String(fd.get("cidadaoId"))}`);
+    revalidatePath("/integrada");
+    revalidatePath("/agenda");
     return { ok: fd.get("intent") === "finalizar" ? `Atendimento finalizado.${aviso}` : "Rascunho salvo." };
   } catch (e) { return { erro: mensagem(e) }; }
 }
@@ -167,7 +169,11 @@ export async function triar(_: Estado, fd: FormData): Promise<Estado> {
   try {
     await registrarTriagem(db, comoAtor(s), { ...Object.fromEntries(fd), discriminadores: fd.getAll("discriminador").map(String) } as never);
     revalidatePath(`/pacientes/${String(fd.get("cidadaoId"))}`);
-    return { ok: "Medidas registradas." };
+    revalidatePath("/triagem");
+    revalidatePath("/integrada");
+    revalidatePath("/agenda");
+    const destino = String(fd.get("profissionalDestinoId") ?? "").trim();
+    return { ok: destino ? "Triagem registrada e paciente encaminhado ao profissional." : "Medidas registradas." };
   } catch (e) { return { erro: mensagem(e) }; }
 }
 
